@@ -1,10 +1,19 @@
 # Changelog
 
-What /tick gained, newest first, in a few words each. One section per minor
+What Acari (/tick until 0.4.0) gained, newest first, in a few words each. One section per minor
 version, headed by the last version it shipped as: a patch rewrites its minor's
 heading to the new number and adds its lines there, never a section of its own.
 Features only — not fixes, not why, not how; that is the README's. Three lines
 to a release, six at the very most. Plain text and `code` spans only.
+
+## 0.4.0 — 2026-11-14
+
+- Renamed Acari, the successor to /tick. Installs as an app, and opens offline once visited.
+- Several remotes and several kiosks on one timer; extra kiosks are read only, and one takes over if the first is lost.
+- QR codes drawn by the app itself, offline. PeerJS ships with it instead of coming from a CDN.
+- Link settings follow `#`, so they are never sent to the server. Queues are written `Talk>25|Wrap>[14:30]`.
+- Remote pad: a framed preview of the kiosk and its message, a green Start, a count of other remotes; it stays awake.
+- Menu icons drawn in CSS; sound is one switch; Share opens the device's share window; `remote: waiting` or `connected`.
 
 ## 0.3.6 — 2026-11-14
 

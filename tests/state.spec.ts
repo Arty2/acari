@@ -1,34 +1,23 @@
-import { test, expect, open, digits, settle, letStorageSettle, menu, freezeAt } from './fixtures';
+import { test, expect, open, reopen, digits, settle, letStorageSettle, menu, freezeAt, visit } from './fixtures';
 
-test('URL parameters set duration, label, queue, theme and sound', async ({ page }) => {
-	await open(page, '?mins=25&label=Keynote&next=Break:5|10&theme=light&sound=2');
+test('settings in the link set duration, label, queue, theme and sound', async ({ page }) => {
+	await open(page, '#mins=25&label=Keynote&next=Break>5|10&theme=light&sound=1');
 	await expect(digits(page)).toHaveText('25:00');
 	await expect(page.locator('#session-label')).toHaveText('Keynote');
 	await expect(page.locator('.sq-queued')).toHaveCount(2);
 	await expect(page.locator('body')).toHaveClass(/light/);
-	await expect(page.locator('#btn-sound')).toHaveText('sound: min');
+	await expect(page.locator('#btn-sound')).toHaveAttribute('aria-pressed', 'true');
 });
 
-test('preferences survive a reload; URL parameters do not overwrite them', async ({ page }) => {
+test('preferences survive a reload; settings in a link do not overwrite them', async ({ page }) => {
 	await open(page);
 	await page.keyboard.press('PageDown'); // theme → light, saved
 	await expect(page.locator('body')).toHaveClass(/light/);
 	await letStorageSettle(page);
-	await page.goto('/tick.html?theme=dark');
+	await reopen(page, '#theme=dark');
 	await expect(page.locator('body')).not.toHaveClass(/light/);
-	await page.goto('/tick.html');
+	await reopen(page);
 	await expect(page.locator('body')).toHaveClass(/light/);
-});
-
-test('a queue saved by an older version (plain minutes) still loads', async ({ page }) => {
-	await page.addInitScript(() => {
-		if (!sessionStorage.getItem('seeded')) {
-			localStorage.setItem('tick_prefs', JSON.stringify({ nextQueue: [5, 15] }));
-			sessionStorage.setItem('seeded', '1');
-		}
-	});
-	await open(page);
-	await expect(page.locator('.sq-queued')).toHaveText(['▶ 05:00', '▶ 15:00']);
 });
 
 test('unreadable saved preferences fall back to defaults instead of breaking the page', async ({ page }) => {
@@ -39,17 +28,18 @@ test('unreadable saved preferences fall back to defaults instead of breaking the
 
 test('share copies a URL that restores the same timer', async ({ page, context }) => {
 	await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-	await open(page, '?mins=12&label=Panel&next=QA:8');
+	await open(page, '#mins=12&label=Panel&next=QA>8');
 	await menu(page);
 	await page.locator('#btn-share').click();
 	const url = await page.evaluate(() => navigator.clipboard.readText());
-	expect(new URL(url).searchParams.get('next')).toBe('QA:8');
+	expect(url).not.toContain('?'); // nothing a server would be sent
+	expect(new URLSearchParams(new URL(url).hash.slice(1)).get('next')).toBe('QA>8');
 
 	const other = await context.newPage();
-	await other.goto(url);
+	await visit(other, url);
 	await expect(other.locator('#timer-display')).toHaveText('12:00');
 	await expect(other.locator('#session-label')).toHaveText('Panel');
-	await expect(other.locator('.sq-queued')).toHaveText(['▶ 08:00 QA']);
+	await expect(other.locator('.sq-queued')).toHaveText(['QA 08:00']);
 });
 
 test('the manual opens with the version CHANGELOG.md heads with', async ({ page }) => {
@@ -88,26 +78,32 @@ test('malformed saved presets and queue entries are dropped, not fatal', async (
 	);
 	await open(page);
 	await expect(digits(page)).toHaveText('10:00');
-	await expect(page.locator('.sq-queued')).toHaveText(['▶ 05:00 QA']);
+	await expect(page.locator('.sq-queued')).toHaveText(['QA 05:00']);
 	await expect(page.locator('.preset-btn')).toHaveText(['+', 'Talk', '+', '+', '+']);
-	await expect(page.locator('#btn-sound')).toHaveText('sound: off');
+	await expect(page.locator('#btn-sound')).toHaveAttribute('aria-pressed', 'false');
 });
 
-test('the bare domain redirects to tick.html and keeps the timer in the query', async ({ page }) => {
+test("the app is at the root of the site, and the link's settings are not sent to the server", async ({ page }) => {
 	await freezeAt(page, '2026-11-14T10:12:00');
-	await page.goto('/?mins=7&label=Short');
-	await expect(page).toHaveURL(/\/tick\.html\?mins=7&label=Short$/);
+	const asked: string[] = [];
+	page.on('request', (r) => asked.push(r.url()));
+	await visit(page, '/#mins=7&label=Short');
 	await expect(page.locator('#timer-display')).toHaveText('07:00');
+	await expect(page.locator('#session-label')).toHaveText('Short');
+	await expect(page).toHaveURL(/\/#mins=7&label=Short$/);
+	expect(asked.length).toBeGreaterThan(3); // the page, its style and its modules
+	expect(asked.filter((u) => /mins|Short|[?#]/.test(u))).toEqual([]);
 });
 
 test('the page is served with the security policy from vercel.json', async ({ page }) => {
-	const res = await page.goto('/tick.html');
+	const res = await page.goto('/');
 	const csp = res!.headers()['content-security-policy'];
 	expect(csp).toContain("frame-ancestors 'none'");
 	expect(csp).toContain("object-src 'none'");
-	// The remote's third parties, and only those (see README § External services).
-	expect(csp).toContain('https://cdn.jsdelivr.net');
-	expect(csp).toContain('https://api.qrserver.com');
+	// Scripts from this origin only, none written into the page; and the one
+	// outside host is the remote's broker (see README § External services).
+	expect(csp).toContain("script-src 'self';");
+	expect(csp.match(/(https?|wss):\/\/[^\s;]+/g)).toEqual(['https://0.peerjs.com', 'wss://0.peerjs.com']);
 	expect(res!.headers()['x-frame-options']).toBe('DENY');
 });
 
@@ -118,18 +114,18 @@ test("a share link's settings don't replace the user's own when something saves"
 			sessionStorage.setItem('seeded', '1');
 		}
 	});
-	await open(page, '?mins=1&next=Talk:2&theme=light&sound=2&label=Linked');
+	await open(page, '#mins=1&next=Talk>2&theme=light&sound=1&label=Linked');
 	await page.keyboard.press('Space');
 	await page.clock.fastForward(62_000); // the hand-over saves
 	await letStorageSettle(page);
-	await page.goto('/tick.html');
+	await reopen(page);
 	await expect(page.locator('body')).not.toHaveClass(/light/);
-	await expect(page.locator('#btn-sound')).toHaveText('sound: off');
-	await expect(page.locator('.sq-queued')).toHaveText(['▶ 05:00 Mine']);
+	await expect(page.locator('#btn-sound')).toHaveAttribute('aria-pressed', 'false');
+	await expect(page.locator('.sq-queued')).toHaveText(['Mine 05:00']);
 });
 
 test('deleting a queue row keeps what was typed into the others', async ({ page }) => {
-	await open(page, '?next=A:5|B:10');
+	await open(page, '#next=A>5|B>10');
 	await page.keyboard.press('n');
 	await page.locator('.qr-label').first().fill('Keynote');
 	await page.locator('.qr-del').nth(1).click();
@@ -158,8 +154,8 @@ test('labels with colons and commas survive a share link', async ({ page, contex
 	await page.locator('#btn-share').click();
 	const url = await page.evaluate(() => navigator.clipboard.readText());
 	const other = await context.newPage();
-	await other.goto(url);
-	await expect(other.locator('.sq-queued')).toHaveText(['▶ 10:00 Q&A: panel, part 2']);
+	await visit(other, url);
+	await expect(other.locator('.sq-queued')).toHaveText(['Q&A: panel, part 2 10:00']);
 });
 
 test("a hand-over saves the new slot's label with the shortened queue", async ({ page }) => {
@@ -169,7 +165,7 @@ test("a hand-over saves the new slot's label with the shortened queue", async ({
 			sessionStorage.setItem('seeded', '1');
 		}
 	});
-	await open(page, '?mins=1');
+	await open(page, '#mins=1');
 	await page.keyboard.press('Space');
 	await page.clock.fastForward(61_500); // overtime starts at −1 s
 	await page.clock.runFor(100);
@@ -177,12 +173,63 @@ test("a hand-over saves the new slot's label with the shortened queue", async ({
 	await letStorageSettle(page);
 	await page.reload();
 	await expect(page.locator('#session-label')).toHaveText('Talk');
-	await expect(page.locator('.sq-queued')).toHaveText(['▶ 10:00 QA']);
+	await expect(page.locator('.sq-queued')).toHaveText(['QA 10:00']);
 });
 
-test('a first warning saved as the old fixed default becomes automatic', async ({ page }) => {
-	await page.addInitScript(() => localStorage.setItem('tick_prefs', JSON.stringify({ warnSecs1: 120 })));
-	await open(page);
-	await page.keyboard.press('w');
-	await expect(page.locator('#warn1-input')).toHaveValue('');
+
+test("share opens the device's share window with the link, where there is one", async ({ page }) => {
+	await open(page, '#mins=12&label=Panel');
+	await page.evaluate(() => {
+		const w = window as unknown as { shared: unknown };
+		Object.defineProperty(navigator, 'share', { configurable: true, value: (data: unknown) => { w.shared = data; return Promise.resolve(); } });
+	});
+	await menu(page);
+	await page.locator('#btn-share').click();
+	const shared = await page.evaluate(() => (window as unknown as { shared: { title: string; url: string } }).shared);
+	expect(shared.title).toBe('Acari');
+	expect(new URLSearchParams(new URL(shared.url).hash.slice(1)).get('label')).toBe('Panel');
+	await expect(page.locator('#status-hint')).not.toHaveText(/copied/i); // shared, not copied
+});
+
+test('a share window that fails falls back to copying; one that is closed does nothing', async ({ page, context }) => {
+	await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+	await open(page, '#mins=12');
+	const stub = (name: string) => page.evaluate((name) => {
+		Object.defineProperty(navigator, 'share', { configurable: true, value: () => Promise.reject(new DOMException('no', name)) });
+	}, name);
+	await stub('AbortError');
+	await menu(page);
+	await page.locator('#btn-share').click();
+	await page.clock.runFor(100);
+	await expect(page.locator('#status-hint')).not.toHaveClass(/show/);
+	await stub('NotAllowedError');
+	await page.locator('#btn-share').click();
+	await expect(page.locator('#status-hint')).toHaveText(/copied/i);
+	expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('#mins=12');
+});
+
+test('with sound on, the bell rings once when the time runs out, and not again each minute', async ({ page }) => {
+	await page.addInitScript(() => {
+		localStorage.setItem('tick_prefs', JSON.stringify({ nextQueue: [] })); // nothing to hand over to
+		const w = window as unknown as { rings: number };
+		w.rings = 0;
+		const start = OscillatorNode.prototype.start;
+		let last = -1;
+		OscillatorNode.prototype.start = function (when?: number) {
+			// One bell is several oscillators started at the same instant.
+			if (when !== last) { last = when ?? 0; w.rings++; }
+			return start.call(this, when);
+		};
+	});
+	await open(page, '#mins=1&sound=1');
+	await page.keyboard.press('Space');
+	await page.clock.fastForward(61_000);
+	await page.clock.runFor(200);
+	await expect(page.locator('#label-text')).toHaveText('OVERTIME');
+	const rings = () => page.evaluate(() => (window as unknown as { rings: number }).rings);
+	const atEnd = await rings();
+	expect(atEnd).toBeGreaterThan(0);
+	await page.clock.fastForward(185_000); // three more minutes of overtime
+	await page.clock.runFor(200);
+	expect(await rings()).toBe(atEnd);
 });
