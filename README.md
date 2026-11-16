@@ -3,7 +3,7 @@
 **Acari** is a countdown timer that runs in a web browser. It is the successor to [/tick](https://heracl.es/tick), the single-file timer it grew out of. People use it to keep time during talks, live streams, meetings and stage events. It needs nothing but a browser. It can be installed like an app, and once it has been opened it works without an internet connection.
 
 - Live version: [acari.vercel.app](https://acari.vercel.app)
-- Source code: [github.com/Arty2/tick](https://github.com/Arty2/tick)
+- Source code: [github.com/Arty2/acari](https://github.com/Arty2/acari)
 - Its predecessor, /tick: [heracl.es/tick](https://heracl.es/tick)
 
 ![Acari showing 09:59 left in a keynote, with a break and a Q&A session waiting next](./screenshots/ticker-screenshot_01.png)
@@ -43,7 +43,7 @@ Open [acari.vercel.app](https://acari.vercel.app) in a browser. Nothing else is 
 
 ```
 ┌─────────────────────────────────────────────────────┐
-│  00:00 (since start)   v0.4.0   HH:MM:SS (clock)    │
+│  00:00 (since start)   v0.4.1   HH:MM:SS (clock)    │
 │                                                     │
 │              STATUS                                 │
 │              25:00                                  │

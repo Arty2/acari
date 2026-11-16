@@ -66,8 +66,8 @@ test('the manual opens with the links and the credit', async ({ page }) => {
 	await open(page);
 	await page.keyboard.press('Home');
 	const links = page.locator('#manual .manual-links a');
-	await expect(links).toHaveText(['acari.vercel.app', 'github.com/Arty2/tick', 'heracl.es/tick']);
-	await expect(links.nth(1)).toHaveAttribute('href', 'https://github.com/Arty2/tick');
+	await expect(links).toHaveText(['acari.vercel.app', 'github.com/Arty2/acari', 'heracl.es/tick']);
+	await expect(links.nth(1)).toHaveAttribute('href', 'https://github.com/Arty2/acari');
 	await expect(page.locator('#manual .manual-credit')).toHaveText('Dialectic Acheiropoieton of Heracles Papatheodorou and Claude');
 	await expect(page.locator('#manual .manual-credit')).toBeInViewport();
 });
