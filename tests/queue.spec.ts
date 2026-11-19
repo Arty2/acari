@@ -62,7 +62,7 @@ test("the remote's queue box writes and reads the same notation", async ({ page,
 	await open(page, '#mins=20' + q('Break>5|Panel>[10:30]'), '2026-11-14T10:12:00');
 	await menu(page);
 	await page.locator('#btn-remote').click();
-	const code = (await page.locator('#remote-code-display').textContent())!.trim();
+	const code = (await page.locator('#remote-code-display').inputValue()).trim();
 	const pad = await context.newPage();
 	await visit(pad, '/#remote=' + code);
 	await pad.clock.runFor(200);
@@ -139,7 +139,7 @@ test('in the list: the name, the icon, the time; a time of day has a triangle wi
 	// The pad lists it the same way.
 	await menu(page);
 	await page.locator('#btn-remote').click();
-	const code = (await page.locator('#remote-code-display').textContent())!.trim();
+	const code = (await page.locator('#remote-code-display').inputValue()).trim();
 	const pad = await context.newPage();
 	await visit(pad, '/#remote=' + code);
 	await pad.clock.runFor(200);
@@ -180,7 +180,7 @@ test.describe('on a narrow screen', () => {
 		expect(rest.x + rest.width).toBeLessThanOrEqual(320);
 		await menu(page);
 		await page.locator('#btn-remote').click();
-		const code = (await page.locator('#remote-code-display').textContent())!.trim();
+		const code = (await page.locator('#remote-code-display').inputValue()).trim();
 		const pad = await context.newPage();
 		await pad.setViewportSize({ width: 320, height: 568 });
 		await visit(pad, '/#remote=' + code);

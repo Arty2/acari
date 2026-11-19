@@ -10,10 +10,10 @@ to a release, six at the very most. Plain text and `code` spans only.
 
 - Renamed Acari, the successor to /tick. Installs as an app, and opens offline once visited.
 - Several remotes and several kiosks on one timer; extra kiosks are read only, and one takes over if the first is lost.
-- QR codes drawn by the app itself, offline. PeerJS ships with it instead of coming from a CDN.
+- QR codes and menu icons drawn by the app itself, offline; PeerJS ships with it. Share opens the share window.
 - Link settings follow `#`, so they are never sent to the server. Queues are written `Talk>25|Wrap>[14:30]`.
-- Remote pad: a framed preview of the kiosk in its theme, beside the buttons on wide screens; a Clock button; it stays awake.
-- Messages stay on the kiosk until cleared. Menu icons drawn in CSS; Share opens the device's share window.
+- Remote pad: a framed preview of the kiosk in its theme, beside the buttons on wide screens; Clock, Theme and Queue.
+- A target time is the current session's length, `[14:30]`, in the queue window. Messages stay until hidden.
 
 ## 0.3.6 — 2026-11-14
 

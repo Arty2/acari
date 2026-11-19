@@ -6,6 +6,7 @@ import { $, pad, absSec, fmt, nextUntilMs, params, codeParam, makeCode, remoteUr
 import { toMins, parseLength, parseQueue, queueStr, lengthStr, entryTime, toEntry, queueRows, tickQueueRows } from './queue.js';
 import { bcTransport, peerTransport, clientLink, HEARTBEAT_MS, LOST_MS } from './transport.js';
 import { qrSvg } from './qr.js';
+import { openQueueWindow } from './queuewin.js';
 
 // ── Settings in the link ──────────────────────────────
 const DEFAULT_MINS = toMins(params.get('mins')) || 10;
@@ -32,8 +33,7 @@ const app          = $('app'),
       btnSound     = $('btn-sound'),
       btnNext      = $('btn-next'),
       btnNextLbl   = btnNext.querySelector('.lbl'),
-      btnUntilOpen = $('btn-until-open'),
-      btnUntilAct  = $('btn-until-active'),
+      btnStart     = $('btn-start'),
       btnCW        = $('btn-clock-watch');
 
 // ── State ─────────────────────────────────────────────
@@ -171,6 +171,7 @@ const stateFor = rem => rem < 0 ? 'ot' : (warnSecs2 > 0 && rem <= warnSecs2) ? '
 // ── UI state machine ──────────────────────────────────
 function applyState(s, transientMs) {
   uiState = s;
+  renderTbButtons();
   // In clock mode the face belongs to the clock; toggleWatchMode() applies
   // the recorded state when it hands the face back.
   if (watchMode) return;
@@ -219,13 +220,18 @@ function renderSessionQueue() {
     btnNextLbl.textContent = 'queue: \u2014';
   }
   btnNext.classList.toggle('next-set', nextQueue.length > 0);
+  renderTbButtons();
 }
 
-function renderUntilBtn() {
-  const on = !!untilTarget;
-  btnUntilAct.style.display  = on ? '' : 'none';
-  btnUntilOpen.style.display = on ? 'none' : '';
-  if (on) btnUntilAct.querySelector('.lbl').textContent = 'target: ' + untilLabel.replace(/^\u25B6\s*/, ''); // the icon is the triangle
+// The menu's start, prev and next follow the timer: start says what a press
+// will do, pause is greyed out in overtime (the count past the end must go
+// on), and prev and next are greyed out when there is nowhere to go.
+function renderTbButtons() {
+  btnStart.querySelector('.ico').className = 'ico ' + (running ? 'ico-pause' : 'ico-play');
+  btnStart.querySelector('.lbl').textContent = running ? 'pause' : 'start';
+  btnStart.disabled = running && uiState === 'ot';
+  $('btn-q-prev').disabled = !prevSessions.length;
+  $('btn-q-next').disabled = !nextQueue.length;
 }
 
 function renderPresets() {
@@ -297,35 +303,41 @@ let lastSessionSec = -1, lastWallSec = -1, lastWatchMin = '', lastColonBit = -1;
     display.style.color = 'var(--c-watch)'; display.style.opacity = '';
   }
 
-  if (running) {
-    const rem = untilTarget ? Math.round((untilTarget - Date.now())/1000) : resumeVal - (now - resumeAbsSec);
-    if (rem !== lastRenderedSec) {
-      lastRenderedSec = rem; remaining = rem;
-      const st = stateFor(rem); if (st !== uiState) {
-        applyState(st);
-        // On first OT transition, auto-advance to next queued session
-        if (st === 'ot' && nextQueue.length) {
-          // loadNextTimer() stops the clock, so startTimer() starts the new
-          // slot from now. Keep scheduling: returning here once stopped the
-          // loop, and with it every redraw, for good.
-          loadNextTimer(); startTimer();
-          requestAnimationFrame(loop); return;
-        }
-      }
-      // No renderSessionQueue() here: the queue doesn't change with the
-      // second, and rebuilding it every tick swapped rows out from under a
-      // click, which then fell through to the stage and paused the timer.
-      checkAutoSound(); renderDigits(rem);
-      if (watchMode) { requestAnimationFrame(loop); return; }
-      // Sync flash to countdown second — toggled on each tick so perfectly aligned
-      const bit = Math.abs(rem) % 2;
-      if (uiState === 'ot')    { labelWrap.classList.toggle('flash-off',  bit === 1); }
-      if (uiState === 'warn2') { display.classList.toggle('flash-dim2', bit === 1); }
-      if (uiState === 'warn')  { display.classList.toggle('flash-dim',  bit === 1); }
-    }
-  }
+  stepCount(now);
   requestAnimationFrame(loop);
 })();
+
+// The count, worked out from the clock rather than kept by the frames.
+const liveRemaining = () => !running ? remaining
+  : untilTarget ? Math.round((untilTarget - Date.now())/1000) : resumeVal - (absSec() - resumeAbsSec);
+// One step of the count: called by every frame, and by a timer as well. A
+// browser stops a hidden tab's frames, and a kiosk in a tab behind another
+// (or under another window) then stood still: its state told the remote pads
+// the same second again and again, so their count jumped back to it each
+// time, and the queue didn't hand over until the tab was shown.
+function stepCount(now) {
+  if (!running) return;
+  const rem = untilTarget ? Math.round((untilTarget - Date.now())/1000) : resumeVal - (now - resumeAbsSec);
+  if (rem === lastRenderedSec) return;
+  lastRenderedSec = rem; remaining = rem;
+  const st = stateFor(rem); if (st !== uiState) {
+    applyState(st);
+    // On first OT transition, auto-advance to next queued session.
+    // loadNextTimer() stops the clock, so startTimer() starts the new slot from now.
+    if (st === 'ot' && nextQueue.length) { loadNextTimer(); startTimer(); return; }
+  }
+  // No renderSessionQueue() here: the queue doesn't change with the
+  // second, and rebuilding it every tick swapped rows out from under a
+  // click, which then fell through to the stage and paused the timer.
+  checkAutoSound(); renderDigits(rem);
+  if (watchMode) return;
+  // Sync flash to countdown second — toggled on each tick so perfectly aligned
+  const bit = Math.abs(rem) % 2;
+  if (uiState === 'ot')    { labelWrap.classList.toggle('flash-off',  bit === 1); }
+  if (uiState === 'warn2') { display.classList.toggle('flash-dim2', bit === 1); }
+  if (uiState === 'warn')  { display.classList.toggle('flash-dim',  bit === 1); }
+}
+setInterval(() => stepCount(absSec()), 1000);
 
 let renderDigits = rem => {
   if (watchMode) return;
@@ -468,10 +480,10 @@ const isStarted = () => running || T0_ABSSEC !== null || !!untilTarget;
 function enterUntilMode(targetMs, label) {
   untilTarget = targetMs; untilLabel = label; running = false; lastRenderedSec = null;
   remaining = resumeVal = untilLenSecs = Math.round((targetMs - Date.now())/1000); bellRecord = null;
-  applyState('until'); renderUntilBtn(); renderSessionQueue(); renderDigits(remaining); startTimer();
+  applyState('until'); renderSessionQueue(); renderDigits(remaining); startTimer();
 }
 function exitUntilMode() {
-  if (!untilTarget) return; untilTarget = null; untilLabel = ''; renderUntilBtn();
+  if (!untilTarget) return; untilTarget = null; untilLabel = '';
 }
 
 // ── Watch mode ────────────────────────────────────────
@@ -549,9 +561,13 @@ function kbPushDigit(d) {
 }
 function kbCommit() {
   const mins = parseInt(keyBuf, 10); clearKeyBuf(); if (isNaN(mins)||mins<=0) return;
+  setLength(Math.min(999, mins));
+}
+// A new length: the count starts over from it, running if it was.
+function setLength(mins) {
   const was = running; if (running) pauseTimer(); exitUntilMode();
-  totalSecs = mins*60; remaining = resumeVal = totalSecs; bellRecord = null;
-  renderDigits(remaining); if (was) startTimer();
+  totalSecs = mins*60; remaining = resumeVal = totalSecs; bellRecord = null; lastRenderedSec = null;
+  renderDigits(remaining); if (was) startTimer(); else if (uiState === 'next') applyState('next');
 }
 
 // ── Share ─────────────────────────────────────────────
@@ -576,200 +592,39 @@ function shareTimer() {
 }
 
 // ── Modals ────────────────────────────────────────────
-// ── Queue modal ───────────────────────────────────────
-let queueEditRows = []; // working copy during modal session
-let dragSrcIdx = null;
-
-function buildQueueRow(entry, idx) {
-  const row = document.createElement('div');
-  row.className = 'qr-row';
-  row.draggable = true;
-  row.dataset.idx = idx;
-
-  const handle = document.createElement('span');
-  handle.className = 'qr-handle'; handle.textContent = '⠿';
-
-  const labelInp = document.createElement('input');
-  labelInp.type = 'text'; labelInp.className = 'modal-input qr-label';
-  labelInp.placeholder = 'Label'; labelInp.maxLength = 32;
-  labelInp.value = entry.label;
-
-  const minsInp = document.createElement('input');
-  // Minutes, or "[HH:MM]" for a countdown to a time of day.
-  minsInp.type = 'text'; minsInp.className = 'modal-input qr-mins';
-  minsInp.placeholder = 'min'; minsInp.title = 'Minutes, or [HH:MM] for a time of day';
-  minsInp.autocomplete = 'off'; minsInp.spellcheck = false;
-  minsInp.value = entry.mins || entry.at ? lengthStr(entry) : '';
-
-  const del = document.createElement('button');
-  del.className = 'qr-del'; del.textContent = '×';
-  del.addEventListener('click', e => {
-    e.stopPropagation();
-    queueEditRows = collectQueueRows(); // keep edits typed into other rows
-    queueEditRows.splice(idx, 1);
-    rebuildQueueList();
-  });
-
-  // Drag events
-  row.addEventListener('dragstart', e => {
-    dragSrcIdx = idx;
-    row.classList.add('dragging');
-    e.dataTransfer.effectAllowed = 'move';
-  });
-  row.addEventListener('dragend', () => row.classList.remove('dragging'));
-  row.addEventListener('dragover', e => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; row.classList.add('drag-over'); });
-  row.addEventListener('dragleave', () => row.classList.remove('drag-over'));
-  row.addEventListener('drop', e => {
-    e.preventDefault(); row.classList.remove('drag-over');
-    if (dragSrcIdx === null || dragSrcIdx === idx) return;
-    queueEditRows = collectQueueRows();
-    const moved = queueEditRows.splice(dragSrcIdx, 1)[0];
-    queueEditRows.splice(idx, 0, moved);
-    dragSrcIdx = null;
-    rebuildQueueList();
-  });
-
-  // Touch drag (pointer events)
-  let ptSrcY = 0, ptDragTid = null, ptActive = false;
-  row.addEventListener('pointerdown', e => {
-    if (e.target === del || e.target === labelInp || e.target === minsInp) return;
-    ptSrcY = e.clientY; ptActive = false;
-    ptDragTid = setTimeout(() => { ptActive = true; row.classList.add('dragging'); dragSrcIdx = idx; }, 300);
-  }, {passive:true});
-  row.addEventListener('pointermove', e => {
-    if (!ptActive) return;
-    const list = $('queue-list');
-    const rows = [...list.querySelectorAll('.qr-row')];
-    rows.forEach(r => r.classList.remove('drag-over'));
-    const target = rows.find(r => {
-      const b = r.getBoundingClientRect();
-      return e.clientY >= b.top && e.clientY <= b.bottom;
-    });
-    if (target) target.classList.add('drag-over');
-  });
-  row.addEventListener('pointerup', e => {
-    clearTimeout(ptDragTid);
-    if (!ptActive) { row.classList.remove('dragging'); return; }
-    ptActive = false; row.classList.remove('dragging');
-    const list = $('queue-list');
-    const rows = [...list.querySelectorAll('.qr-row')];
-    rows.forEach(r => r.classList.remove('drag-over'));
-    const target = rows.find(r => {
-      const b = r.getBoundingClientRect();
-      return e.clientY >= b.top && e.clientY <= b.bottom;
-    });
-    if (target && dragSrcIdx !== null) {
-      const destIdx = +target.dataset.idx;
-      if (destIdx !== dragSrcIdx) {
-        queueEditRows = collectQueueRows();
-        const moved = queueEditRows.splice(dragSrcIdx, 1)[0];
-        queueEditRows.splice(destIdx, 0, moved);
-      }
-    }
-    dragSrcIdx = null;
-    rebuildQueueList();
-  });
-
-  row.append(handle, labelInp, minsInp, del);
-  return row;
-}
-
-function rebuildQueueList() {
-  const list = $('queue-list');
-  list.innerHTML = '';
-  queueEditRows.forEach((entry, i) => list.appendChild(buildQueueRow(entry, i)));
-}
-
-function collectQueueRows() {
-  return [...$('queue-list').querySelectorAll('.qr-row')].map(row => {
-    const label = row.querySelector('.qr-label').value.trim().slice(0, 32);
-    const v = row.querySelector('.qr-mins').value.trim();
-    // As in a written queue: "[14:30]" is a time of day, "5" or "5:00" a length.
-    const len = parseLength(v);
-    return len ? {label, ...len} : {label, mins: Math.min(999, Math.max(1, parseInt(v, 10) || 1))};
-  });
-}
-
+// ── Queue window ──────────────────────────────────────
+// The current session and the queue, in one window (queuewin.js). A length
+// written as "[14:30]" on the current session counts down to that time: this
+// is what was the target window.
+const curLenStr = () => untilTarget ? `[${untilLabel.replace(/^\u25B6\s*/, '')}]` : String(toMins(totalSecs / 60) || '');
 const openNextModal = () => {
   if (readOnly()) return;
-  $('queue-current-label').value = customLabel;
-  queueEditRows = nextQueue.map(e => ({...e}));
-  rebuildQueueList();
-  openModal('next-modal');
-  $('queue-current-label').focus();
-};
-const closeNextModal = () => closeModal('next-modal');
-
-function nextCommit() {
-  customLabel = $('queue-current-label').value.trim();
-  nextQueue = collectQueueRows().filter(e => e.mins > 0 || e.at);
-  setPrefOwn('customLabel', 'nextQueue');
-  closeNextModal(); savePrefs(); renderSessionQueue(); applyState(uiState);
-  showHint(customLabel || (nextQueue.length ? `next: ${nextQueue.map(e=>e.label||entryTime(e)).join(', ')}` : 'queue set'));
-}
-
-wireBtn('queue-add', () => {
-  queueEditRows = collectQueueRows();
-  queueEditRows.push({label:'', mins:10});
-  rebuildQueueList();
-  // Focus the new row's label input
-  const rows = $('queue-list').querySelectorAll('.qr-label');
-  rows[rows.length-1]?.focus();
-});
-wireBtn('next-set', nextCommit);
-wireBtn('next-cancel', closeNextModal);
-$('queue-current-label').addEventListener('keydown', e => {
-  if (e.key === 'Enter') { e.preventDefault(); nextCommit(); }
-  if (e.key === 'Escape') { e.preventDefault(); closeNextModal(); }
-});
-backdropClose('next-modal', closeNextModal);
-
-// ── Until modal ───────────────────────────────────────
-const untilHour = $('until-hour'), untilMin = $('until-min');
-function getUntilHM() {
-  const h = parseInt(untilHour.value, 10), m = parseInt(untilMin.value, 10);
-  return (isNaN(h)||isNaN(m)) ? null : [Math.min(23,Math.max(0,h)), Math.min(59,Math.max(0,m))];
-}
-function updateUntilPreview() {
-  const el = $('until-preview'), hm = getUntilHM();
-  if (!hm) { el.textContent = '\u2014'; el.classList.add('dim'); return; }
-  const [h,m] = hm;
-  // Only the time left: the target itself is in the boxes right below.
-  el.textContent = fmt(Math.round((nextUntilMs(h,m)-Date.now())/1000));
-  el.classList.remove('dim');
-}
-function openUntilModal() {
-  let h, m;
-  if (untilTarget) {
-    const d = new Date(untilTarget); h = d.getHours(); m = d.getMinutes();
-  } else {
-    // Default to next solid half-hour (:00 or :30)
-    const now = new Date();
-    const totalMins = now.getHours() * 60 + now.getMinutes() + 1; // +1 so current :00/:30 counts as past
-    const nextHalf = Math.ceil(totalMins / 30) * 30;
-    h = Math.floor(nextHalf / 60) % 24; m = nextHalf % 60;
-  }
-  untilHour.value = h; untilMin.value = m;
-  updateUntilPreview(); openModal('until-modal'); untilHour.focus(); untilHour.select();
-}
-const closeUntilModal = () => closeModal('until-modal');
-function untilCommit() {
-  const hm = getUntilHM(); if (!hm) { closeUntilModal(); return; }
-  const [h,m] = hm; closeUntilModal();
-  enterUntilMode(nextUntilMs(h,m), `\u25B6 ${pad(h)}:${pad(m)}`);
-}
-const untilClear = () => { closeUntilModal(); exitUntilMode(); running=false; applyState('idle'); showHint('until cleared'); };
-[untilHour, untilMin].forEach(inp => {
-  inp.addEventListener('input', updateUntilPreview);
-  inp.addEventListener('keydown', e => {
-    if (e.key === 'Enter')  { e.preventDefault(); untilCommit(); }
-    if (e.key === 'Escape') { e.preventDefault(); closeUntilModal(); }
+  openQueueWindow({label: customLabel, len: curLenStr()}, nextQueue, ({label, len, queue}) => {
+    setCurrent(label, len);
+    nextQueue = queue;
+    setPrefOwn('customLabel', 'nextQueue');
+    savePrefs(); renderSessionQueue(); applyState(uiState);
+    showHint(customLabel || (nextQueue.length ? `next: ${nextQueue.map(e=>e.label||entryTime(e)).join(', ')}` : 'queue set'));
   });
-});
-// Tab from hour → min
-untilHour.addEventListener('keydown', e => { if (e.key === 'Tab' && !e.shiftKey) { e.preventDefault(); untilMin.focus(); untilMin.select(); } });
-wireBtn('until-set', untilCommit); wireBtn('until-cancel', closeUntilModal); wireBtn('until-clear', untilClear);
-backdropClose('until-modal', closeUntilModal);
+};
+// The current session's name, and its length if one was given (null: as it
+// is). A time of day starts a countdown to it; minutes set the length, and a
+// running count carries on from the new one; an empty box ends a countdown to
+// a time, back to the length it had before.
+function setCurrent(label, len) {
+  customLabel = String(label ?? '').slice(0, 32);
+  if (len === null || len === undefined) return;
+  const L = String(len).trim() ? parseLength(String(len)) : null;
+  if (L?.at) {
+    const [h, m] = L.at.split(':').map(Number);
+    enterUntilMode(nextUntilMs(h, m), '\u25B6 ' + L.at);
+  } else if (L?.mins) {
+    setLength(L.mins);
+  } else if (untilTarget) {
+    exitUntilMode(); running = false; remaining = resumeVal = totalSecs; lastRenderedSec = null;
+    applyState('idle'); renderDigits(remaining);
+  }
+}
 
 // ── Preset modal ──────────────────────────────────────
 let presetEditIdx = -1;
@@ -949,7 +804,6 @@ document.addEventListener('keydown', e => {
     return;
   }
   if (/^[nN]$/.test(e.key)&&!e.altKey) { e.preventDefault(); openNextModal();  return; }
-  if (/^[uU]$/.test(e.key)&&!e.altKey) { e.preventDefault(); openUntilModal(); return; }
   if (/^[wW]$/.test(e.key)&&!e.altKey) { e.preventDefault(); openWarnModal();  return; }
   if (/^[0-9]$/.test(e.key)&&!e.altKey){ e.preventDefault(); kbPushDigit(e.key); return; }
   switch(e.key) {
@@ -991,8 +845,9 @@ function tbBtn(id, fn, longFn) {
 }
 
 tbBtn('btn-next',         openNextModal);
-tbBtn('btn-until-open',   openUntilModal);
-tbBtn('btn-until-active', openUntilModal);
+tbBtn('btn-start',        () => running ? pauseTimer() : doMainAction());
+tbBtn('btn-q-prev',       () => loadPrevTimer());
+tbBtn('btn-q-next',       () => { if (nextQueue.length) { running = false; loadNextTimer(); } });
 tbBtn('btn-reset',        ()=>fullReset(), ()=>{ showHint('full reset'); setTimeout(hardReset,600); });
 tbBtn('btn-share',        shareTimer);
 tbBtn('btn-fullscreen',   toggleKiosk);
@@ -1094,7 +949,7 @@ let everRemote = false;
 
 // ── State snapshot sent host→clients ──────────────────────────────
 function stateSnap() {
-  return { type:'state', hid: HID, since: hostSince, uiState, remaining, totalSecs, customLabel, running, nextQueue: nextQueue.slice(),
+  return { type:'state', hid: HID, since: hostSince, uiState, remaining: liveRemaining(), totalSecs, customLabel, running, nextQueue: nextQueue.slice(),
     untilTarget, untilLabel, untilLen: untilLenSecs, fresh: awaitingRestore, prevCount: prevSessions.length,
     warn1: firstWarnSecs(), warn2: warnSecs2, black: blackout, watch: watchMode, msg: opMsgText,
     theme: document.body.classList.contains('light') ? 'light' : 'dark',
@@ -1126,7 +981,7 @@ function openRemoteModal() {
   showRemoteView('share');
   if (role !== 'host') { rcHostCode = makeCode(); startHosting(false); }
   const url = remoteUrl(rcHostCode);
-  $('remote-code-display').textContent = rcHostCode;
+  $('remote-code-display').value = rcHostCode; $('remote-code-display').classList.remove('bad');
   // Too long for a code (it can't be, at this length): the link as text.
   const svg = qrSvg(url);
   $('remote-qr').replaceChildren(...(svg ? [svg] : []));
@@ -1278,6 +1133,16 @@ function execRemoteCmd(cmd) {
   if (cmd === 'bell')  { playOTBell(); remoteTransport?.send({type:'ring'}); return; }
   if (cmd === 'black') { setBlackout(!blackout); return; }
   if (cmd === 'watch') { toggleWatchMode(); return; }
+  if (cmd === 'theme') { toggleTheme(); return; }
+  // The current session, from a pad's queue window: {label, len}, len null
+  // for "as it is". Checked like any other input from a pad.
+  if (cmd.startsWith('setCurrent:')) {
+    let c = null; try { c = JSON.parse(cmd.slice(11)); } catch {}
+    if (!c || typeof c !== 'object') return;
+    setCurrent(typeof c.label === 'string' ? c.label : customLabel, typeof c.len === 'string' ? c.len.slice(0, 12) : null);
+    setPrefOwn('customLabel'); savePrefs(); renderSessionQueue(); applyState(uiState);
+    return;
+  }
   if (cmd === 'next')  { if (nextQueue.length) { running=false; loadNextTimer(); } return; }
   if (cmd === 'prev')  { loadPrevTimer(); return; }
   if (cmd.startsWith('adj:')) {
@@ -1346,7 +1211,8 @@ function leaveMirror(keep) {
   role = 'solo';
   document.body.classList.remove('mirror');
   if (keep) return;
-  rcHostCode = ''; setBlackout(false); renderUntilBtn();
+  rcHostCode = ''; setBlackout(false);
+  document.body.classList.toggle('light', (URL_THEME || loadPrefs().theme) === 'light'); // its own theme again
   if (ownWarn) { [warnSecs1, warnSecs2] = ownWarn; ownWarn = null; }
   history.replaceState(null, '', location.pathname);
   exitKiosk(); applyState(uiState); renderRemoteStatus();
@@ -1359,6 +1225,8 @@ function adoptSnap(s) {
   if (Array.isArray(s.nextQueue)) nextQueue = s.nextQueue.map(toEntry).filter(Boolean);
   if (typeof s.customLabel === 'string') customLabel = s.customLabel.slice(0, 32);
   setBlackout(!!s.black);
+  // The host's theme, for this visit only: not saved over this screen's own.
+  if (s.theme === 'light' || s.theme === 'dark') document.body.classList.toggle('light', s.theme === 'light');
   if (typeof s.msg === 'string') showOpMsg(s.msg.slice(0, 40)); // for a kiosk that joined after it went up
   if (Number.isFinite(s.warn1)) warnSecs1 = s.warn1;
   if (Number.isFinite(s.warn2)) warnSecs2 = s.warn2;
@@ -1429,14 +1297,29 @@ $('remote-join-code').addEventListener('keydown', e => { if (e.key === 'Enter') 
 wireBtn('remote-stop',        stopRemote);
 wireBtn('remote-modal-close', () => closeModal('remote-modal'));
 wireBtn('remote-open-tab',    () => window.open(remoteUrl(rcHostCode), '_blank'));
-// The code copies on a click; the status line says so for a moment.
+// Copy: the remote's link; the status line says so for a moment.
 let copiedTid = null;
-wireBtn('remote-code-display', () => {
+wireBtn('remote-copy', () => {
   if (!rcHostCode) return;
-  copyText(rcHostCode);
+  copyText(remoteUrl(rcHostCode));
   const el = $('remote-status');
-  el.textContent = '✓ code copied'; el.className = 'connected';
+  el.textContent = '✓ link copied'; el.className = 'connected';
   clearTimeout(copiedTid); copiedTid = setTimeout(renderRemoteStatus, 1500);
+});
+// The code box: another code and Enter make this screen a kiosk for it, by
+// its link, as Join, Kiosk would. Its own code back leaves it as it is.
+const codeBox = $('remote-code-display');
+codeBox.addEventListener('input', () => {
+  codeBox.value = codeBox.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  codeBox.classList.toggle('bad', codeBox.value.length === 6 && !CODE_RE.test(codeBox.value));
+});
+codeBox.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { e.preventDefault(); closeModal('remote-modal'); return; }
+  if (e.key !== 'Enter') return;
+  e.preventDefault();
+  const code = codeBox.value.trim().toUpperCase();
+  if (!CODE_RE.test(code)) { codeBox.classList.add('bad'); return; }
+  if (code !== rcHostCode) { stopRemote(); go(kioskUrl(code)); }
 });
 backdropClose('remote-modal', () => closeModal('remote-modal'));
 
@@ -1453,7 +1336,7 @@ $('blackout').addEventListener('dblclick', () => readOnly() ? toggleFullscreen()
 
 // ── Init ──────────────────────────────────────────────
 sessionQueue.addEventListener('click', e => { e.stopPropagation(); openNextModal(); });
-renderPresets(); renderSessionQueue(); renderUntilBtn(); applyState('idle'); showToolbar(); renderDigits(remaining);
+renderPresets(); renderSessionQueue(); applyState('idle'); showToolbar(); renderDigits(remaining);
 renderRemoteStatus();
 
 // A kiosk opened for a code: it follows the kiosk that holds it, or holds it.

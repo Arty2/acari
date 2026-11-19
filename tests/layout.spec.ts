@@ -76,9 +76,7 @@ test.describe('on a phone', () => {
 	test.use({ viewport: { width: 390, height: 700 }, hasTouch: true });
 
 	test('a menu row too long for the screen scrolls, from its first button to its last', async ({ page }) => {
-		await open(page, '#next=Talk>10');
-		await page.keyboard.press('u');
-		await page.locator('#until-hour').press('Enter'); // "target: 10:30" makes the row long
+		await open(page, '#next=Talk>10'); // "queue: 10:00", prev and next make the row long
 		await menu(page);
 		const row = page.locator('.tb-group', { has: page.locator('#btn-reset') });
 		const edges = () =>
@@ -129,18 +127,13 @@ test.describe('on a phone', () => {
 	});
 });
 
-test('the target-time preview shows only the time left', async ({ page }) => {
-	await open(page, '', '2026-11-14T10:12:00');
-	await page.keyboard.press('u');
-	await expect(page.locator('#until-preview')).toHaveText('18:00');
-});
 
 // The operator message is sent from a pad; here it is shown the way the
 // kiosk shows one, through the same BroadcastChannel message.
 async function sendOpMsg(page: import('@playwright/test').Page, text: string) {
 	await menu(page);
 	await page.locator('#btn-remote').click();
-	const code = (await page.locator('#remote-code-display').textContent())!.trim();
+	const code = (await page.locator('#remote-code-display').inputValue()).trim();
 	await page.evaluate(([code, text]) => new BroadcastChannel('tick-rc-' + code).postMessage({ type: 'opMsg', text }), [code, text]);
 }
 
@@ -250,13 +243,12 @@ for (const width of [1280, 390, 320]) {
 			}).map((b) => b.textContent)
 		);
 		expect(bad).toEqual([]);
-		await expect(page.locator('#remote-modal .modal-actions .modal-btn:visible')).toHaveText(['Reset', 'Join', 'Open']);
+		await expect(page.locator('#remote-modal .modal-actions .modal-btn:visible')).toHaveText(['Reset', 'Join', 'Copy', 'Open']);
 		// Close is an X in the window's top right corner.
 		const [x, box] = [(await page.locator('#remote-modal-close').boundingBox())!, (await page.locator('#remote-modal .modal-box').boundingBox())!];
 		await expect(page.locator('#remote-modal-close')).toHaveText('\u2715');
 		expect(box.x + box.width - (x.x + x.width)).toBeLessThan(16);
 		expect(x.y - box.y).toBeLessThan(16);
-		await expect(page.locator('#remote-copy-url')).toHaveCount(0); // copying the link is gone
 		await page.locator('#remote-to-join').click(); // the other view's buttons too
 		await expect(page.locator('#remote-modal .modal-actions .modal-btn:visible')).toHaveText(['Remote', 'Kiosk', 'Back']);
 		await expect(page.locator('#remote-modal-close')).toBeVisible(); // and the X still closes it
@@ -311,7 +303,7 @@ test('a window button that throws something away has a red border, like its labe
 		const v = getComputedStyle(d).color; d.remove(); return v;
 	});
 	const danger = page.locator('.modal-btn.danger');
-	expect(await danger.count()).toBe(3); // Clear, Delete, Stop
+	expect(await danger.count()).toBe(2); // Delete, Reset
 	for (const b of await danger.all()) {
 		const [color, border] = await b.evaluate((el) => [getComputedStyle(el).color, getComputedStyle(el).borderTopColor]);
 		expect(color).toBe(red);
@@ -331,16 +323,17 @@ const capFit = (btn: import('@playwright/test').Locator) => btn.evaluate((b) => 
 	return { dh: Math.abs(r.height - cap.height), db: Math.abs(r.bottom - cap.bottom), w: r.width, h: r.height, radius: s.borderTopLeftRadius, mask: s.maskImage, clip: s.clipPath };
 });
 
-test('the menu: reset has two triangles pointing back, then clock, then target with a triangle and bar', async ({ page }) => {
+test('the menu: reset has two triangles pointing back, then clock, start, queue, prev and next', async ({ page }) => {
 	await open(page);
 	await menu(page);
-	await expect(page.locator('#btn-reset').locator('xpath=..').locator('.tb-btn:visible')).toHaveText(['reset', 'clock', 'target', /^queue/]);
+	await expect(page.locator('#btn-reset').locator('xpath=..').locator('.tb-btn:visible')).toHaveText(['reset', 'clock', 'start', /^queue/, 'prev', 'next']);
+	await expect(page.locator('#btn-warn')).toBeHidden(); // out of the menu for now
 	const reset = await capFit(page.locator('#btn-reset'));
 	await expect(page.locator('#btn-reset .ico')).toHaveClass(/ico-rewind/);
 	expect(reset.clip.replace(/\b0px/g, '0%')).toContain('polygon(50% 0%, 0% 50%, 50% 100%, 50% 50%, 100% 100%, 100% 0%, 50% 50%)'); // two triangles, pointing left
 	expect(reset.w / reset.h).toBeCloseTo(1.5, 1);
-	const target = await capFit(page.locator('#btn-until-open'));
-	expect(target.clip).toContain('polygon'); // triangle and bar, one shape
+	const target = await capFit(page.locator('#btn-start'));
+	expect(target.clip).toContain('polygon'); // the play triangle
 	const clock = await capFit(page.locator('#btn-clock-watch'));
 	expect(clock.mask).toContain('data:image/svg+xml');
 	for (const m of [reset, target, clock]) { expect(m.dh).toBeLessThan(0.5); expect(m.db).toBeLessThan(0.5); }
@@ -378,7 +371,7 @@ test('sound is one switch: a bell, struck through when off', async ({ page }) =>
 });
 
 test('on the pad, Reset has the two triangles and Black has the square', async ({ page }) => {
-	await page.setViewportSize({ width: 390, height: 844 });
+	await page.setViewportSize({ width: 480, height: 900 }); // narrower phones show the words alone
 	await visit(page, '/#remote=ABCDEF');
 	await expect(page.locator('#rc-reset .ico')).toHaveClass(/ico-rewind/);
 	await expect(page.locator('#rc-black .ico')).toHaveClass(/ico-stop/);

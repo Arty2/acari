@@ -19,6 +19,7 @@ const FILES = [
   'js/queue.js',
   'js/transport.js',
   'js/qr.js',
+  'js/queuewin.js',
   'vendor/peerjs.min.js',
   'icons/icon.svg',
   'icons/icon-180.png',
