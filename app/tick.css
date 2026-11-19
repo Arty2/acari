@@ -1,13 +1,14 @@
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 
-:root{
+/* The themes. The pad's preview takes the kiosk's, whatever the pad's own. */
+:root,#rc-preview.dark{
   --bg:#0a0a0a;--fg:#e8e8e8;--dim:#484848;--panel:rgba(14,14,14,0.98);
   --c-idle:#484848;--c-run:#e8e8e8;--c-warn:#e06a10;--c-pause:#d48f00;
   --c-ot:#d63030;--c-reset:#28924a;--c-next:#7a52c8;--c-until:#3a7fbf;--c-watch:#3a9a7a;
   --btn-bg:rgba(10,10,10,0.82);
   --font:ui-monospace,'Cascadia Code','SF Mono','Segoe UI Mono',Menlo,Consolas,monospace;
 }
-body.light{
+body.light,#rc-preview.light{
   --bg:#f2efe9;--fg:#111;--dim:#aaa;--panel:rgba(228,225,218,0.98);
   --c-idle:#aaa;--c-run:#111;--c-warn:#c85800;--c-pause:#b87800;
   --c-ot:#c02828;--c-reset:#1e7a3c;--c-next:#6040b0;--c-until:#2a6aaa;--c-watch:#1a7a5a;
@@ -33,8 +34,10 @@ html,body{
 #label-text{
   outline:none;background:transparent;border:none;color:inherit;font:inherit;
   text-align:center;min-width:2em;caret-color:var(--fg);
-  user-select:text;-webkit-user-select:text;
 }
+/* PAUSED and the like are words on a screen, not text to select; only a
+   session name being typed is. */
+#label-text[contenteditable="true"]{user-select:text;-webkit-user-select:text}
 #label-wrap.s-idle {color:var(--c-idle)} #label-wrap.s-run  {color:var(--c-idle)}
 #label-wrap.s-warn {color:var(--c-warn)} #label-wrap.s-warn2{color:var(--c-warn)}
 #label-wrap.s-pause{color:var(--c-pause)}#label-wrap.s-ot   {color:var(--c-ot)}
@@ -50,7 +53,7 @@ html,body{
 
 /* The session's name and the queue rows under it read as one list: same
    size and spacing (--list-fs), on the kiosk and, larger, on the pad. */
-:root{--list-fs:12px}
+:root{--list-fs:clamp(13px,min(1.8vw,2.6vh),24px)}
 #session-label{
   font-size:var(--list-fs);font-weight:500;letter-spacing:0.12em;
   text-transform:uppercase;text-align:center;margin-top:0.3em;
@@ -129,6 +132,8 @@ body.mirror #app{cursor:default}
   font-size:clamp(36px,7vw,70px);pointer-events:none;z-index:50;opacity:0;transition:opacity 0.15s;
 }
 #swipe-hint.show{opacity:0.88}
+/* The hands in black and white, like the rest of the page. */
+#swipe-hint,.mono-emoji{filter:grayscale(1)}
 
 /* Corner buttons */
 .corner-btn{
@@ -161,6 +166,9 @@ body.kiosk #btn-tick,body.kiosk #btn-menu,body.kiosk #manual-close-float{display
 /* Wall clock — always shown top-right */
 #top-bar.in-pad{position:static;height:auto;padding:0;align-self:stretch;z-index:auto}
 #top-bar.in-pad #app-version{display:none}
+/* In clock mode the time of day is the screen: the session's running time
+   goes, on the kiosk and in the pad's picture of it. */
+body.watch #session-timer,#rc-preview.watch #session-timer{visibility:hidden}
 #top-bar.in-pad #session-timer,#top-bar.in-pad #wall-clock{font-size:clamp(13px,3.4vw,16px)}
 #wall-clock{
   font-size:12px;letter-spacing:0.12em;color:var(--dim);text-transform:uppercase;
@@ -204,10 +212,10 @@ body.kiosk #top-bar{pointer-events:none}
 .tb-btn.until-set{color:var(--c-until);border-color:var(--c-until)}
 .tb-btn.watch-on,.tb-btn.remote-on{color:var(--c-watch);border-color:var(--c-watch)}
 .tb-btn[hidden]{display:none}
-/* The last group is a row of its own, as wide as the menu: share and install
-   sit on its left edge, remote and kiosk on its right. */
-.tb-last{flex-basis:100%}
-.tb-last #btn-remote{margin-left:auto}
+/* The last row is a line of its own, pushed right like the rest: install in
+   a group apart, then share, remote and kiosk. */
+.tb-row{flex-basis:100%;display:flex;justify-content:flex-end;gap:0.4rem}
+.tb-group[hidden]{display:none}
 /* The queue button's triangle: tight against its label. */
 .tb-btn .ico{margin-right:0.4em}
 .tb-btn.preset-btn{color:var(--dim)} .tb-btn.preset-btn.filled{color:var(--fg)}
@@ -290,6 +298,11 @@ body.kiosk #swipe-hint{display:none}
   .tb-group:not(.tb-last) > :first-child{margin-left:auto}
   .tb-group::-webkit-scrollbar{display:none}
   .tb-group:last-child{border-bottom:none}
+  /* On a phone the last row is one full-width strip: install on its left
+     edge, share, remote and kiosk on its right. */
+  .tb-row{gap:0}
+  .tb-row > .tb-group{border-bottom:none;width:auto}
+  .tb-row > .tb-last{flex:1;justify-content:flex-end}
   .tb-btn{flex-shrink:0}
   .corner-btn{bottom:1rem}
   #btn-tick,#manual-close-float{left:1rem}
@@ -349,6 +362,14 @@ input[type=time].modal-input::-webkit-calendar-picker-indicator{filter:invert(0.
 .modal-btn.primary-next{color:var(--c-next);border-color:var(--c-next)}
 .modal-btn.primary-until{color:var(--c-until);border-color:var(--c-until)}
 .modal-btn.danger{color:var(--c-ot);border-color:var(--c-ot)}
+/* Close, as an X in the window's top right corner. */
+.modal-x{
+  /* In the corner of the window's padding, clear of the title under it. */
+  position:absolute;top:0.2rem;right:0.2rem;width:1.6rem;height:1.6rem;padding:0;
+  background:none;border:none;color:var(--dim);font-family:var(--font);font-size:16px;line-height:1;
+  cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;
+}
+.modal-x:hover{color:var(--fg)}
 .modal-kb-trap{position:absolute;opacity:0;pointer-events:none;width:1px;height:1px;top:50%;left:50%}
 
 #manual{display:none;position:fixed;inset:0;background:rgba(0,0,0,0.85);z-index:400;overflow-y:auto;padding:0 1rem 5rem;cursor:default;touch-action:auto}
@@ -368,8 +389,8 @@ body.light #manual-h1-fixed{background:rgba(150,145,138,0.98)}
 
 #manual-close{
   position:fixed;top:0;right:1.5rem;height:3rem;display:flex;align-items:center;
-  background:none;border:none;border-left:1px solid var(--dim);padding:0 0.8rem;
-  color:var(--fg);font-family:var(--font);font-size:11px;letter-spacing:0.12em;
+  background:none;border:none;border-left:1px solid var(--dim);padding:0 0.9rem;
+  color:var(--fg);font-family:var(--font);font-size:16px;
   cursor:pointer;text-transform:uppercase;z-index:420;-webkit-tap-highlight-color:transparent;
 }
 #manual-close:hover{opacity:0.7}
@@ -396,6 +417,7 @@ kbd{background:var(--fg);color:var(--bg);padding:0.08em 0.4em;font-family:var(--
 .rm-note{font-size:13px;line-height:1.5;color:var(--fg)}
 #remote-modal .modal-btn{white-space:nowrap}
 #remote-code-display{
+  background:none;border:none;font-family:var(--font);cursor:copy;
   font-size:clamp(32px,9vw,56px);font-weight:900;letter-spacing:0.18em;
   text-align:center;font-variant-numeric:tabular-nums;color:var(--c-next);
   padding:0.4rem 0;
@@ -417,7 +439,8 @@ kbd{background:var(--fg);color:var(--bg);padding:0.08em 0.4em;font-family:var(--
    while it shows so that both fit. */
 #blackout{position:fixed;inset:0;z-index:600;background:var(--bg);cursor:none}
 #blackout[hidden]{display:none}
-.rc-btn.on{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+/* Lit, and staying lit under the pointer. */
+.rc-btn.on,.rc-btn.on:not(:disabled):hover{background:var(--fg);color:var(--bg);border-color:var(--fg)}
 /* Stop, play and pause drawn in CSS rather than taken from the font: the
    font's symbols came in three different sizes and sat at different heights.
    Each is exactly as tall as a capital in its label (1cap) and sits on the
@@ -486,7 +509,8 @@ body.op-msg-on #timer-display:has(.disp-h){font-size:clamp(32px,min(15vw,26vh),2
    the screen being controlled. */
 #rc-preview{
   flex:0 0 auto;align-self:center;display:flex;flex-direction:column;align-items:center;gap:0.4rem;
-  border:1px solid var(--fg);padding:0.5rem 0.7rem 0.6rem;min-width:0;overflow:hidden;
+  position:relative;background:var(--bg);color:var(--fg);
+  border:1px solid var(--rc-frame);padding:0.5rem 0.7rem 0.6rem;min-width:0;overflow:hidden;
   /* A screen's shape, 4:3. Wider than the buttons — half their distance from
      the screen's edge — but never wider than they grow, nor taller than
      most of a short screen. */
@@ -497,6 +521,13 @@ body.op-msg-on #timer-display:has(.disp-h){font-size:clamp(32px,min(15vw,26vh),2
   container-type:size;--rc-list-fs:clamp(10px,5cqh,22px);
 }
 #rc-preview #remote-state-display{font-size:clamp(36px,30cqh,240px)}
+/* PAUSED or OVERTIME, heavy, as on the kiosk; the time makes room for it. */
+#rc-state-label{font-size:clamp(12px,8cqh,48px);font-weight:800;letter-spacing:0.06em;text-transform:uppercase;line-height:1}
+#rc-state-label:empty{display:none}
+#rc-preview:has(#rc-state-label:not(:empty)) #remote-state-display{font-size:clamp(30px,24cqh,200px)}
+#rc-preview:has(#rc-state-label:not(:empty)):has(#rc-msg-preview:not([hidden])) #remote-state-display{font-size:clamp(26px,18cqh,150px)}
+/* While the kiosk is covered (Black), the picture is dimmed by the same colour. */
+#rc-preview.black::after{content:'';position:absolute;inset:0;background:var(--bg);opacity:0.9;pointer-events:none}
 /* As on the kiosk, the time gives way while a message shows. */
 #rc-preview:has(#rc-msg-preview:not([hidden])) #remote-state-display{font-size:clamp(30px,22cqh,180px)}
 #rc-preview #top-bar.in-pad :is(#session-timer,#wall-clock){font-size:clamp(10px,4.4cqh,16px)}
@@ -572,7 +603,7 @@ body.op-msg-on #timer-display:has(.disp-h){font-size:clamp(32px,min(15vw,26vh),2
 /* Fields are as tall as the buttons (--rc-h, from the button's own font
    size, padding and border) but on the page's colour, so they read as
    places to type rather than things to press. */
-#remote-pad{--rc-fs:clamp(22px,5vw,32px);--rc-h:calc(1.15 * var(--rc-fs) + 1.6rem + 2px);--rc-list-fs:clamp(16px,4vw,22px)}
+#remote-pad{--rc-frame:var(--fg);--rc-fs:clamp(22px,5vw,32px);--rc-h:calc(1.15 * var(--rc-fs) + 1.6rem + 2px);--rc-list-fs:clamp(16px,4vw,22px)}
 .rc-input{
   box-sizing:border-box;height:var(--rc-h);
   flex:1;min-width:0;background:var(--bg);border:1px solid var(--dim);color:var(--fg);
@@ -582,7 +613,8 @@ body.op-msg-on #timer-display:has(.disp-h){font-size:clamp(32px,min(15vw,26vh),2
 .rc-input:focus{border-color:var(--fg)}
 #rc-queue-display{font-size:var(--rc-list-fs);letter-spacing:0.1em;text-transform:uppercase;line-height:1.45;align-self:stretch}
 #remote-pad .modal-box{width:min(560px,calc(100vw - 2rem));padding:1.4rem}
-#remote-pad .modal-title{font-size:22px}
+#remote-pad .modal-title{font-size:22px;padding-right:2.6rem}
+#remote-pad .modal-x{font-size:26px;width:2.8rem;height:2.8rem;top:0.3rem;right:0.3rem}
 #remote-pad .modal-btn{font-size:clamp(18px,4.5vw,24px);padding:0.7rem 0.3rem;white-space:nowrap}
 #remote-pad .rc-note{font-size:clamp(16px,4vw,20px);line-height:1.4;color:var(--fg)}
 #rc-kiosk-qr{display:flex;justify-content:center}
@@ -597,8 +629,8 @@ body.op-msg-on #timer-display:has(.disp-h){font-size:clamp(32px,min(15vw,26vh),2
   text-transform:uppercase;transition:background 0.1s,border-color 0.1s,color 0.1s;
   touch-action:manipulation;-webkit-tap-highlight-color:transparent;
 }
-.rc-btn:hover {border-color:var(--fg);background:rgba(128,128,128,0.18)}
-.rc-btn:active{background:rgba(128,128,128,0.35)}
+.rc-btn:not(:disabled):hover {border-color:var(--fg);background:rgba(128,128,128,0.18)}
+.rc-btn:not(:disabled):active{background:rgba(128,128,128,0.35)}
 .rc-btn.wide{grid-column:span 2}
 .rc-btn.full{grid-column:span 4}
 /* Green for go: the reset flash's green, which the pad uses nowhere else. */
@@ -609,3 +641,18 @@ body.op-msg-on #timer-display:has(.disp-h){font-size:clamp(32px,min(15vw,26vh),2
 .rc-btn.hi-reset{color:var(--c-ot);border-color:var(--c-ot)}
 .rc-btn.hi-ot   {color:var(--c-ot);border-color:var(--c-ot)}
 .rc-btn.hi-warn {color:var(--c-warn);border-color:var(--c-warn)}
+.rc-btn.hi-watch{color:var(--c-watch);border-color:var(--c-watch)}
+/* The first row has three buttons. On the narrowest phones their icons go,
+   so each word still fits on its line. */
+.rc-grid-3{grid-template-columns:repeat(3,1fr)}
+@media(max-width:379px){.rc-grid-3 .ico{display:none}}
+
+/* The preview and the controls: stacked on a phone, side by side on a wider
+   screen held landscape (a desktop, a tablet, a phone on its side), the
+   preview on the left as large as the height allows. */
+#rc-body,#rc-controls{display:flex;flex-direction:column;align-items:center;gap:0.9rem;width:100%}
+@media (orientation:landscape) and (min-width:700px){
+  #rc-body{flex-direction:row;align-items:center;gap:1.5rem;flex:1 0 auto}
+  #rc-preview{flex:1 1 0;width:auto;margin:0;max-width:calc((100vh - 5rem) * 4 / 3)}
+  #rc-controls{flex:0 1 560px;min-width:0}
+}

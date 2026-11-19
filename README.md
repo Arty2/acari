@@ -6,7 +6,7 @@
 - Source code: [github.com/Arty2/acari](https://github.com/Arty2/acari)
 - Its predecessor, /tick: [heracl.es/tick](https://heracl.es/tick)
 
-![Acari showing 09:59 left in a keynote, with a break and a Q&A session waiting next](./screenshots/ticker-screenshot_01.png)
+![Acari showing 09:53 left in a keynote, with a break and a Q&A session waiting next](./screenshots/ticker-screenshot_01.png)
 
 ---
 
@@ -43,7 +43,7 @@ Open [acari.vercel.app](https://acari.vercel.app) in a browser. Nothing else is 
 
 ```
 ┌─────────────────────────────────────────────────────┐
-│  00:00 (since start)   v0.4.1   HH:MM:SS (clock)    │
+│  00:00 (since start)   v0.4.2   HH:MM:SS (clock)    │
 │                                                     │
 │              STATUS                                 │
 │              25:00                                  │
@@ -55,7 +55,7 @@ Open [acari.vercel.app](https://acari.vercel.app) in a browser. Nothing else is 
 └─────────────────────────────────────────────────────┘
 ```
 
-- The top left shows how long the timer has been running since it was first started.
+- The top left shows how long the timer has been running since it was first started. It is hidden in clock mode.
 - The top middle shows the version number. It is hidden in kiosk mode.
 - The top right shows the time of day.
 - The **?** button (bottom left) opens the manual.
@@ -172,23 +172,24 @@ The remote control lets other devices start, pause and change the timer, and let
 2. On the other device, scan the QR code. Without a camera, open Acari on that device, choose **remote**, then **Join**, type the code and choose **Remote**.
 3. The other device now shows a **remote pad**, and the timer screen changes to kiosk mode. It stays in kiosk mode if the remote pad disconnects.
 
-While a session is on, the menu's button reads **remote: waiting** until a remote pad connects, and **remote: connected** after. **Stop** in the remote window ends the session.
+While a session is on, the menu's button reads **remote: waiting** until a remote pad connects, and **remote: connected** after. The remote window's buttons are **Reset**, which ends the session and drops its code, **Join** and **Open**, which opens the remote pad in a new tab; the **✕** in its corner closes it. Clicking the code copies it.
 
 ### The remote pad
 
-The remote pad's top bar shows the connection, the timer's code and a small QR code. Typing another code into the bar and pressing Enter switches the pad to that timer. Under the top bar, the remote pad shows the same line as the timer screen: the time since the session started on the left, and the time of day on the right. Below that it shows the time left, the session name and the queue. All of this sits in a frame in the shape of a screen (4:3), as a small picture of the timer screen. The pad keeps its own screen from going dark while it is open.
+The remote pad's top bar shows the connection, the timer's code and a small QR code. Typing another code into the bar and pressing Enter switches the pad to that timer. Under the top bar, the remote pad shows the same line as the timer screen: the time since the session started on the left, and the time of day on the right. Below that it shows **PAUSED** or **OVERTIME** when the timer screen does, the time left, the session name and the queue. All of this sits in a frame in the shape of a screen (4:3), as a small picture of the timer screen, in the timer screen's theme. In clock mode the frame shows the time of day instead, as the timer screen does. On a wide screen held landscape, such as a computer or a tablet, the frame is on the left and the buttons on the right; on a phone held upright the buttons are below it. The pad keeps its own screen from going dark while it is open.
 
-Its buttons reset, start or pause (one button, which changes between the two), ring the bell, load the next or the previous session, and add or take away time.
+Its buttons reset, switch the timer screen to its clock, start or pause (one button, which changes between the two), ring the bell, load the next or the previous session, and add or take away time. Greyed-out buttons don't light up under the mouse.
 
-- **Start** is green. It becomes an amber **Pause** while the timer runs.
+- **Start** is green. It becomes an amber **Pause** while the timer runs. In overtime **Pause** is greyed out, so the time past the end keeps counting.
+- **Clock**, between **Reset** and **Start**, does what the timer screen's **clock** button does: it shows the time of day there while the timer keeps running behind it. It then reads **Timer**, and pressing it again brings the timer back.
 - Before the timer has been started, the minute buttons (**−1m**, **+1m**, **−5m**, **+10m**) change the length it will count down from, and **Reset** is greyed out, because there is nothing to reset. While the timer runs, the minute buttons change the time left. While it is paused, they are greyed out.
 - **Prev** goes back to the session that ran before and puts the current one back at the front of the queue; it is greyed out until a session has handed over to the next.
-- **Black** covers the whole timer screen in the theme's background colour (black in the dark theme, white in the light one). The timer keeps running underneath, and changes made from the remote pad don't show until **Black** is pressed again. The button is lit while the screen is covered. On the timer screen itself, `Escape`, a double tap or a double-click also lifts the cover, so it can be lifted without the remote or a keyboard; single taps and clicks on the cover do nothing.
+- **Black** covers the whole timer screen in the theme's background colour (black in the dark theme, white in the light one). The timer keeps running underneath, and changes made from the remote pad don't show until **Black** is pressed again. The button is lit while the screen is covered, and the frame on the pad is dimmed. When the timer screen uses the light theme the button reads **White**. On the timer screen itself, `Escape`, a double tap or a double-click also lifts the cover, so it can be lifted without the remote or a keyboard; single taps and clicks on the cover do nothing.
 - The queue box shows the current queue, written as described in [Writing a queue](#writing-a-queue), such as `Talk>25|QA>[14:30]`. Changing it and pressing **Set** changes the queue; emptying it and pressing **Set** clears the queue.
 
 On phones, the buttons vibrate when pressed.
 
-The remote pad has a message box. A message typed there appears on the timer screen for 6 seconds, in large dark letters on an orange band above the time. The time gets smaller while the message shows, so both can be read. It can tell the speaker, for example, to finish soon. While the message is up, the pad shows it too, inside the frame above the time. **Send** is greyed out until something is typed, and then turns orange; **Clear** removes the message sooner, and is greyed out when there is nothing to clear.
+The remote pad has a message box, with its button beside it. A message typed there appears on the timer screen in large dark letters on an orange band above the time, and stays until it is cleared. The time gets smaller while the message shows, so both can be read. It can tell the speaker, for example, to finish soon. While the message is up, every pad shows it too, inside the frame above the time. The button is greyed out until something is typed, and then reads **Send** in orange. Once the timer screen shows what is in the box (or the box is empty while a message is up), it reads **Clear**, which takes the message down.
 
 ### Several remotes
 
@@ -196,7 +197,7 @@ Any number of remote pads can join the same code, and all of them control the ti
 
 ### Several kiosks
 
-A timer can show on more than one screen. To add a screen, press the small QR code at the top right of a remote pad and open its link, or scan the large QR code it shows, on the new screen. Or, on the new screen, open Acari, choose **remote**, then **Join**, type the code and choose **Kiosk**.
+A timer can show on more than one screen. To add a screen, press the small QR code at the top right of a remote pad and open its link (**Open**), send it (**Share**), or scan the large QR code it shows, on the new screen. Or, on the new screen, open Acari, choose **remote**, then **Join**, type the code and choose **Kiosk**.
 
 The first kiosk holds the timer. Every other kiosk is **read only**: it shows the first kiosk's time, queue, messages and **Black**, counts by its own clock between updates, and takes no clicks or keys. Its top line says **read only**. This is the same for another tab in the same browser and for another device. On a read-only kiosk, a double-click or double tap fills the screen, and `Escape` stops following and makes the page an ordinary timer again.
 

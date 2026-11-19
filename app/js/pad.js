@@ -35,18 +35,40 @@ const STATE_COLORS = {
 const ADJ_BTNS = [...document.querySelectorAll('.rc-btn[data-rc^="adj:"]')];
 
 function rcApplyState(snap) {
-  stateDisp.textContent = fmt(snap.remaining);
-  stateDisp.classList.toggle('local', kioskLost());
-  stateDisp.style.color = STATE_COLORS[snap.uiState] ?? 'var(--fg)';
+  // Clock mode: the kiosk shows the time of day and nothing of the timer,
+  // which runs on behind it; so does the picture of it.
+  const watch = !!snap.watch;
+  const now = new Date();
+  stateDisp.textContent = watch ? `${pad(now.getHours())}:${pad(now.getMinutes())}` : fmt(snap.remaining);
+  stateDisp.classList.toggle('local', kioskLost() && !watch);
+  stateDisp.style.color = watch ? STATE_COLORS.watch : STATE_COLORS[snap.uiState] ?? 'var(--fg)';
   // The colour already says running, paused or overtime; the line under
   // the time is for the session's name, and stays empty without one.
-  labelDisp.textContent = snap.customLabel || '';
+  labelDisp.textContent = watch ? '' : snap.customLabel || '';
+  // The word the kiosk writes over the time when it is paused or over.
+  const word = watch ? '' : {pause: 'Paused', ot: 'Overtime'}[snap.uiState] ?? '';
+  const sl = $('rc-state-label');
+  sl.textContent = word; sl.style.color = word ? STATE_COLORS[snap.uiState] : '';
+  // The picture follows the kiosk: its theme, and dimmed while it is covered.
+  const preview = $('rc-preview');
+  const light = snap.theme === 'light';
+  preview.classList.toggle('light', light);
+  preview.classList.toggle('dark', snap.theme === 'dark');
+  preview.classList.toggle('black', !!snap.black);
+  preview.classList.toggle('watch', watch);
+  // The button names where a press goes, as the kiosk's own does.
+  const wb = $('rc-watch');
+  wb.querySelector('.lbl').textContent = watch ? 'Timer' : 'Clock';
+  wb.querySelector('.ico').className = 'ico ' + (watch ? 'ico-timer' : 'ico-clock');
+  wb.classList.toggle('hi-watch', watch);
+  // The message the kiosk shows, until it is cleared there.
+  if (typeof snap.msg === 'string') previewMsg(snap.msg);
   // The queue, as the kiosk shows it: a NEXT heading, then one row per
   // session with its length and name. Built from text nodes only — names
   // come from whoever set the queue.
   const qd = $('rc-queue-display');
   qd.replaceChildren();
-  if (Array.isArray(snap.nextQueue) && snap.nextQueue.length) {
+  if (!watch && Array.isArray(snap.nextQueue) && snap.nextQueue.length) {
     const head = document.createElement('div'); head.className = 'rc-q-head'; head.textContent = 'Next';
     qd.append(head);
     qd.append(...queueRows(snap.nextQueue, 'rc-q-row', 'rc-q-more'));
@@ -56,8 +78,11 @@ function rcApplyState(snap) {
   if (!rcQueueDirty && document.activeElement !== rcQueueInput && Array.isArray(snap.nextQueue))
     rcQueueInput.value = queueStr(snap.nextQueue);
   // Black is lit while the kiosk is covered.
+  // Black is lit while the kiosk is covered. It covers in the kiosk's
+  // background colour, so in the light theme it is White.
   $('rc-black').classList.toggle('on', !!snap.black);
   $('rc-black').setAttribute('aria-pressed', String(!!snap.black));
+  $('rc-black').querySelector('.lbl').textContent = light ? 'White' : 'Black';
   // Prev and Next are greyed out when there's nowhere to go.
   $('rc-prev').disabled = !snap.prevCount || kioskLost(); // the history lives on the kiosk
   $('rc-next').disabled = !(snap.nextQueue?.length);
@@ -71,6 +96,8 @@ function rcApplyState(snap) {
   tg.querySelector('.lbl').textContent = snap.running ? 'Pause' : 'Start';
   tg.classList.toggle('hi-pause', !!snap.running);
   tg.classList.toggle('hi-start', !snap.running);
+  // In overtime the count is past its end: pausing it would hide how far.
+  tg.disabled = !!snap.running && snap.uiState === 'ot';
   // Other remotes on the same timer, as a number: "+1" is one besides this.
   const others = kioskLost() ? 0 : Math.max(0, (snap.remotes | 0) - 1);
   const badge = $('rc-others');
@@ -115,35 +142,40 @@ rcQueueInput.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preve
 
 // Operator message: typed here, shown on the kiosk for the presenter.
 const rcMsgInput = $('rc-msg-input');
-const rcMsgSend = $('rc-msg-send'), rcMsgClear = $('rc-msg-clear'), rcMsgPreview = $('rc-msg-preview');
+const rcMsgSend = $('rc-msg-send'), rcMsgPreview = $('rc-msg-preview');
 const sendMsg = text => { haptic(); link?.send({type:'opMsg', text}); };
-// Send has something to send only with text in the box, and then takes the
-// message band's orange. Clear has something to clear with text in the box
-// or a message still up on the kiosk.
-const msgButtons = () => {
-  const typed = !!rcMsgInput.value.trim();
-  rcMsgSend.disabled = !typed;
-  rcMsgSend.classList.toggle('hi-warn', typed);
-  rcMsgClear.disabled = !typed && rcMsgPreview.hidden;
+// One button. It clears when the kiosk already shows what is in the box, or
+// the box is empty and a message is up; it sends, in the message band's
+// orange, when the box holds something else; with neither it does nothing.
+const shownMsg = () => rcMsgPreview.hidden ? '' : rcMsgPreview.textContent;
+const msgAction = () => {
+  const typed = rcMsgInput.value.trim(), shown = shownMsg();
+  return shown && (!typed || typed === shown) ? 'clear' : typed ? 'send' : '';
 };
-// The message as the kiosk shows it, for as long as it shows it there. The
-// kiosk says when it puts one up (to every pad, so all of them see it).
-let msgTid = null;
-const MSG_MS = 6000; // as long as the kiosk shows it
+const msgButtons = () => {
+  const act = msgAction();
+  rcMsgSend.textContent = act === 'clear' ? 'Clear' : 'Send';
+  rcMsgSend.disabled = !act;
+  rcMsgSend.classList.toggle('hi-warn', act === 'send');
+};
+// The message as the kiosk shows it, until it is cleared there. The kiosk
+// says when it puts one up (to every pad, so all of them see it), and its
+// state carries it, for a pad that joins later.
 function previewMsg(text) {
-  clearTimeout(msgTid);
+  if (text === shownMsg()) return;
   rcMsgPreview.textContent = text; rcMsgPreview.hidden = !text;
-  if (text) msgTid = setTimeout(() => previewMsg(''), MSG_MS);
   msgButtons();
 }
 rcMsgInput.addEventListener('input', msgButtons);
 rcMsgSend.addEventListener('click', () => {
-  const text = rcMsgInput.value.trim(); if (!text) return;
-  sendMsg(text); rcMsgInput.value = ''; msgButtons();
+  const act = msgAction();
+  // The box keeps what was sent, so the button turns to Clear once it shows.
+  if (act === 'send') sendMsg(rcMsgInput.value.trim());
+  if (act === 'clear') { sendMsg(''); rcMsgInput.value = ''; }
+  msgButtons();
 });
-rcMsgClear.addEventListener('click', () => { rcMsgInput.value = ''; sendMsg(''); msgButtons(); });
 msgButtons();
-rcMsgInput.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('rc-msg-send').click(); } });
+rcMsgInput.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); rcMsgSend.click(); } });
 
 // The code field: shows this pad's code; Enter on another code switches to
 // that timer (a fresh page, so nothing of the old connection lingers).
@@ -176,7 +208,11 @@ $('rc-new-kiosk').addEventListener('click', () => {
 });
 wireBtn('rc-kiosk-close', () => closeModal('rc-kiosk-modal'));
 wireBtn('rc-kiosk-open', () => window.open(newKioskUrl, '_blank'));
-wireBtn('rc-kiosk-copy', () => copyText(newKioskUrl));
+// The device's share window, as the timer's own share does; a copy without one.
+wireBtn('rc-kiosk-share', () => {
+  if (!navigator.share) { copyText(newKioskUrl); return; }
+  navigator.share({title: 'Acari kiosk', url: newKioskUrl}).catch(e => { if (e?.name !== 'AbortError') copyText(newKioskUrl); });
+});
 backdropClose('rc-kiosk-modal', () => closeModal('rc-kiosk-modal'));
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal('rc-kiosk-modal'); });
 
@@ -236,6 +272,8 @@ function localCmd(cmd) {
     loadLocal(m, e);
   } else if (cmd.startsWith('setQueue:')) {
     m.nextQueue = parseQueue(cmd.slice(9));
+  } else if (cmd === 'watch') {
+    m.watch = !m.watch;
   } else if (cmd === 'black') {
     m.black = !m.black; // takes effect on the kiosk with the sync when it's back
   }

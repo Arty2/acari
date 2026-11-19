@@ -478,6 +478,7 @@ function exitUntilMode() {
 let preWatchRunning = false;
 function toggleWatchMode() {
   watchMode = !watchMode;
+  document.body.classList.toggle('watch', watchMode);
   btnCW.classList.toggle('watch-on', watchMode);
   // The button names where a press goes, with that face's icon: a clock, or a stopwatch.
   btnCW.querySelector('.lbl').textContent = watchMode ? 'timer' : 'clock';
@@ -842,7 +843,7 @@ const toggleKiosk = () => kioskMode ? exitKiosk() : enterKiosk();
 const toggleFullscreen = () => fsEl() ? fsLeave() : (!isIOS && fsEnter(document.documentElement));
 
 // ── Theme & Sound ─────────────────────────────────────
-const toggleTheme = () => { document.body.classList.toggle('light'); setPrefOwn('theme'); savePrefs(); showHint(document.body.classList.contains('light') ? 'light' : 'dark'); };
+const toggleTheme = () => { document.body.classList.toggle('light'); setPrefOwn('theme'); savePrefs(); showHint(document.body.classList.contains('light') ? 'light' : 'dark'); broadcastState(); };
 
 // The bell icon carries the state: struck through when off.
 const updateSoundBtn = () => {
@@ -1057,9 +1058,11 @@ backdropClose('warn-modal', () => closeModal('warn-modal'));
 let installPrompt = null;
 const btnInstall = $('btn-install');
 const isInstalled = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-btnInstall.hidden = isInstalled();
+// Its group goes with it: an empty box would be left otherwise.
+const hideInstall = () => { btnInstall.hidden = $('tb-install').hidden = true; };
+if (isInstalled()) hideInstall();
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installPrompt = e; });
-window.addEventListener('appinstalled', () => { installPrompt = null; btnInstall.hidden = true; });
+window.addEventListener('appinstalled', () => { installPrompt = null; hideInstall(); });
 function installApp() {
   if (installPrompt) { installPrompt.prompt(); installPrompt = null; return; }
   showHint(isIOS ? 'Share → Add to Home Screen' : 'Install from the browser menu');
@@ -1093,7 +1096,8 @@ let everRemote = false;
 function stateSnap() {
   return { type:'state', hid: HID, since: hostSince, uiState, remaining, totalSecs, customLabel, running, nextQueue: nextQueue.slice(),
     untilTarget, untilLabel, untilLen: untilLenSecs, fresh: awaitingRestore, prevCount: prevSessions.length,
-    warn1: firstWarnSecs(), warn2: warnSecs2, black: blackout, watch: watchMode,
+    warn1: firstWarnSecs(), warn2: warnSecs2, black: blackout, watch: watchMode, msg: opMsgText,
+    theme: document.body.classList.contains('light') ? 'light' : 'dark',
     started: isStarted(), full: isFull(), remotes: countRole('pad'), kiosks: 1 + countRole('mirror'),
     elapsed: T0_ABSSEC === null ? null : absSec() - T0_ABSSEC };
 }
@@ -1237,6 +1241,7 @@ function handleHostMessage(msg) {
     const text = typeof msg.text === 'string' ? msg.text.slice(0, 40) : '';
     showOpMsg(text);
     remoteTransport?.send({type:'show', text}); // to the read-only kiosks
+    broadcastState();
   }
 }
 
@@ -1249,6 +1254,7 @@ function applySync(snap) {
   if (Array.isArray(snap.nextQueue)) nextQueue = snap.nextQueue.map(toEntry).filter(Boolean);
   if (typeof snap.customLabel === 'string') customLabel = snap.customLabel.slice(0, 32);
   if (typeof snap.black === 'boolean') setBlackout(snap.black);
+  if (typeof snap.msg === 'string') showOpMsg(snap.msg.slice(0, 40));
   // The session's elapsed time carries over too (a new kiosk counts on from it).
   if (Number.isFinite(snap.elapsed) && snap.elapsed >= 0) { T0_ABSSEC = absSec() - Math.floor(snap.elapsed); lastSessionSec = -1; }
   if (typeof snap.untilTarget === 'number' && snap.untilTarget > Date.now()) {
@@ -1271,6 +1277,7 @@ function execRemoteCmd(cmd) {
   if (cmd === 'reset') { fullReset(); return; }
   if (cmd === 'bell')  { playOTBell(); remoteTransport?.send({type:'ring'}); return; }
   if (cmd === 'black') { setBlackout(!blackout); return; }
+  if (cmd === 'watch') { toggleWatchMode(); return; }
   if (cmd === 'next')  { if (nextQueue.length) { running=false; loadNextTimer(); } return; }
   if (cmd === 'prev')  { loadPrevTimer(); return; }
   if (cmd.startsWith('adj:')) {
@@ -1352,6 +1359,7 @@ function adoptSnap(s) {
   if (Array.isArray(s.nextQueue)) nextQueue = s.nextQueue.map(toEntry).filter(Boolean);
   if (typeof s.customLabel === 'string') customLabel = s.customLabel.slice(0, 32);
   setBlackout(!!s.black);
+  if (typeof s.msg === 'string') showOpMsg(s.msg.slice(0, 40)); // for a kiosk that joined after it went up
   if (Number.isFinite(s.warn1)) warnSecs1 = s.warn1;
   if (Number.isFinite(s.warn2)) warnSecs2 = s.warn2;
   const total = toMins(s.totalSecs / 60); if (total) totalSecs = total * 60;
@@ -1385,16 +1393,16 @@ function adoptSnap(s) {
 }
 
 // ── Operator message ───────────────────────────────────────────────
-let opMsgTid = null;
-const OP_MSG_MS = 6000;
+// It stays up until a pad clears it: a speaker who looked away mustn't miss it.
+let opMsgText = '';
 function showOpMsg(text) {
-  clearTimeout(opMsgTid);
+  if (text === opMsgText) return; // the same one again, from a state update: no new flash
+  opMsgText = text;
   document.body.classList.remove('op-msg-on');
   if (!text) return;
   $('op-msg').textContent = text;
   void document.body.offsetWidth; // restart the arrival flash for a new message
   document.body.classList.add('op-msg-on');
-  opMsgTid = setTimeout(() => document.body.classList.remove('op-msg-on'), OP_MSG_MS);
 }
 
 // ── The remote window's buttons ────────────────────────────────────
@@ -1417,11 +1425,19 @@ wireBtn('remote-to-join', () => {
   showRemoteView('join'); $('remote-join-code').focus();
 });
 wireBtn('remote-to-share', () => openRemoteModal());
-wireBtn('remote-join-close', () => closeModal('remote-modal'));
 $('remote-join-code').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); joinAs(remoteUrl); } });
 wireBtn('remote-stop',        stopRemote);
 wireBtn('remote-modal-close', () => closeModal('remote-modal'));
 wireBtn('remote-open-tab',    () => window.open(remoteUrl(rcHostCode), '_blank'));
+// The code copies on a click; the status line says so for a moment.
+let copiedTid = null;
+wireBtn('remote-code-display', () => {
+  if (!rcHostCode) return;
+  copyText(rcHostCode);
+  const el = $('remote-status');
+  el.textContent = '✓ code copied'; el.className = 'connected';
+  clearTimeout(copiedTid); copiedTid = setTimeout(renderRemoteStatus, 1500);
+});
 backdropClose('remote-modal', () => closeModal('remote-modal'));
 
 // Wrap renderDigits to broadcast state on each tick (throttled ~2/s)

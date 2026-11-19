@@ -177,7 +177,10 @@ for (const [width, height] of [[1280, 720], [390, 844], [844, 390], [320, 568]] 
 			expect(b.left).toBeGreaterThanOrEqual(0);
 			expect(b.right).toBeLessThanOrEqual(width);
 		}
-		await page.clock.runFor(6_000);
+		await page.clock.runFor(60_000);
+		await expect(msg).toBeVisible(); // it stays until cleared
+		await sendOpMsg(page, '');
+		await page.keyboard.press('Escape');
 		await expect(msg).toBeHidden();
 		// The size eases back over 0.3 s of real time (CSS transitions don't follow the fake clock).
 		await expect.poll(() => page.locator('#timer-display').evaluate((d) => parseFloat(getComputedStyle(d).fontSize))).toBe(before);
@@ -247,10 +250,16 @@ for (const width of [1280, 390, 320]) {
 			}).map((b) => b.textContent)
 		);
 		expect(bad).toEqual([]);
-		await expect(page.locator('#remote-modal .modal-actions .modal-btn:visible')).toHaveText(['Open', 'Join', 'Stop', 'Close']);
+		await expect(page.locator('#remote-modal .modal-actions .modal-btn:visible')).toHaveText(['Reset', 'Join', 'Open']);
+		// Close is an X in the window's top right corner.
+		const [x, box] = [(await page.locator('#remote-modal-close').boundingBox())!, (await page.locator('#remote-modal .modal-box').boundingBox())!];
+		await expect(page.locator('#remote-modal-close')).toHaveText('\u2715');
+		expect(box.x + box.width - (x.x + x.width)).toBeLessThan(16);
+		expect(x.y - box.y).toBeLessThan(16);
 		await expect(page.locator('#remote-copy-url')).toHaveCount(0); // copying the link is gone
 		await page.locator('#remote-to-join').click(); // the other view's buttons too
-		await expect(page.locator('#remote-modal .modal-actions .modal-btn:visible')).toHaveText(['Remote', 'Kiosk', 'Back', 'Close']);
+		await expect(page.locator('#remote-modal .modal-actions .modal-btn:visible')).toHaveText(['Remote', 'Kiosk', 'Back']);
+		await expect(page.locator('#remote-modal-close')).toBeVisible(); // and the X still closes it
 	});
 }
 
@@ -391,4 +400,26 @@ test('a QR code has a white margin of six modules on every side', async ({ page 
 	expect([m.left, m.top, m.right, m.bottom]).toEqual([6, 6, 6, 6]);
 	expect(m.size).toBe(29 + 12); // the 29-module code for a remote link
 	expect(m.bg).toBe('#fff');
+});
+
+test('the manual closes with an X; the swipe hands are grey; PAUSED cannot be selected', async ({ page }) => {
+	await open(page, '#mins=5');
+	await page.keyboard.press('Home');
+	await expect(page.locator('#manual-close')).toHaveText('✕');
+	await expect(page.locator('#manual .mono-emoji').first()).toHaveCSS('filter', 'grayscale(1)');
+	await page.keyboard.press('Escape');
+	await page.keyboard.press('Space');
+	await page.clock.runFor(1_000);
+	await page.keyboard.press('Space');
+	await expect(page.locator('#label-text')).toHaveText('PAUSED');
+	await expect(page.locator('#label-text')).toHaveCSS('user-select', 'none');
+});
+
+test('the add-a-kiosk window has Open then Share, an X, and no note', async ({ page }) => {
+	await visit(page, '/#remote=ABCDEF');
+	await page.locator('#rc-new-kiosk').click();
+	await expect(page.locator('#rc-kiosk-modal .modal-actions .modal-btn')).toHaveText(['Open', 'Share']);
+	await expect(page.locator('#rc-kiosk-modal .rc-note')).toHaveCount(0);
+	await page.locator('#rc-kiosk-close').click();
+	await expect(page.locator('#rc-kiosk-modal')).not.toHaveClass(/open/);
 });

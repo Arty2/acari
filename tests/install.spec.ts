@@ -25,23 +25,23 @@ test('the manifest names the app, starts at its own folder, and its icons are th
 	expect(png.readUInt32BE(20)).toBe(512);
 });
 
-test('Install sits in the menu right after Share, on the left of the last row', async ({ page }) => {
+test('the last row is install in a group of its own, then share, remote and kiosk, only as wide as they need', async ({ page }) => {
 	await open(page);
 	await menu(page);
-	await expect(page.locator('.tb-last .tb-btn')).toHaveText(['share', 'install', 'remote', 'kiosk']);
-	const [row, share, install, remote, kiosk] = await Promise.all(
-		['.tb-last', '#btn-share', '#btn-install', '#btn-remote', '#btn-fullscreen'].map(async (s) => (await page.locator(s).boundingBox())!)
+	await expect(page.locator('.tb-last .tb-btn')).toHaveText(['share', 'remote', 'kiosk']);
+	const [group, last, install, share, kiosk, sound] = await Promise.all(
+		['#tb-install', '.tb-last', '#btn-install', '#btn-share', '#btn-fullscreen', '.tb-group:has(#btn-sound)'].map(async (s) => (await page.locator(s).boundingBox())!)
 	);
-	expect(share.x - row.x).toBeLessThan(12); // share against the row's left edge
-	expect(install.x).toBeGreaterThan(share.x);
-	expect(install.x - (share.x + share.width)).toBeLessThan(12); // install right beside it
-	expect(row.x + row.width - (kiosk.x + kiosk.width)).toBeLessThan(12); // kiosk against the right edge
-	expect(remote.x - (install.x + install.width)).toBeGreaterThan(100); // and the row's width between the pairs
-	// The last row is the menu's widest: nothing in the rows above starts left of Share.
-	const lefts = await page.locator('.tb-group').evaluateAll((gs) => gs.map((g) => g.getBoundingClientRect().left));
-	expect(Math.min(...lefts)).toBe(row.x);
+	expect(Math.abs(group.y - last.y)).toBeLessThan(1); // one line
+	expect(group.y).toBeGreaterThan(sound.y); // below the rows above
+	expect(group.x + group.width).toBeLessThan(last.x); // install apart, on the left
+	expect(install.x).toBeGreaterThanOrEqual(group.x);
+	expect(share.x - last.x).toBeLessThan(12); // share first in its group
+	expect(last.width).toBeLessThan(400); // not stretched across the menu
+	expect(Math.abs(last.x + last.width - (sound.x + sound.width))).toBeLessThan(1); // right edges line up with the row above
+	expect(kiosk.x + kiosk.width).toBeLessThanOrEqual(last.x + last.width);
 	const help = (await page.locator('#btn-tick').boundingBox())!;
-	expect(row.x).toBeGreaterThan(help.x + help.width); // clear of the ? button
+	expect(group.x).toBeGreaterThan(help.x + help.width); // clear of the ? button
 });
 
 test("where the browser has no install window to open, Install says where the browser's own is", async ({ page }) => {
@@ -64,6 +64,7 @@ test('Install opens the browser’s install window when it has offered one', asy
 	expect(await page.evaluate(() => (window as unknown as { prompted?: boolean }).prompted)).toBe(true);
 	await page.evaluate(() => window.dispatchEvent(new Event('appinstalled')));
 	await expect(page.locator('#btn-install')).toBeHidden(); // nothing left to install
+	await expect(page.locator('#tb-install')).toBeHidden(); // nor an empty box for it
 });
 
 test('the service worker lists every file of the app', () => {
