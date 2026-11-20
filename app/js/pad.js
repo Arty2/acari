@@ -134,7 +134,7 @@ document.querySelectorAll('.rc-btn[data-rc]').forEach(btn => {
     haptic(); sendCmd(btn.dataset.rc);
   });
 });
-// Bell, held for a second: a train whistle instead. The release that ends
+// Bell, held for a second: a factory whistle instead. The release that ends
 // the hold then doesn't ring the bell as well.
 const HOLD_MS = 1000;
 {

@@ -190,7 +190,7 @@ Its buttons reset, switch the timer screen to its clock, start or pause (one but
 - The queue box shows the current queue, written as described in [Writing a queue](#writing-a-queue), such as `Talk>25|QA>[14:30]`. Changing it and pressing **Set** changes the queue; emptying it and pressing **Set** clears the queue. **Queue** opens the same queue window as on the timer screen, with the current session's name and length, so a countdown to a time of day can be set from the pad too.
 - **Theme**, left of **Black**, switches the timer screen between the dark and the light theme. The frame on the pad follows.
 
-Holding **Bell** down for about a second blows a train whistle on the timer screen instead of ringing the bell.
+Holding **Bell** down for about a second blows a factory whistle on the timer screen instead of ringing the bell.
 
 On phones, the buttons vibrate when pressed.
 

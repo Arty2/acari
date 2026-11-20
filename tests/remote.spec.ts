@@ -1303,13 +1303,14 @@ test('on a wider phone the queue box, Set and Queue share one row, on the grid',
 	expect(Math.abs(queue.x - p10.x)).toBeLessThan(1);
 });
 
-test('Bell held for a second on the pad blows a train whistle on the kiosk, and doesn\'t ring the bell too', async ({ page, context }) => {
+test('Bell held for a second on the pad blows a factory whistle on the kiosk, and doesn\'t ring the bell too', async ({ page, context }) => {
 	await page.addInitScript(() => {
 		const w = window as unknown as { sounds: string[] };
 		w.sounds = [];
 		const start = OscillatorNode.prototype.start;
 		OscillatorNode.prototype.start = function (when?: number) {
-			w.sounds.push(this.type); // the bell is sines, the whistle sawtooths
+			// The bell is sine tones; the whistle is sawtooths (and a slow sine wobble, under 20 Hz).
+			w.sounds.push(this.type === 'sine' && this.frequency.value < 20 ? 'wobble' : this.type);
 			return start.call(this, when);
 		};
 	});
@@ -1330,7 +1331,9 @@ test('Bell held for a second on the pad blows a train whistle on the kiosk, and 
 	expect(await sounds()).toEqual([]);
 	await pad.clock.runFor(600);
 	await pad.mouse.up();
-	expect(await sounds()).toEqual(['sawtooth']); // the whistle, and no bell after it
+	const whistle = await sounds();
+	expect(whistle).toContain('sawtooth'); // the whistle...
+	expect(whistle).not.toContain('sine'); // ...and no bell after it
 
 	await bell.click(); // and the next press is a bell again
 	expect(await sounds()).toEqual(['sine']);

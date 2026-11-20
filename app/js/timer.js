@@ -159,34 +159,47 @@ const playDampBell = () => playBell(440, 0.7, 0.28);
 const playOTBell   = () => playBell(220, 4.0, 0.55);
 const playPing     = () => playBell(1047, 1.2, 0.35);
 
-// A train whistle, from a long press on the pad's Bell: three pipes sounding
-// a chord, as a steam chime does, each sliding up into pitch as the steam
-// comes on, with the rush of air under them. About two seconds.
-function playWhistle(vol = 0.3) {
+// A factory whistle, from a long press on the pad's Bell: the shift whistle,
+// one big steam pipe. Made here like the bell, with Web Audio, not a
+// recording. The steam opens and the note climbs up into pitch, holds, wavers
+// a little, and sags as the valve shuts; a slightly detuned second voice
+// makes the slow beat of a large pipe, and noise is the rush of steam. Loud:
+// a compressor lets it sit near full volume without clipping. About 3 s.
+function playWhistle(vol = 0.9) {
   try {
     const ctx = getCtx();
     const go = () => {
-      const t = ctx.currentTime, end = t + 1.8;
-      const master = ctx.createGain(), soft = ctx.createBiquadFilter();
-      soft.type = 'lowpass'; soft.frequency.value = 2400; // takes the buzz off the sawtooths
-      master.connect(soft); soft.connect(ctx.destination);
-      master.gain.setValueAtTime(0, t);
-      master.gain.linearRampToValueAtTime(vol, t + 0.15);
-      master.gain.setValueAtTime(vol, end - 0.35);
-      master.gain.linearRampToValueAtTime(0, end);
-      for (const f of [311, 370, 466]) {
-        const osc = ctx.createOscillator(), g = ctx.createGain();
-        osc.type = 'sawtooth';
-        osc.frequency.setValueAtTime(f * 0.94, t);
-        osc.frequency.exponentialRampToValueAtTime(f, t + 0.25);
-        g.gain.value = 0.12;
+      const t = ctx.currentTime, f = 233, up = 0.6, hold = 2.2, down = 0.6, end = t + up + hold + down;
+      const master = ctx.createGain(), body = ctx.createBiquadFilter(), squash = ctx.createDynamicsCompressor();
+      body.type = 'lowpass'; body.frequency.value = 1800; body.Q.value = 1.2; // the pipe's hollow tone
+      squash.threshold.value = -18; squash.ratio.value = 6; squash.attack.value = 0.01; squash.release.value = 0.2;
+      // After the compressor, made up to just under full scale.
+      const makeup = ctx.createGain(); makeup.gain.value = 1.35;
+      master.connect(body); body.connect(squash); squash.connect(makeup); makeup.connect(ctx.destination);
+      master.gain.setValueAtTime(0.0001, t);
+      master.gain.exponentialRampToValueAtTime(vol, t + up);
+      master.gain.setValueAtTime(vol, t + up + hold);
+      master.gain.exponentialRampToValueAtTime(0.0001, end);
+      // A slow waver in pitch, as the steam pressure moves.
+      const lfo = ctx.createOscillator(), depth = ctx.createGain();
+      lfo.frequency.value = 4.5; depth.gain.value = f * 0.006; lfo.connect(depth);
+      lfo.start(t); lfo.stop(end + 0.05);
+      for (const [ratio, type, level] of [[1, 'sawtooth', 0.35], [1.004, 'sawtooth', 0.3], [2, 'square', 0.08]]) {
+        const osc = ctx.createOscillator(), g = ctx.createGain(), fr = f * ratio;
+        osc.type = type;
+        osc.frequency.setValueAtTime(fr * 0.78, t);
+        osc.frequency.exponentialRampToValueAtTime(fr, t + up);
+        osc.frequency.setValueAtTime(fr, t + up + hold);
+        osc.frequency.exponentialRampToValueAtTime(fr * 0.86, end);
+        depth.connect(osc.frequency);
+        g.gain.value = level;
         osc.connect(g); g.connect(master); osc.start(t); osc.stop(end + 0.05);
       }
-      // The air: noise, narrowed to a hiss around the pipes.
-      const buf = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * 2), ctx.sampleRate), data = buf.getChannelData(0);
+      // The steam: noise, narrowed to a hiss around the pipe.
+      const buf = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * (end - t + 0.1)), ctx.sampleRate), data = buf.getChannelData(0);
       for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
       const air = ctx.createBufferSource(), band = ctx.createBiquadFilter(), ag = ctx.createGain();
-      air.buffer = buf; band.type = 'bandpass'; band.frequency.value = 1200; band.Q.value = 0.8; ag.gain.value = 0.25;
+      air.buffer = buf; band.type = 'bandpass'; band.frequency.value = 900; band.Q.value = 0.7; ag.gain.value = 0.18;
       air.connect(band); band.connect(ag); ag.connect(master); air.start(t); air.stop(end + 0.05);
     };
     ctx.state === 'running' ? go() : ctx.resume().then(go).catch(() => {});
