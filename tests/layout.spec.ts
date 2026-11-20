@@ -281,7 +281,7 @@ test('in the manual, keys are keycaps: page colour on ink', async ({ page }) => 
 		await open(page, '#theme=' + theme);
 		await page.keyboard.press('Home');
 		const kbd = page.locator('#manual kbd').first();
-		await expect(kbd).toHaveText('Enter');
+		await expect(kbd).toHaveText('Space');
 		const [bg, fg, ink, paper] = await kbd.evaluate((k) => {
 			const s = getComputedStyle(k), b = getComputedStyle(document.body);
 			return [s.backgroundColor, s.color, b.color, b.backgroundColor];

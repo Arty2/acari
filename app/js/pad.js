@@ -136,24 +136,24 @@ document.querySelectorAll('.rc-btn[data-rc]').forEach(btn => {
     haptic(); sendCmd(btn.dataset.rc);
   });
 });
-// Bell, held for a second: a factory whistle instead. The release that ends
+// Bell, held for a second: three rings of a theater bell instead. The release that ends
 // the hold then doesn't ring the bell as well.
 const HOLD_MS = 1000;
 {
   const bell = document.querySelector('.rc-btn[data-rc="bell"]');
-  let tid = null, whistled = false;
+  let tid = null, rang = false;
   const cancel = () => { clearTimeout(tid); tid = null; };
   bell.addEventListener('pointerdown', () => {
-    cancel(); whistled = false;
+    cancel(); rang = false;
     tid = setTimeout(() => {
-      tid = null; whistled = true;
+      tid = null; rang = true;
       try { navigator.vibrate?.([60, 40, 60]); } catch {}
-      sendCmd('whistle');
+      sendCmd('callbells');
     }, HOLD_MS);
   });
-  // Let go after the whistle: the click that comes with this release is not
+  // Let go after the theater bells: the click that comes with this release is not
   // a press. Marked with the time of release, which the click checks.
-  bell.addEventListener('pointerup', () => { if (whistled) bell.dataset.heldAt = String(Date.now()); whistled = false; });
+  bell.addEventListener('pointerup', () => { if (rang) bell.dataset.heldAt = String(Date.now()); rang = false; });
   for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) bell.addEventListener(ev, cancel);
   // A held finger on a phone would otherwise open the page's context menu.
   bell.addEventListener('contextmenu', e => e.preventDefault());

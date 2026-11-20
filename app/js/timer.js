@@ -159,48 +159,45 @@ const playDampBell = () => playBell(440, 0.7, 0.28);
 const playOTBell   = () => playBell(220, 4.0, 0.55);
 const playPing     = () => playBell(1047, 1.2, 0.35);
 
-// A factory whistle, from a long press on the pad's Bell: the shift whistle,
-// one big steam pipe. Made here like the bell, with Web Audio, not a
-// recording. A blast like a horn: the note comes up to pitch in a moment,
-// holds steady and even, and stops on the same note with a short fade. Only
-// a trace of waver, and no detuned second voice (its slow beat made the
-// loudness throb). Noise is the rush of steam. Loud: a compressor lets it
-// sit near full volume without clipping. About 2.3 s.
-function playWhistle(vol = 0.9) {
+// Three rings of a theater bell, from a long press on the pad's Bell: the
+// electric bell that calls the audience back in. Made here like the bell,
+// with Web Audio, not a recording. A small, bright bell (a few inharmonic
+// partials, as a metal bell has) is struck by a hammer about 18 times a
+// second: each strike brings the sound up and it starts to die away before
+// the next, which is the bell's "brrring". Three rings of 0.8 s, 0.4 s
+// apart; the last one rings on a little. Loud: a compressor lets it sit
+// near full volume without clipping. About 3.4 s.
+function playCallBells(vol = 0.9) {
   try {
     const ctx = getCtx();
     const go = () => {
-      const t = ctx.currentTime, f = 349, up = 0.35, hold = 1.8, down = 0.18, end = t + up + hold + down;
-      const master = ctx.createGain(), body = ctx.createBiquadFilter(), squash = ctx.createDynamicsCompressor();
-      body.type = 'lowpass'; body.frequency.value = 2600; body.Q.value = 1.2; // the pipe's hollow tone
-      squash.threshold.value = -18; squash.ratio.value = 6; squash.attack.value = 0.01; squash.release.value = 0.2;
-      // After the compressor, made up to just under full scale.
-      const makeup = ctx.createGain(); makeup.gain.value = 1.6;
-      master.connect(body); body.connect(squash); squash.connect(makeup); makeup.connect(ctx.destination);
-      master.gain.setValueAtTime(0.0001, t);
-      master.gain.exponentialRampToValueAtTime(vol, t + up);
-      master.gain.setValueAtTime(vol, t + up + hold);
-      master.gain.linearRampToValueAtTime(0, end);
-      // A trace of waver in pitch, as the steam pressure moves: just enough
-      // that it doesn't sound like a test tone.
-      const lfo = ctx.createOscillator(), depth = ctx.createGain();
-      lfo.frequency.value = 4.5; depth.gain.value = f * 0.0008; lfo.connect(depth);
-      lfo.start(t); lfo.stop(end + 0.05);
-      for (const [ratio, type, level] of [[1, 'sawtooth', 0.45], [2, 'square', 0.08]]) {
-        const osc = ctx.createOscillator(), g = ctx.createGain(), fr = f * ratio;
-        osc.type = type;
-        osc.frequency.setValueAtTime(fr * 0.82, t);
-        osc.frequency.exponentialRampToValueAtTime(fr, t + up);
-        depth.connect(osc.frequency);
-        g.gain.value = level;
-        osc.connect(g); g.connect(master); osc.start(t); osc.stop(end + 0.05);
+      const t0 = ctx.currentTime, f = 1240, RING = 0.8, GAP = 0.4, HZ = 18, TAIL = 0.6;
+      const squash = ctx.createDynamicsCompressor(), makeup = ctx.createGain(), soft = ctx.createBiquadFilter();
+      squash.threshold.value = -18; squash.ratio.value = 6; squash.attack.value = 0.003; squash.release.value = 0.15;
+      soft.type = 'lowpass'; soft.frequency.value = 7000; // the edge off the triangle waves
+      makeup.gain.value = 1.4;
+      soft.connect(squash); squash.connect(makeup); makeup.connect(ctx.destination);
+      for (let r = 0; r < 3; r++) {
+        const t = t0 + r * (RING + GAP), stop = t + RING + TAIL;
+        const strikes = ctx.createGain();
+        strikes.connect(soft);
+        strikes.gain.setValueAtTime(0.0001, t);
+        // The hammer: up at once at each strike, then dying away until the next.
+        for (let k = 0; k < Math.round(RING * HZ); k++) {
+          const s = t + k / HZ;
+          strikes.gain.setValueAtTime(vol, s);
+          strikes.gain.exponentialRampToValueAtTime(vol * 0.35, s + 1 / HZ - 0.002);
+        }
+        // After the last strike the bell rings on, fading.
+        strikes.gain.setValueAtTime(vol * 0.6, t + RING);
+        strikes.gain.exponentialRampToValueAtTime(0.0001, stop);
+        // The bell: a metal bell's partials, not a note's harmonics.
+        for (const [ratio, level] of [[1, 0.35], [1.006, 0.2], [2.76, 0.15], [5.4, 0.07]]) {
+          const osc = ctx.createOscillator(), g = ctx.createGain();
+          osc.type = 'triangle'; osc.frequency.value = f * ratio; g.gain.value = level;
+          osc.connect(g); g.connect(strikes); osc.start(t); osc.stop(stop + 0.05);
+        }
       }
-      // The steam: noise, narrowed to a hiss around the pipe.
-      const buf = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * (end - t + 0.1)), ctx.sampleRate), data = buf.getChannelData(0);
-      for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
-      const air = ctx.createBufferSource(), band = ctx.createBiquadFilter(), ag = ctx.createGain();
-      air.buffer = buf; band.type = 'bandpass'; band.frequency.value = 1300; band.Q.value = 0.7; ag.gain.value = 0.18;
-      air.connect(band); band.connect(ag); ag.connect(master); air.start(t); air.stop(end + 0.05);
     };
     ctx.state === 'running' ? go() : ctx.resume().then(go).catch(() => {});
   } catch {}
@@ -1205,7 +1202,7 @@ function execRemoteCmd(cmd) {
   if (cmd === 'pause') { if (running) pauseTimer(); return; }
   if (cmd === 'reset') { fullReset(); return; }
   if (cmd === 'bell')  { playOTBell(); remoteTransport?.send({type:'ring'}); return; }
-  if (cmd === 'whistle') { playWhistle(); remoteTransport?.send({type:'whistle'}); return; }
+  if (cmd === 'callbells') { playCallBells(); remoteTransport?.send({type:'callbells'}); return; }
   if (cmd === 'black') { setBlackout(!blackout); return; }
   if (cmd === 'watch') { toggleWatchMode(); return; }
   if (cmd === 'theme') { toggleTheme(); return; }
@@ -1263,7 +1260,7 @@ function startMirror(code, peerTaken) {
     if (msg.type === 'state') adoptSnap(msg);
     if (msg.type === 'show')  showOpMsg(typeof msg.text === 'string' ? msg.text.slice(0, 40) : '');
     if (msg.type === 'ring')  playOTBell();
-    if (msg.type === 'whistle') playWhistle();
+    if (msg.type === 'callbells') playCallBells();
   });
   mirrorTid = setInterval(() => {
     const quiet = Date.now() - (mirrorHeardAt || mirrorSince);

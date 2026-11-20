@@ -1,10 +1,10 @@
 # Acari
 
-**Acari** is a countdown timer that runs in a web browser. It is the successor to [/tick](https://heracl.es/tick), the single-file timer it grew out of. People use it to keep time during talks, live streams, meetings and stage events. It needs nothing but a browser. It can be installed like an app, and once it has been opened it works without an internet connection.
+**Acari** is a countdown timer that runs in a web browser. People use it to keep time at talks, live streams, meetings and shows. It came after an older timer called [/tick](https://heracl.es/tick). Acari needs nothing but a browser. It can be installed like an app. After it has been opened once, it works without an internet connection.
 
 - Live version: [acari.vercel.app](https://acari.vercel.app)
 - Source code: [github.com/Arty2/acari](https://github.com/Arty2/acari)
-- Its predecessor, /tick: [heracl.es/tick](https://heracl.es/tick)
+- The older timer, /tick: [heracl.es/tick](https://heracl.es/tick)
 
 ![Acari showing 09:53 left in a keynote, with a break and a Q&A session waiting next](./screenshots/ticker-screenshot_01.png)
 
@@ -15,25 +15,25 @@
 Open [acari.vercel.app](https://acari.vercel.app) in a browser. Nothing else is needed.
 
 - To keep Acari on a device, choose **install** in the menu. See [Installing and working offline](#installing-and-working-offline).
-- To host a copy, put the contents of the `app` folder on any web server. There is nothing to build.
+- To host a copy, put the files of the `app` folder on any web server. There is nothing to build.
 
 ---
 
 ## Features
 
-- Counts down from any length between 1 and 999 minutes.
-- After the time runs out, the numbers turn red and count up. This is called **overtime**.
-- Keeps a **queue**: a list of sessions, each with a name and a length. When one session ends, the next one starts by itself.
-- Can count down to a time of day, such as 14:30.
-- Has a **clock mode** that shows the time of day while the timer keeps running. The menu's **timer** button switches to it, and then reads **clock**; **reset** and **start** wait until the timer is back.
-- Can be controlled from a phone or another computer (**remote control**), by several remotes at once, and shown on several screens.
-- Changes colour at two warning points before the end. For sessions longer than 10 minutes, the first warning comes 5 minutes before the end.
-- Can ring a bell. The bell sound is made by the program, not played from a recording.
-- Has five **presets**: saved lengths that load with one click.
-- Has a **kiosk mode** that hides everything except the time.
-- Can make a link that opens the same timer on another device.
-- Can be installed, and works offline.
-- Has a dark theme and a light theme.
+- It counts down from any length between 1 and 999 minutes.
+- When the time runs out, the numbers turn red and count up. This is called **overtime**.
+- It has a **queue**. A queue is a list of sessions. Each session has a name and a length. When one session ends, the next one starts by itself.
+- It can count down to a time of day, such as 14:30.
+- It has a **clock mode**. Clock mode shows the time of day while the timer keeps running.
+- A phone or another computer can control it. This is called **remote control**. Several remotes can control one timer, and one timer can show on several screens.
+- It changes colour at two warning points before the end.
+- It can ring a bell. The program makes the sound itself. It does not play a recording.
+- It has five **presets**. A preset is a saved length that loads with one click.
+- It has a **kiosk mode**. Kiosk mode hides everything except the time.
+- It can make a link that opens the same timer on another device.
+- It can be installed, and it works offline.
+- It has a dark theme and a light theme.
 
 ![The same timer in the light theme](./screenshots/ticker-screenshot_02.png)
 
@@ -55,7 +55,7 @@ Open [acari.vercel.app](https://acari.vercel.app) in a browser. Nothing else is 
 └─────────────────────────────────────────────────────┘
 ```
 
-- The top left shows how long the timer has been running since it was first started. It is hidden in clock mode.
+- The top left shows how long the session has been running. It is hidden in clock mode.
 - The top middle shows the version number. It is hidden in kiosk mode.
 - The top right shows the time of day.
 - The **?** button (bottom left) opens the manual.
@@ -69,64 +69,92 @@ Open [acari.vercel.app](https://acari.vercel.app) in a browser. Nothing else is 
 
 | Action | What it does |
 |---|---|
-| Click or tap | Starts the timer. Another click pauses it, and another starts it again. |
+| Click or tap | Starts the timer. Another click pauses it. Another click starts it again. |
 | Click or tap in overtime | Loads the next session in the queue. If the queue is empty, it resets the timer. |
-| Tap the queue under the timer | Opens the queue. |
+| Tap the list under the timer | Opens the queue. |
 | Double-click or double-tap | Turns kiosk mode on or off. |
-| Mouse wheel (while running) | Adds or takes away 1 minute. |
-| Swipe up, down, left, right (while running) | Adds 10, takes away 5, adds 1, or takes away 1 minute. |
+| Mouse wheel, while running | Adds or takes away 1 minute. |
+| Swipe up, down, left or right, while running | Adds 10 minutes, takes away 5, adds 1, or takes away 1. |
 
 ### Keyboard
 
 | Key | What it does |
 |---|---|
-| `Enter` | Starts again from the starting length. |
-| `Space` | Starts or pauses. In overtime, loads the next session, or starts again. |
+| `Space` | Starts or pauses the timer. In overtime, it loads the next session, or starts again. |
+| `Enter` | Starts again from the beginning. |
 | `0`–`9`, then `Enter` | Sets the length in minutes. For example, `2`, `5`, `Enter` sets 25 minutes. |
-| `Ctrl+Enter` | Loads the next session in the queue now. It waits until it is started. |
-| `↑` `↓` `←` `→` | Adds 10, takes away 5, adds 1, or takes away 1 minute. |
-| `Ctrl+↑`, `Ctrl+↓` | Loads the previous or next preset. |
+| `Ctrl+Enter` | Loads the next session now. It waits until it is started. |
+| `↑` `↓` `←` `→` | Adds 10 minutes, takes away 5, adds 1, or takes away 1. |
+| `Ctrl+↑`, `Ctrl+↓` | Loads the previous or the next preset. |
 | `N` | Opens the queue. |
-| `W` | Opens the warning settings. |
-| `Delete` or `Backspace` | Changes the session name. `Enter` saves it. |
+| `W` | Opens the warnings. |
+| `Delete` or `Backspace` | Changes the name of the session. `Enter` saves it. |
 | `` ` `` | Rings the bell. |
 | `Insert` | Turns the bell at the end on or off. |
 | `Page Up` | Turns kiosk mode on or off. |
-| `Page Down` | Changes between the dark and light themes. |
+| `Page Down` | Changes between the dark and the light theme. |
 | `End` | Resets the timer. |
 | `Home` | Opens or closes the manual. |
 | `Tab` | Opens the menu. |
-| `Escape` | Closes the menu or a window. If none is open, it lifts **Black**, then hides a message from a remote pad, and otherwise leaves a countdown to a time of day, clock mode or kiosk mode. |
+| `Escape` | Closes the menu or a window. If none is open, it does the first of these that applies: it lifts **Black**; it hides a message from a remote pad; it stops a countdown to a time of day; it leaves clock mode; it leaves kiosk mode. |
 
-The keys only change the timer when no text box is being typed in.
+The keys do nothing to the timer while text is being typed into a box.
+
+### Menu
+
+The menu has these buttons:
+
+- **Presets**: five saved lengths. See [Presets](#presets).
+- **reset** starts the session again.
+- **timer** turns clock mode on. The button shows what is on the screen, so it then reads **clock**. A click on **clock** shows the timer again.
+- **start** starts the timer, and then reads **pause**. In overtime, **pause** does not work, so the time past the end keeps counting.
+- **queue** opens the queue window.
+- **prev** loads the session before. **next** loads the session after. They do not work when there is no such session.
+- **theme** changes between the dark and the light theme.
+- **sound** turns the bell at the end on or off.
+- **install** adds Acari to the device as an app.
+- **share** makes a link to the timer. See [Links that set up the timer](#links-that-set-up-the-timer).
+- **remote** starts remote control. See [Remote control](#remote-control).
+- **kiosk** turns kiosk mode on.
+
+In clock mode, **reset** and **start** do not work.
 
 ---
 
 ## Queue
 
-The queue is a list of sessions that run one after another. To open it, press `N`, choose **queue** in the menu, or click the list under the timer. In the menu, **prev** and **next** next to **queue** go back to the session before or load the next one, and are greyed out when there is none; **start**, before them, starts or pauses the timer (greyed out in overtime).
+The queue is a list of sessions. They run one after another. To open the queue window, press `N`, choose **queue** in the menu, or click the list under the timer.
 
-- **Current session** is the session on screen: its name, shown under the timer, and its length. The length is minutes, or a time of day such as `14:30` to count down to it (see [Target time](#target-time)): in the window the colon says it is a time, so no brackets are needed, and `14.30` is read the same way. A length that can't be read, here or in any session below, is outlined in red, and the window stays open until it is fixed. Changing only the name leaves a running count alone; a new length starts the count again from it.
-- **Next sessions** is the list of sessions that follow. Each one has a name and a length in minutes, or a time of day such as `14:30`, which makes that session count down to 14:30. (Written as text, below, a time of day goes in brackets, `[14:30]`, because there `5:00` means five minutes.) The list ends with an empty, dimmed row: typing a name or a length into it makes a new session, and another empty row appears under it. A name with no length gets 10 minutes; a row left empty is dropped. **×** removes a session, and dragging a row changes the order (on a touch screen, hold its handle **⠿** and drag; a swipe anywhere else scrolls the list).
-- **OK** saves the changes; **Cancel** leaves everything as it was.
-- When a session ends, the next one loads and starts by itself. A short sound plays.
-- The queue and the session name are saved in the browser. They are still there the next time Acari is opened.
+- The first row is the **current session**. This is the session on the screen. It has a name and a length.
+- Under it are the **next sessions**. Each one has a name and a length.
+- A length is a number of minutes, such as `25`. It can also be a time of day, such as `14:30`. Then the session counts down to that time. See [Target time](#target-time).
+- The last row is empty and dimmed. Typing into it adds a session, and a new empty row appears under it. A name with no length gets 10 minutes. An empty row is left out.
+- **×** removes a session. Dragging a row moves it. On a touch screen, a row is dragged by its handle **⠿**. A swipe anywhere else scrolls the list.
+- A length that cannot be read is outlined in red. The window stays open until it is fixed.
+- **OK** saves the changes. **Cancel** keeps everything as it was.
+- Changing only the name of the current session does not change the time. A new length starts the count again.
+
+When a session ends, the next one loads and starts by itself, and a short sound plays. The queue and the session name are saved in the browser. They are still there the next time Acari opens.
 
 ### Writing a queue
 
-A queue can also be written as text: in a link, or in the queue box on the remote pad. Sessions are separated by `|` (a vertical bar). Each session is its name, then `>`, then its length:
+A queue can also be written as text, for example in a link or in the queue box of a remote pad. Sessions are separated by `|` (a vertical bar). Each session is a name, then `>`, then a length:
 
-| Written | Means |
+| Written | Meaning |
 |---|---|
 | `Talk>25` | A session called Talk, 25 minutes long |
-| `Talk>25:00` | The same, with the length written as minutes and seconds |
-| `Wrap>[14:30]` | A session called Wrap that counts down to 14:30 (the next 14:30, which may be tomorrow) |
+| `Talk>25:00` | The same. The length is written in minutes and seconds. |
+| `Wrap>[14:30]` | A session called Wrap that counts down to 14:30. This is the next 14:30, which may be tomorrow. |
 | `25` | A 25-minute session with no name |
 | `[14:30]` | A countdown to 14:30 with no name |
 
-For example, `Break>5:00|Q&A>15|Wrap>[23:30]`. Names may contain commas, colons and `@`. A `|` inside a name is written `\|`. Lengths are whole minutes: `7:40` is taken as 8 minutes.
+For example: `Break>5:00|Q&A>15|Wrap>[23:30]`.
 
-The list under the timer shows the sessions like this. The icons stand in one column in the middle of the screen, under **NEXT**; the names end against them, and the times start from them:
+- In text, a time of day goes in brackets, because `5:00` means five minutes. In the queue window, the brackets are not needed.
+- Names can contain commas, colons and `@`. A `|` in a name is written `\|`.
+- Lengths are whole minutes. `7:40` counts as 8 minutes.
+
+The list under the timer shows the sessions like this:
 
 ```
         NEXT
@@ -135,128 +163,163 @@ The list under the timer shows the sessions like this. The icons stand in one co
    WRAP  ▶| 30:00 [23:30]
 ```
 
-Only the next three sessions are listed; `…` under them means there are more. A session with a length shows its name, a triangle and the length. A session that counts down to a time of day shows its name, a triangle with a bar, the time left until then, and that time in brackets.
+The triangles stand in one column in the middle of the screen. The names end at the triangles, and the times start from them. Only the next three sessions are listed. `…` under them means that there are more. A session that counts down to a time of day shows a triangle with a bar, the time left, and the time in brackets.
 
 ---
 
 ## Target time
 
-To count down to a time of day, open the queue and write the time as the current session's length, in the 24-hour clock: `14:30`. If the time has already passed today, the timer counts down to that time tomorrow. Emptying the box ends the countdown and goes back to the length the session had; writing minutes sets that length instead.
+The timer can count down to a time of day. To do this, open the queue window. Write the time as the length of the current session, for example `14:30`. The time uses the 24-hour clock. `14.30` also works.
+
+If the time has already passed today, the timer counts down to that time tomorrow. Emptying the length box stops the countdown, and the session gets back the length it had. Writing a number of minutes sets that length instead.
 
 ---
 
 ## Presets
 
-The menu has five preset buttons. Clicking one loads its length. Holding a preset down, or right-clicking it, opens a box to change its name and length. An empty preset shows **+**. At first, the presets are 5, 10 and 25 minutes.
+The menu has five presets. A click on a preset loads its length. Holding a preset down, or right-clicking it, opens a box to change its name and length. An empty preset shows **+**. At first, the presets are 5, 10 and 25 minutes.
 
-Holding down the **reset** button for about one second removes everything Acari has saved: presets, queue, settings and the session name.
+Holding down **reset** for about one second removes everything that Acari has saved: the presets, the queue, the settings and the session name.
 
 ---
 
 ## Warnings
 
-The timer changes colour before the end, at two points:
+The timer changes colour at two points before the end:
 
-- At the **first warning** the numbers turn orange. This is 2 minutes before the end. For a session longer than 10 minutes, it is 5 minutes before the end.
-- At the **second warning** the numbers also flash. This is 1 minute before the end at first.
+- At the **first warning**, the numbers turn orange. This is 2 minutes before the end. For a session longer than 10 minutes, it is 5 minutes before the end.
+- At the **second warning**, the numbers also flash. At first this is 1 minute before the end.
 
-`W` changes these points. They are set in seconds. Setting one to `0` turns it off. If the first warning's box is left empty, it goes back to 2 or 5 minutes, as above.
+`W` changes these points. They are set in seconds. A point set to `0` is turned off. If the box for the first warning is empty, it goes back to 2 or 5 minutes.
 
 ---
 
 ## Remote control
 
-The remote control lets other devices start, pause and change the timer, and lets the timer show on more than one screen.
+With remote control, another device can start, pause and change the timer. The other device is called a **remote pad**. The screen that shows the timer is called the **kiosk**. The timer can also show on more than one screen.
 
-1. Choose **remote** in the menu. A code of six letters and numbers appears, with a QR code. Acari draws the QR code itself; no internet is needed for it.
-2. On the other device, scan the QR code. Without a camera, open Acari on that device, choose **remote**, then **Join**, type the code and choose **Remote**.
-3. The other device now shows a **remote pad**, and the timer screen changes to kiosk mode. It stays in kiosk mode if the remote pad disconnects.
+1. Choose **remote** in the menu. A code of six letters and numbers appears, with a QR code. Acari draws the QR code itself, without the internet.
+2. On the other device, scan the QR code. Without a camera, open Acari on that device, choose **remote**, then **Join**, type the code, and choose **Remote**.
+3. The other device now shows a remote pad. The timer screen changes to kiosk mode. It stays in kiosk mode if the remote pad goes away.
 
-While a session is on, the menu's button reads **remote: waiting** until a remote pad connects, and **remote: connected** after. The remote window's buttons are **Reset**, which ends the session and drops its code, **Join**, **Copy**, which copies the remote pad's link, and **Open**, which opens it in a new tab; the **✕** in its corner closes the window. The code is a box: typing another code and pressing Enter makes this screen a kiosk for that timer instead, with `#kiosk=` and that code in its address.
+While remote control is on, the menu button reads **remote: waiting** until a remote pad connects. After that it reads **remote: connected**.
+
+The remote window has these buttons:
+
+- **Reset** ends remote control and drops the code.
+- **Join** joins another timer, as its remote pad or as one more screen.
+- **Copy** copies the link for a remote pad.
+- **Open** opens a remote pad in a new tab.
+- **✕** closes the window.
+
+The code is in a box. Typing another code and pressing `Enter` makes this screen a kiosk for that other timer. Its address then ends with `#kiosk=` and the code.
 
 ### The remote pad
 
-The remote pad's top bar shows the connection, the timer's code and a small QR code, light on dark (the large one it opens is dark on white, for scanning). On a wide screen it sits over the preview, as wide as it. Typing another code into the bar and pressing Enter switches the pad to that timer. Under the top bar, the remote pad shows the same line as the timer screen: the time since the session started on the left, and the time of day on the right. Below that it shows **PAUSED** or **OVERTIME** when the timer screen does, the time left, the session name and the queue. All of this sits in a frame in the shape of a screen (4:3), as a small picture of the timer screen, in the timer screen's theme. In clock mode the frame shows the time of day instead, as the timer screen does. On a wide screen held landscape, such as a computer or a tablet, the frame is on the left and the buttons on the right; on a phone held upright the buttons are below it. The pad keeps its own screen from going dark while it is open.
+The top bar of the remote pad shows the connection, the code of the timer, and a small QR code. Typing another code into the bar and pressing `Enter` switches the remote pad to that timer.
 
-Its buttons reset, switch the timer screen to its clock, start or pause (one button, which changes between the two), add or take away time, set the queue, load the next or the previous session, change the timer screen's theme, cover it, and ring the bell. Greyed-out buttons don't light up under the mouse. On phones narrower than about 420 pixels, the buttons in rows of three show their words without icons, and the queue box has a row of its own.
+Under the top bar is a small picture of the kiosk, in a frame shaped like a screen (4:3). It shows the same things as the kiosk:
 
-- **Reset** is purple, like the queue: it loads the session's length again, ready to start.
+- the time since the session started, and the time of day
+- **PAUSED** or **OVERTIME**
+- any message
+- the time left and the session name
+- the queue
 
-- **Start** is green. It becomes an amber **Pause** while the timer runs. In overtime **Pause** is greyed out, so the time past the end keeps counting.
-- **Timer**, between **Reset** and **Start**, a word without an icon, names what the timer screen shows, and switches it, as the timer screen's own button does: pressed, the timer screen shows the time of day while the timer keeps running behind it, and the button reads **Clock**. Pressing it again brings the timer back. While the clock shows, **Reset**, **Start** and the minute buttons are greyed out.
-- Before the timer has been started, the minute buttons (**−1m**, **+1m**, **−5m**, **+10m**) change the length it will count down from, and **Reset** is greyed out, because there is nothing to reset. While the timer runs, the minute buttons change the time left. While it is paused, they are greyed out.
-- **Prev** goes back to the session that ran before and puts the current one back at the front of the queue; it is greyed out until a session has handed over to the next.
-- **Black** covers the whole timer screen in the theme's background colour (black in the dark theme, white in the light one). The timer keeps running underneath, and changes made from the remote pad don't show until **Black** is pressed again. The button is lit while the screen is covered, and the frame on the pad is dimmed. When the timer screen uses the light theme the button reads **White**. On the timer screen itself, `Escape`, a double tap or a double-click also lifts the cover, so it can be lifted without the remote or a keyboard; single taps and clicks on the cover do nothing.
-- The queue box shows the current queue, written as described in [Writing a queue](#writing-a-queue), such as `Talk>25|QA>[14:30]`. Changing it and pressing **Set** changes the queue; emptying it and pressing **Set** clears the queue. **Queue** opens the same queue window as on the timer screen, with the current session's name and length, so a countdown to a time of day can be set from the pad too.
-- **Theme**, left of **Black**, switches the timer screen between the dark and the light theme. The frame on the pad follows.
+The picture uses the kiosk's theme. In clock mode, it shows the time of day. On a wide screen held sideways, such as a computer or a tablet, the picture is on the left and the buttons are on the right. On a phone held upright, the buttons are under the picture. The remote pad keeps its own screen from going dark.
 
-Holding **Bell** down for about a second blows a factory whistle on the timer screen instead of ringing the bell.
+The buttons:
 
-On phones, the buttons vibrate when pressed.
+- **Reset** (purple) starts the session again. It does not work before the timer has started.
+- **Timer** turns the kiosk to clock mode. The button then reads **Clock**. A press on **Clock** shows the timer again.
+- **Start** (green) starts the timer, and then reads **Pause** (amber). In overtime, **Pause** does not work, so the time past the end keeps counting.
+- **−1m**, **+1m**, **−5m** and **+10m** take away or add time while the timer runs. Before the start, they change the length instead. While the timer is paused, they do not work.
+- The queue box shows the queue as text. See [Writing a queue](#writing-a-queue). **Set** saves a change. An empty box clears the queue.
+- **Queue** opens the queue window, with the current session. A countdown to a time of day can be set there.
+- **Prev** goes back to the session before. The current session goes back to the front of the queue. **Next** loads the next session.
+- **Theme** changes the kiosk between the dark and the light theme.
+- **Black** covers the kiosk in its background colour. In the light theme, the button reads **White**. The timer keeps running under the cover. Changes from the remote pad do not show until the button is pressed again. The button is lit while the kiosk is covered, and the picture on the remote pad is dimmed. On the kiosk itself, `Escape`, a double-tap or a double-click also lifts the cover. Single taps and clicks do nothing.
+- **Bell** rings the bell on the kiosk. Holding **Bell** for about one second rings a theater bell three times instead. A theater bell calls the audience back to their seats.
 
-The remote pad has a message box, with its button beside it. A message typed there appears on the timer screen in large letters on an orange band above the time, in the theme's background colour (dark in the dark theme, light in the light one), and stays until it is hidden, or until the remote session ends. The time gets smaller while the message shows, so both can be read. It can tell the speaker, for example, to finish soon. While the message is up, every pad shows it too, inside the frame above the time. The button is greyed out until something is typed, and then reads **Send** in orange. Once the timer screen shows what is in the box (or the box is empty while a message is up), it reads **Hide**, which takes the message down. The box keeps its text, so the same message can be sent again.
+While **Timer** shows the clock, **Reset**, **Start** and the minute buttons do not work. Buttons that do not work are greyed out. On a phone, the buttons vibrate when pressed. On phones narrower than about 420 pixels, some buttons show words without icons, and the queue box has its own row.
 
-### Several remotes
+### Messages
 
-Any number of remote pads can join the same code, and all of them control the timer. When there are others, a pad shows how many right after **Connected** in its top bar: **+1** means one other remote pad is connected, **+2** two, and so on. The remote window on the timer screen counts them too.
+The remote pad has a message box. A message typed there appears on the kiosk in large letters, on an orange band above the time. The time gets smaller while the message shows, so that both can be read. A message can tell the speaker to finish soon, for example. Every remote pad shows the message too, in its picture of the kiosk.
 
-### Several kiosks
+The button next to the box changes:
 
-A timer can show on more than one screen. To add a screen, press the small QR code at the top right of a remote pad and open its link (**Open**), send it (**Share**), or scan the large QR code it shows, on the new screen. Or, on the new screen, open Acari, choose **remote**, then **Join**, type the code and choose **Kiosk**.
+- With nothing typed, it does not work.
+- With a new message typed, it reads **Send**, in orange.
+- When the kiosk already shows what is in the box, it reads **Hide**. **Hide** takes the message down. The text stays in the box, so it can be sent again.
 
-The first kiosk holds the timer. Every other kiosk is **read only**: it shows the first kiosk's time, queue, messages and **Black**, counts by its own clock between updates, and takes no clicks or keys. Its top line says **read only**. This is the same for another tab in the same browser and for another device. On a read-only kiosk, a double-click or double tap fills the screen, and `Escape` stops following and makes the page an ordinary timer again.
+A message stays on the kiosk until it is hidden. It also goes away when remote control ends, or when `Escape` is pressed on the kiosk.
 
-### When a kiosk is lost
+### Several remote pads
 
-If the first kiosk stops answering for a few seconds, the remote pad says **Disconnected**. The timer does not stop:
+Any number of remote pads can join the same code. All of them control the timer. When there are others, a remote pad shows how many next to **Connected** in its top bar. **+1** means one other remote pad, **+2** two, and so on. The remote window on the kiosk counts them too.
 
-- A read-only kiosk, if there is one, takes over after a few more seconds and becomes the kiosk that holds the timer.
-- If there is none, the small QR code on the remote pad gives a link for a new kiosk, which takes over the same code.
-- Meanwhile the remote pad keeps counting on its own, and its buttons (start, pause, the minute buttons, reset, Next and the queue box) work on the pad's copy; the frame around the preview is dashed while this is so. When a kiosk answers again, the pad's timer is sent to it and replaces the kiosk's, because the pad kept going while the kiosk was out of touch. There is one exception: if the remote pad itself went offline, it says **Offline**, and when it is back it takes the kiosk's timer instead.
+### Several screens
+
+A timer can show on more than one screen. To add a screen, press the small QR code at the top right of a remote pad. A window opens with a large QR code and a link. **Open** opens the link here. **Share** sends it to another device. Another way is to open Acari on the new screen, choose **remote**, then **Join**, type the code, and choose **Kiosk**.
+
+The first kiosk has the timer. Every other screen is **read only**. It shows the first kiosk's time, queue, messages, theme and **Black**. It counts with its own clock between updates. It takes no clicks or keys, and its top line says **read only**. This works the same for another tab in the same browser and for another device. On a read-only screen, a double-click or a double-tap fills the screen. `Escape` stops following, and the page becomes an ordinary timer again.
+
+### When the kiosk is lost
+
+If the kiosk stops answering for a few seconds, the remote pad says **Disconnected**. The timer does not stop:
+
+- If there is a read-only screen, it takes over after a few more seconds. It becomes the kiosk.
+- If there is none, the small QR code on the remote pad gives a link for a new kiosk. The new kiosk takes over the same code.
+- In the meantime, the remote pad keeps counting by itself. Its buttons work on its own copy of the timer. The frame around its picture is dashed while this is so.
+- When a kiosk answers again, the remote pad sends it its timer. That timer replaces the kiosk's, because the remote pad kept going.
+- There is one exception. If the remote pad itself was offline, it says **Offline**. When it is back, it takes the kiosk's timer instead.
 
 ### What needs the internet
 
-Tabs in the same browser connect straight away, without the internet. Different devices need the internet to find each other. They are introduced by a free service called [PeerJS](https://peerjs.com), and then talk to each other directly. This may not work on some school or office networks. Finding devices on the same network without any outside service is not possible for a web page: browsers do not let pages search the local network, and two pages can only be introduced by a server both can reach.
+Tabs in the same browser connect at once, without the internet. Different devices need the internet to find each other. A free service called [PeerJS](https://peerjs.com) introduces them. After that, they talk to each other directly. This may not work on some school or office networks.
+
+A web page cannot find devices on the same network without an outside service. Browsers do not let pages search the local network. Two pages can only be introduced by a server that both of them can reach.
 
 ---
 
 ## Links that set up the timer
 
-A link to Acari can include settings after a `#`. These settings are used for that visit only. They do not replace the settings saved in the browser. Because they follow a `#`, the browser keeps them to itself: they are not sent to the server that the page comes from.
+A link to Acari can carry settings after a `#`. The settings are used for that visit only. They do not replace the settings saved in the browser. Because they come after a `#`, the browser keeps them to itself. They are not sent to the server that the page comes from.
 
 | Setting | Values | What it does |
 |---|---|---|
-| `mins` | `1`–`999` | The starting length in minutes. |
-| `label` | text | The session name. |
-| `next` | `Break>5\|QA>[14:30]` | The queue, written as described in [Writing a queue](#writing-a-queue): sessions separated by `\|`, each `name>minutes`, minutes alone, or `name>[HH:MM]`. |
+| `mins` | `1`–`999` | The length in minutes. |
+| `label` | text | The name of the session. |
+| `next` | `Break>5\|QA>[14:30]` | The queue, written as in [Writing a queue](#writing-a-queue). |
 | `theme` | `dark` or `light` | The theme. |
-| `sound` | `0` or `1` | The bell when the time runs out: off or on. |
-| `remote` | a six-letter code | Opens the remote pad for that code. The **remote** button makes these links. |
-| `kiosk` | a six-letter code | Opens a kiosk for that code. It is read only while another kiosk holds the timer, and takes the timer over if none does. The small QR code on the remote pad makes these links. |
+| `sound` | `0` or `1` | The bell at the end: off or on. |
+| `remote` | a six-letter code | Opens a remote pad for that code. The **remote** button makes these links. |
+| `kiosk` | a six-letter code | Opens a screen for that code. It is read only if another kiosk has the timer. If none does, it takes the timer over. The small QR code on a remote pad makes these links. |
 
-For example, this link opens a 25-minute keynote with a break and questions after it:
+For example, this link opens a 25-minute keynote, with a break and questions after it:
 
 ```
 https://acari.vercel.app/#mins=25&label=Keynote&next=Break>5|QA>10&theme=dark&sound=1
 ```
 
-The **share** button opens the device's own share window with a link like this for the timer as it is now, so it can be sent with any app on the device. In a browser with no share window, the link is copied instead.
+The **share** button makes a link like this for the timer as it is now. It opens the device's own share window, so the link can be sent with any app. In a browser with no share window, the link is copied instead.
 
 ---
 
 ## Kiosk mode
 
-Kiosk mode hides the buttons and the menu, so that only the time and the top line are shown. It is turned on with a double-click, a double-tap, `Page Up`, or the **kiosk** button. It is turned off the same way, or with `Escape`.
+Kiosk mode hides the buttons and the menu. Only the time and the top line stay on the screen. A double-click, a double-tap, `Page Up` or the **kiosk** button turns it on. The same things turn it off, and so does `Escape`.
 
-On computers, kiosk mode also fills the whole screen and stops the screen from going dark. On iPhones and iPads the browser's address bar stays, because Safari does not allow web pages to fill the screen.
+On a computer, kiosk mode also fills the whole screen and keeps the screen from going dark. On an iPhone or iPad, the address bar of the browser stays, because Safari does not let web pages fill the screen.
 
 ---
 
 ## Sound
 
-The **sound** button (or `Insert`) turns the bell on or off. When it is on, one bell rings when the time runs out. The button shows a bell while the sound is on, in amber, and a single slash while it is off.
+The **sound** button (or `Insert`) turns the bell at the end on or off. When it is on, a bell rings once when the time runs out. The button shows a bell, in amber, while the sound is on. It shows a single slash while the sound is off.
 
-`` ` `` rings the bell at any time, and so does holding down the **sound** button.
+`` ` `` rings the bell at any time. Holding down the **sound** button does the same.
 
 ---
 
@@ -264,59 +327,59 @@ The **sound** button (or `Insert`) turns the bell on or off. When it is on, one 
 
 | Colour | Meaning |
 |---|---|
-| Grey | Not started |
-| White | Running |
-| Orange | Close to the end (flashing near the very end) |
-| Amber | Paused |
+| Grey | The timer has not started. |
+| White | The timer is running. |
+| Orange | The end is close. Near the very end, it flashes. |
+| Amber | The timer is paused. |
 | Red | Overtime |
-| Green | Just reset |
-| Purple | The next session is loaded |
-| Blue | Counting down to a time of day |
+| Green | The timer was just reset. |
+| Purple | The next session is loaded. |
+| Blue | The timer counts down to a time of day. |
 | Teal | Clock mode |
 
 ---
 
 ## Installing and working offline
 
-The **install** button in the menu adds Acari to the device as an app. It then opens in its own window, without the browser's address bar.
+The **install** button in the menu adds Acari to the device as an app. The app opens in its own window, without the address bar of the browser.
 
-- In Chrome, Edge and other browsers that have an install window, the button opens it.
+- In Chrome, Edge and other browsers with an install window, the button opens that window.
 - In Safari and Firefox, the button says where to look instead: **Share → Add to Home Screen** on an iPhone or iPad, or the browser's own menu.
 
-Installed or not, Acari keeps a copy of itself in the browser the first time it is opened. After that it opens with no internet connection. When a new version is published, the copy is replaced the next time the page is opened online.
+Installed or not, Acari keeps a copy of itself in the browser the first time it opens. After that, it opens with no internet connection. When a new version comes out, the copy is replaced the next time the page is opened online.
 
 ---
 
 ## External services: what leaves this computer
 
-The timer uses no outside services. Nothing is sent anywhere until a remote session connects two devices; the timer, queue, presets and settings are kept only in this browser. The settings in a link follow a `#`, so the server that sends the page never sees them. The QR codes are drawn by Acari itself.
+The timer uses no outside services. Nothing is sent anywhere until remote control connects two devices. The timer, the queue, the presets and the settings are kept only in this browser. The settings in a link come after a `#`, so the server that sends the page never sees them. Acari draws the QR codes itself.
 
-Choosing **remote**, or opening a remote pad or a kiosk link, uses these external services, and no others:
+Choosing **remote**, or opening a remote pad or a kiosk link, uses these outside services, and no others:
 
 | Service | Run by | What it does | What it receives | Without it |
 |---|---|---|---|---|
 | `0.peerjs.com` | [PeerJS](https://peerjs.com), its free public server | Introduces the devices to each other | An ID made from the code | Only tabs in the same browser can connect |
 | `stun.l.google.com`, `stun1.l.google.com` | Google, public STUN servers | Help the devices find a direct route through routers | The devices' network addresses | Devices on different networks may not connect |
 
-After the introduction, the devices talk to each other directly (WebRTC); the timer itself never passes through these services. Tabs in the same browser use none of them.
+After the introduction, the devices talk to each other directly. This uses a browser feature called WebRTC. The timer itself never passes through these services. Tabs in the same browser use none of them.
 
 The PeerJS program (version 1.5.4, [MIT licence](./app/vendor/peerjs.LICENSE)) is part of Acari, in `app/vendor`. It is not fetched from another site.
 
-The live version is hosted by [Vercel](https://vercel.com), which serves the app's files when it is opened.
+The live version is hosted by [Vercel](https://vercel.com). Vercel sends the app's files when the page is opened.
 
 ---
 
 ## Limitations
 
 - **iPhone and iPad**: kiosk mode cannot fill the whole screen.
-- **Remote control between devices**: needs the internet, and needs peerjs.com to be reachable.
-- **Opening the files directly**: Acari must come from a web server (or be installed). A browser will not run it from a folder on the disk, because it is made of several files.
+- **Remote control between devices**: it needs the internet, and peerjs.com must be reachable.
+- **Opening the files directly**: Acari must come from a web server, or be installed. A browser will not run it from a folder on the disk, because it is made of several files.
 
 ---
 
 ## Development
 
-Acari is the `app` folder: a page, a style sheet, and a few JavaScript modules. It has no build step and no dependency. The tests need [Node.js](https://nodejs.org) and pnpm:
+Acari is the `app` folder: a page, a style sheet, and a few JavaScript modules. It has no build step and uses no other packages. The tests need [Node.js](https://nodejs.org) and pnpm:
 
 ```
 pnpm install
@@ -330,21 +393,22 @@ pnpm run serve     # serves the app at http://localhost:4173
 | Minor (`0.4.0` → `0.5.0`) | A new feature |
 | The first number | Changes only when the project is decided to be finished |
 
-The version number is written in `<meta name="version">` in `app/index.html`. The manual shows it, and [CHANGELOG.md](./CHANGELOG.md) starts with it. `app/sw.js` repeats it to name its saved copy, and the rule checks make sure the two agree. [AGENTS.md](./AGENTS.md) explains how to work on the project.
+The version number is written in `<meta name="version">` in `app/index.html`. The manual shows it, and [CHANGELOG.md](./CHANGELOG.md) starts with it. `app/sw.js` repeats it to name its saved copy. The rule checks make sure that the two agree. [AGENTS.md](./AGENTS.md) explains how to work on the project.
 
 | File | What it is |
 |---|---|
 | `app/index.html` | The page: every screen and window, and the manual |
 | `app/tick.css` | How it looks |
 | `app/js/main.js` | Starts the page as a timer or as a remote pad |
-| `app/js/timer.js` | The timer, its menu and windows, and the kiosk's side of the remote control |
+| `app/js/timer.js` | The timer, its menu and windows, and the kiosk's side of remote control |
 | `app/js/pad.js` | The remote pad |
+| `app/js/queuewin.js` | The queue window, shared by the timer and the remote pad |
 | `app/js/transport.js` | How kiosks and remote pads talk to each other |
 | `app/js/queue.js` | Reading and writing a queue as text |
 | `app/js/qr.js` | Draws QR codes |
-| `app/js/util.js` | Small things the others share |
+| `app/js/util.js` | Small things that the others share |
 | `app/sw.js`, `app/manifest.webmanifest`, `app/icons/` | Installing and working offline |
-| `app/vendor/` | PeerJS, as published |
+| `app/vendor/` | PeerJS, as it was published |
 | `README.md` | This file |
 | `CHANGELOG.md` | What each version added |
 | `AGENTS.md` | How to work on the project, for people and AI agents |
@@ -356,7 +420,7 @@ The version number is written in `<meta name="version">` in `app/index.html`. Th
 
 ## Deployment
 
-The live version at [acari.vercel.app](https://acari.vercel.app) is published by Vercel, using `vercel.json`. The `app` folder is published as it is, at the root of the site; the tests and documents are not. Every file is sent with the security headers in `vercel.json`. One of them, the Content-Security-Policy, lets the page run only its own scripts and reach only the services listed in [External services](#external-services-what-leaves-this-computer).
+The live version at [acari.vercel.app](https://acari.vercel.app) is published by Vercel, using `vercel.json`. The `app` folder is published as it is, at the root of the site. The tests and documents are not published. Every file is sent with the security headers in `vercel.json`. One of them, the Content-Security-Policy, lets the page run only its own scripts. It also lets the page reach only the services listed in [External services](#external-services-what-leaves-this-computer).
 
 ---
 

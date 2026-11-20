@@ -151,123 +151,150 @@
   <button id="manual-close" aria-label="Close manual">&#x2715;</button>
   <div id="manual-inner">
     <p class="manual-app">Acari <span id="manual-version"></span></p>
-    <p>Acari is a countdown timer, the successor to <a href="https://heracl.es/tick">/tick</a>. People use it to keep time during talks, live streams, meetings and stage events. It can be installed, and works without the internet.</p>
+    <p>Acari is a countdown timer. It runs in a web browser. It came after an older timer called <a href="https://heracl.es/tick">/tick</a>. People use it to keep time at talks, live streams, meetings and shows. It can be installed like an app. After the first visit, it works without the internet.</p>
     <p class="manual-links">Live: <a href="https://acari.vercel.app">acari.vercel.app</a> &#xB7; Source: <a href="https://github.com/Arty2/acari">github.com/Arty2/acari</a> &#xB7; Website: <a href="https://heracl.es/tick">heracl.es/tick</a></p>
     <p class="manual-credit">Dialectic Acheiropoieton of Heracles Papatheodorou and&nbsp;Claude</p>
     <h2>Mouse and touch</h2>
     <ul>
-      <li>Click or tap to start. Click again to pause, and again to start.</li>
-      <li>In overtime, a click loads the next session, or resets the timer if the queue is empty.</li>
-      <li>Click or tap the list under the timer to open the queue.</li>
-      <li>Double-click or double-tap to turn kiosk mode on or off.</li>
-      <li>While running, the mouse wheel adds or takes away 1 minute.</li>
-      <li>While running, swipe <span class="mono-emoji">&#x1F446;</span> to add 10 minutes, <span class="mono-emoji">&#x1F447;</span> to take away 5, <span class="mono-emoji">&#x1F448;</span> to add 1, <span class="mono-emoji">&#x1F449;</span> to take away 1.</li>
+      <li>A click or a tap starts the timer. Another click pauses it. Another click starts it again.</li>
+      <li>When the time has run out, a click loads the next session. If the queue is empty, the click resets the timer.</li>
+      <li>A click on the list under the timer opens the queue.</li>
+      <li>A double-click or a double-tap turns kiosk mode on or off.</li>
+      <li>While the timer runs, the mouse wheel adds or takes away 1 minute.</li>
+      <li>While the timer runs, a swipe changes the time. A swipe <span class="mono-emoji">&#x1F446;</span> up adds 10 minutes. A swipe <span class="mono-emoji">&#x1F447;</span> down takes away 5. A swipe <span class="mono-emoji">&#x1F448;</span> left adds 1. A swipe <span class="mono-emoji">&#x1F449;</span> right takes away 1.</li>
     </ul>
     <h2>Keyboard</h2>
     <ul>
-      <li><kbd>Enter</kbd> starts again from the starting length. <kbd>Space</kbd> starts or pauses.</li>
-      <li>Type <kbd>0</kbd>&#x2013;<kbd>9</kbd>, then <kbd>Enter</kbd>, to set the length in minutes.</li>
+      <li><kbd>Space</kbd> starts or pauses the timer. <kbd>Enter</kbd> starts it again from the beginning.</li>
+      <li>Typing a number with <kbd>0</kbd>&#x2013;<kbd>9</kbd> and then pressing <kbd>Enter</kbd> sets the length in minutes.</li>
       <li><kbd>Ctrl+Enter</kbd> loads the next session now. It waits until it is started.</li>
-      <li><kbd>&#x2191;</kbd> adds 10 minutes, <kbd>&#x2193;</kbd> takes away 5, <kbd>&#x2190;</kbd> adds 1, <kbd>&#x2192;</kbd> takes away 1.</li>
-      <li><kbd>Ctrl+&#x2191;</kbd> and <kbd>Ctrl+&#x2193;</kbd> load the previous or next preset.</li>
+      <li><kbd>&#x2191;</kbd> adds 10 minutes. <kbd>&#x2193;</kbd> takes away 5. <kbd>&#x2190;</kbd> adds 1. <kbd>&#x2192;</kbd> takes away 1.</li>
+      <li><kbd>Ctrl+&#x2191;</kbd> and <kbd>Ctrl+&#x2193;</kbd> load the previous or the next preset.</li>
       <li><kbd>N</kbd> opens the queue. <kbd>W</kbd> opens the warnings.</li>
-      <li><kbd>Delete</kbd> or <kbd>Backspace</kbd> changes the session name.</li>
+      <li><kbd>Delete</kbd> or <kbd>Backspace</kbd> changes the name of the session.</li>
       <li><kbd>`</kbd> rings the bell. <kbd>Insert</kbd> turns the bell at the end on or off.</li>
       <li><kbd>Page Up</kbd> turns kiosk mode on or off. <kbd>Page Down</kbd> changes the theme.</li>
-      <li><kbd>End</kbd> resets. <kbd>Home</kbd> opens this manual. <kbd>Tab</kbd> opens the menu.</li>
-      <li><kbd>Esc</kbd> closes the menu or a window. If none is open, it lifts <strong>Black</strong>, then hides a message from a remote, and otherwise leaves a countdown to a time of day, clock mode or kiosk mode.</li>
+      <li><kbd>End</kbd> resets the timer. <kbd>Home</kbd> opens this manual. <kbd>Tab</kbd> opens the menu.</li>
+      <li><kbd>Esc</kbd> closes the menu or a window. If none is open, it does the first of these that applies: it lifts <strong>Black</strong>; it hides a message from a remote; it stops a countdown to a time of day; it leaves clock mode; it leaves kiosk mode.</li>
     </ul>
     <h2>Colours</h2>
     <ul>
-      <li><strong style="color:var(--c-idle)">Grey</strong> &#x2014; not started.</li>
-      <li><strong style="color:var(--c-run)">White</strong> &#x2014; running.</li>
-      <li><strong style="color:var(--c-warn)">Orange</strong> &#x2014; first warning (2 minutes left, or 5 for sessions over 10 minutes).</li>
-      <li><strong style="color:var(--c-warn)">Flashing orange</strong> &#x2014; second warning (1 minute left, at first).</li>
-      <li><strong style="color:var(--c-pause)">Amber</strong> &#x2014; paused.</li>
+      <li><strong style="color:var(--c-idle)">Grey</strong> &#x2014; the timer has not started.</li>
+      <li><strong style="color:var(--c-run)">White</strong> &#x2014; the timer is running.</li>
+      <li><strong style="color:var(--c-warn)">Orange</strong> &#x2014; the first warning. This is 2 minutes before the end, or 5 minutes for a session longer than 10 minutes.</li>
+      <li><strong style="color:var(--c-warn)">Flashing orange</strong> &#x2014; the second warning. At first this is 1 minute before the end.</li>
+      <li><strong style="color:var(--c-pause)">Amber</strong> &#x2014; the timer is paused.</li>
       <li><strong style="color:var(--c-ot)">Red</strong> &#x2014; overtime. The time has run out, and the timer counts up.</li>
-      <li><strong style="color:var(--c-reset)">Green</strong> &#x2014; just reset.</li>
+      <li><strong style="color:var(--c-reset)">Green</strong> &#x2014; the timer was just reset.</li>
       <li><strong style="color:var(--c-next)">Purple</strong> &#x2014; the next session is loaded.</li>
-      <li><strong style="color:var(--c-until)">Blue</strong> &#x2014; counting down to a time of day.</li>
+      <li><strong style="color:var(--c-until)">Blue</strong> &#x2014; the timer counts down to a time of day.</li>
       <li><strong style="color:var(--c-watch)">Teal</strong> &#x2014; clock mode.</li>
     </ul>
     <h2>Warnings</h2>
     <ul>
-      <li><kbd>W</kbd> sets two warning points, in seconds.</li>
-      <li>At the <strong>first warning</strong> the numbers turn orange. It comes 2 minutes before the end, or 5 minutes before the end of a session longer than 10 minutes. A number typed in the box is used instead; leaving the box empty goes back to this.</li>
-      <li>At the <strong>second warning</strong> the numbers also flash. At first this is 60 seconds (1 minute) before the end.</li>
-      <li>Setting a warning to 0 turns it off. The settings are saved.</li>
+      <li>The timer changes colour at two warning points. <kbd>W</kbd> sets them, in seconds.</li>
+      <li>At the <strong>first warning</strong>, the numbers turn orange. It comes 2 minutes before the end. For a session longer than 10 minutes, it comes 5 minutes before the end. A number typed in its box is used instead. An empty box goes back to 2 or 5 minutes.</li>
+      <li>At the <strong>second warning</strong>, the numbers also flash. At first this is 60 seconds (1 minute) before the end.</li>
+      <li>A warning set to 0 is turned off. The settings are saved.</li>
     </ul>
     <h2>Kiosk mode</h2>
     <ul>
-      <li>Kiosk mode hides the buttons and the menu. Only the time and the top line are shown.</li>
-      <li>Turn it on with the <strong>kiosk</strong> button, <kbd>Page Up</kbd>, or a double-click. Turn it off the same way, or with <kbd>Esc</kbd>.</li>
-      <li>On computers it also fills the screen and keeps the screen from going dark. On iPhones and iPads the address bar stays.</li>
+      <li>Kiosk mode hides the buttons and the menu. Only the time and the top line stay on the screen.</li>
+      <li>The <strong>kiosk</strong> button, <kbd>Page Up</kbd> or a double-click turns it on. The same things turn it off, and so does <kbd>Esc</kbd>.</li>
+      <li>On a computer, kiosk mode also fills the screen and keeps the screen from going dark. On an iPhone or iPad, the address bar stays.</li>
     </ul>
     <h2>Presets</h2>
     <ul>
-      <li>There are five presets in the menu. Click one to load it.</li>
-      <li>Hold a preset down, or right-click it, to change its name and length. An empty preset shows <strong>+</strong>.</li>
-      <li>Holding down <strong>reset</strong> for about one second removes everything Acari has saved.</li>
+      <li>A preset is a saved length. There are five presets in the menu. A click on one loads it.</li>
+      <li>Holding a preset down, or right-clicking it, changes its name and length. An empty preset shows <strong>+</strong>.</li>
+      <li>Holding down <strong>reset</strong> for about one second removes everything that Acari has saved.</li>
     </ul>
     <h2>Queue</h2>
     <ul>
-      <li>The queue is a list of sessions that run one after another. Open it with <strong>queue</strong>, the list under the timer, or <kbd>N</kbd>. Its first row is the current session: its name, and its length in minutes or as a time of day. In the menu, <strong>start</strong> starts or pauses, and <strong>prev</strong> and <strong>next</strong> load the session before or after.</li>
-      <li>Each session has a name and a length in minutes, or a time of day such as <code>14:30</code> to count down to it (in the window the colon is enough; as text it is <code>[14:30]</code>). The list shows the next three sessions (<strong>&#x2026;</strong> means there are more): each one's name, a triangle and its length; a session with a time of day shows a triangle with a bar, the time left until then, and that time in brackets. Typing into the empty row at the end adds a session (a name alone gets 10 minutes), <strong>&#xD7;</strong> removes one, dragging a row changes the order (by touch, hold its handle), and <strong>OK</strong> saves. A length that can't be read is outlined in red.</li>
-      <li>As text (in a link or the remote's queue box), sessions are separated by <code>|</code>: <code>Talk&gt;25|Break&gt;5|Panel&gt;[14:30]</code>. A <code>|</code> in a name is written <code>\|</code>.</li>
-      <li>When a session ends, the next one starts by itself. <kbd>Ctrl+Enter</kbd> loads it sooner.</li>
+      <li>The queue is a list of sessions. They run one after another. When a session ends, the next one starts by itself. <kbd>Ctrl+Enter</kbd> loads it sooner.</li>
+      <li>The <strong>queue</strong> button, the list under the timer, or <kbd>N</kbd> opens the queue window.</li>
+      <li>The first row of the window is the <strong>current session</strong>: the one on the screen. It has a name and a length.</li>
+      <li>Under it are the <strong>next sessions</strong>. Each one has a name and a length. A length is a number of minutes, such as <code>25</code>. It can also be a time of day, such as <code>14:30</code>. Then the session counts down to that time.</li>
+      <li>The last row is empty. Typing into it adds a session, and a new empty row appears. A name with no length gets 10 minutes.</li>
+      <li><strong>&#xD7;</strong> removes a session. Dragging a row moves it. On a touch screen, the row is dragged by its handle. <strong>OK</strong> saves the changes.</li>
+      <li>A length that cannot be read is outlined in red. The window stays open until it is fixed.</li>
+      <li>The list under the timer shows the next three sessions. <strong>&#x2026;</strong> means that there are more. Each row shows a name, a triangle and a length. A session that counts down to a time of day shows a triangle with a bar, the time left, and the time in brackets.</li>
+      <li>A queue can also be written as text, for example in a link or in the remote's queue box. Sessions are separated by <code>|</code>, and a time of day goes in brackets: <code>Talk&gt;25|Break&gt;5|Panel&gt;[14:30]</code>. A <code>|</code> in a name is written <code>\|</code>.</li>
     </ul>
     <h2>Target time</h2>
     <ul>
-      <li>In the queue, write the current session's length as a time of day, <code>14:30</code>, to count down to it, in the 24-hour clock (in a written queue, <code>[14:30]</code>). If that time has passed today, it counts down to tomorrow. Emptying the box ends the countdown.</li>
+      <li>The timer can count down to a time of day. To do this, write the time as the length of the current session in the queue window, for example <code>14:30</code>. The time uses the 24-hour clock. <code>14.30</code> also works.</li>
+      <li>If the time has already passed today, the timer counts down to that time tomorrow.</li>
+      <li>Emptying the length box stops the countdown.</li>
     </ul>
     <h2>Clock mode</h2>
     <ul>
-      <li>The <strong>timer</strong> button names what is on screen. Pressed, it shows the time of day instead of the timer and reads <strong>clock</strong>. The timer keeps running, and the queue keeps moving; the time since the start is hidden from the top line, and <strong>reset</strong> and <strong>start</strong> are greyed out.</li>
-      <li>A click, or the <strong>clock</strong> button, shows the timer again.</li>
+      <li>Clock mode shows the time of day instead of the timer. The timer keeps running in the background, and the queue keeps moving.</li>
+      <li>The menu button for clock mode shows what is on the screen. It reads <strong>timer</strong>. A click turns clock mode on, and then it reads <strong>clock</strong>.</li>
+      <li>In clock mode, the time since the start is hidden, and <strong>reset</strong> and <strong>start</strong> do not work.</li>
+      <li>A click on the screen, or on the <strong>clock</strong> button, shows the timer again.</li>
     </ul>
     <h2>Remote control</h2>
     <ul>
-      <li>The <strong>remote</strong> button shows a six-letter code and a QR code. Scan the code on another device to get a remote pad. Or, on that device, open Acari, choose <strong>remote</strong>, then <strong>Join</strong>, type the code and choose <strong>Remote</strong>. This screen then changes to kiosk mode, and stays in it if the remote disconnects. While a session is on, the menu button reads <strong>remote: waiting</strong> or <strong>remote: connected</strong>. <strong>Copy</strong> copies the remote's link; <strong>Reset</strong> ends the session. Typing another code into the code box and pressing <kbd>Enter</kbd> makes this screen a kiosk for that timer.</li>
-      <li>Any number of remote pads can control one timer. A pad shows <strong>+1</strong>, <strong>+2</strong>&#x2026; in its top bar for the other pads connected. The top bar also shows the code; typing another one there switches to that timer.</li>
-      <li>The remote pad shows the time left and the queue in a frame, as a small picture of this screen; a message sent to this screen shows there too. The pad keeps its own screen awake. It shows <strong>PAUSED</strong> or <strong>OVERTIME</strong> as this screen does, in this screen's theme. On a wide screen the frame is on the left and the buttons on the right. Its buttons reset, show this screen's clock (<strong>Timer</strong>, which then reads <strong>Clock</strong>; reset, start and the minute buttons wait for the timer), start or pause, change the time, set the queue (<strong>Queue</strong> opens the queue window), load the next or the previous session, change this screen's theme (<strong>Theme</strong>), and ring the bell; holding <strong>Bell</strong> for a second blows a factory whistle instead. Before the start, the minute buttons change the length to count down from, and <strong>Reset</strong> is greyed out; in overtime <strong>Pause</strong> is. On phones the buttons vibrate.</li>
-      <li><strong>Black</strong> (<strong>White</strong> in the light theme) covers this screen in the background colour while the timer runs on underneath, and dims the pad's frame; changes from the remote pad stay hidden until it is pressed again. <kbd>Esc</kbd>, a double tap or a double-click here also lifts it.</li>
-      <li>Its queue box holds the current queue. Change it and press <strong>Set</strong>; an empty box clears the queue.</li>
-      <li>A message typed on the remote pad appears on this screen on an orange band above the time, and stays until it is hidden, or the remote session ends. The time gets smaller while it shows. The button beside the box reads <strong>Send</strong>, in orange, when there is a message to send, and <strong>Hide</strong> once this screen shows it.</li>
-      <li>A timer can show on more than one screen. The small QR code at the top right of the remote pad opens a link and a large QR code for another kiosk; so does <strong>remote</strong>, <strong>Join</strong>, <strong>Kiosk</strong> on the other screen. The extra kiosk is <strong>read only</strong>: it follows the first one and takes no input. A double-click fills its screen; <kbd>Esc</kbd> makes it an ordinary timer again.</li>
-      <li>If the first kiosk stops answering, the remote pad says <strong>Disconnected</strong>, and after a few seconds a read-only kiosk takes over and continues the timer. A new kiosk opened from the pad's link does the same.</li>
-      <li>The timer doesn't stop when this screen is lost: the remote pad keeps counting, and its buttons work on its own copy. When this screen answers again, it takes the pad's timer. If the pad itself was offline, it takes this screen's timer instead.</li>
-      <li>Tabs in the same browser connect without the internet. Different devices need the internet to find each other, through a service called PeerJS. This may not work on some school or office networks.</li>
+      <li>A phone or another computer can control this timer. It is then called a <strong>remote pad</strong>. This screen is called the <strong>kiosk</strong>.</li>
+      <li>The <strong>remote</strong> button shows a six-letter code and a QR code. Scanning the QR code on another device opens a remote pad. Another way is to open Acari on that device, choose <strong>remote</strong>, then <strong>Join</strong>, type the code and choose <strong>Remote</strong>.</li>
+      <li>When a remote pad connects, this screen changes to kiosk mode. It stays in kiosk mode if the remote pad goes away.</li>
+      <li>While remote control is on, the menu button reads <strong>remote: waiting</strong> or <strong>remote: connected</strong>.</li>
+      <li>In the remote window, <strong>Copy</strong> copies the link for a remote pad. <strong>Open</strong> opens one in a new tab. <strong>Reset</strong> ends remote control. Typing another code into the code box and pressing <kbd>Enter</kbd> makes this screen a kiosk for that other timer.</li>
+      <li>Any number of remote pads can control one timer. A remote pad shows <strong>+1</strong>, <strong>+2</strong> and so on for the other remote pads. Its top bar also shows the code. Typing another code there switches the remote pad to that timer.</li>
+    </ul>
+    <h2>Remote pad</h2>
+    <ul>
+      <li>The remote pad shows a small picture of this screen, in a frame. It shows the time left, the session name, the queue, <strong>PAUSED</strong> or <strong>OVERTIME</strong>, and any message. It uses this screen's theme. On a wide screen, the picture is on the left and the buttons are on the right. The remote pad keeps its own screen from going dark.</li>
+      <li><strong>Reset</strong> starts the session again. <strong>Start</strong> starts the timer, and then reads <strong>Pause</strong>. In overtime, <strong>Pause</strong> does not work, so the time past the end keeps counting.</li>
+      <li><strong>Timer</strong> turns this screen to clock mode, and then reads <strong>Clock</strong>. While the clock shows, <strong>Reset</strong>, <strong>Start</strong> and the minute buttons do not work.</li>
+      <li>The minute buttons add or take away time. Before the start, they change the length instead.</li>
+      <li>The queue box shows the queue as text. <strong>Set</strong> saves a change. An empty box clears the queue. <strong>Queue</strong> opens the queue window.</li>
+      <li><strong>Prev</strong> and <strong>Next</strong> load the session before or after.</li>
+      <li><strong>Theme</strong> changes this screen between the dark and the light theme.</li>
+      <li><strong>Black</strong> covers this screen in its background colour. The timer keeps running under it. In the light theme, the button reads <strong>White</strong>. <kbd>Esc</kbd>, a double-tap or a double-click on this screen also lifts the cover.</li>
+      <li><strong>Bell</strong> rings the bell on this screen. Holding <strong>Bell</strong> for one second rings a theater bell three times instead, like the bell that calls an audience back to their seats.</li>
+      <li>A message typed on the remote pad appears on this screen, on an orange band above the time. The time gets smaller while the message shows. The message stays until it is hidden, or until remote control ends. The button next to the box reads <strong>Send</strong> when there is a message to send. It reads <strong>Hide</strong> when this screen already shows the message.</li>
+      <li>On a phone, the buttons vibrate when pressed.</li>
+    </ul>
+    <h2>More than one screen</h2>
+    <ul>
+      <li>One timer can show on more than one screen. The small QR code at the top right of a remote pad opens a link and a large QR code for another screen. Another way is to choose <strong>remote</strong>, <strong>Join</strong>, <strong>Kiosk</strong> on that screen.</li>
+      <li>The extra screen is <strong>read only</strong>. It follows the first kiosk and takes no input. A double-click fills its screen. <kbd>Esc</kbd> makes it an ordinary timer again.</li>
+      <li>If the first kiosk stops answering, the remote pad says <strong>Disconnected</strong>. After a few seconds, a read-only screen takes over and goes on with the timer. A new screen opened from the remote pad's link does the same.</li>
+      <li>The timer does not stop while the kiosk is lost. The remote pad keeps counting, and its buttons work on its own copy. When the kiosk answers again, it takes the remote pad's timer. If the remote pad itself was offline, it takes the kiosk's timer instead.</li>
+      <li>Tabs in the same browser connect without the internet. Different devices need the internet to find each other. They use a service called PeerJS for this. It may not work on some school or office networks.</li>
     </ul>
     <h2>Install</h2>
     <ul>
-      <li>The <strong>install</strong> button adds Acari to this device as an app, in its own window. Where the browser has no install window of its own, the button says where to find it in the browser's menu.</li>
-      <li>Installed or not, once Acari has been opened it opens again without the internet.</li>
+      <li>The <strong>install</strong> button adds Acari to this device as an app, in its own window. Some browsers have no install window. Then the button says where to find it in the browser's menu.</li>
+      <li>Installed or not, after the first visit Acari opens without the internet.</li>
     </ul>
     <h2>Share</h2>
-    <p>The <strong>share</strong> button opens the device's share window with a link to the timer as it is now. Where there is no share window, it copies the link. Opening the link sets up the same timer. The settings follow a <code>#</code> in the link, so they are not sent to the server. They are used for that visit only; they do not replace the saved settings.</p>
+    <p>The <strong>share</strong> button makes a link to the timer as it is now. It opens the device's share window, or copies the link if there is none. Opening the link sets up the same timer. The settings come after a <code>#</code> in the link, so they are not sent to the server. They are used for that visit only. They do not replace the saved settings.</p>
     <table style="width:100%;border-collapse:collapse;font-size:0.82em;margin-top:0.4rem">
       <thead>
         <tr style="border-bottom:1px solid var(--dim)">
-          <th style="text-align:left;padding:0.3rem 0.5rem 0.3rem 0;letter-spacing:0.15em;color:var(--dim)">Param</th>
-          <th style="text-align:left;padding:0.3rem 0.5rem;letter-spacing:0.15em;color:var(--dim)">Value</th>
-          <th style="text-align:left;padding:0.3rem 0 0.3rem 0.5rem;letter-spacing:0.15em;color:var(--dim)">Description</th>
+          <th style="text-align:left;padding:0.3rem 0.5rem 0.3rem 0;letter-spacing:0.15em;color:var(--dim)">Setting</th>
+          <th style="text-align:left;padding:0.3rem 0.5rem;letter-spacing:0.15em;color:var(--dim)">Values</th>
+          <th style="text-align:left;padding:0.3rem 0 0.3rem 0.5rem;letter-spacing:0.15em;color:var(--dim)">What it does</th>
         </tr>
       </thead>
       <tbody>
         <tr style="border-bottom:1px solid rgba(128,128,128,0.15)">
           <td style="padding:0.35rem 0.5rem 0.35rem 0;white-space:nowrap"><code>mins</code></td>
           <td style="padding:0.35rem 0.5rem;white-space:nowrap"><code>1&ndash;999</code></td>
-          <td style="padding:0.35rem 0 0.35rem 0.5rem">The starting length in minutes.</td>
+          <td style="padding:0.35rem 0 0.35rem 0.5rem">The length in minutes.</td>
         </tr>
         <tr style="border-bottom:1px solid rgba(128,128,128,0.15)">
           <td style="padding:0.35rem 0.5rem 0.35rem 0;white-space:nowrap"><code>label</code></td>
           <td style="padding:0.35rem 0.5rem;white-space:nowrap"><code>text</code></td>
-          <td style="padding:0.35rem 0 0.35rem 0.5rem">The session name shown under the timer.</td>
+          <td style="padding:0.35rem 0 0.35rem 0.5rem">The name of the session, shown under the timer.</td>
         </tr>
         <tr style="border-bottom:1px solid rgba(128,128,128,0.15)">
           <td style="padding:0.35rem 0.5rem 0.35rem 0;white-space:nowrap"><code>next</code></td>
           <td style="padding:0.35rem 0.5rem;white-space:nowrap"><code>Title&gt;25|10</code></td>
-          <td style="padding:0.35rem 0 0.35rem 0.5rem">The queue. Sessions are separated by <code>|</code>; each is <code>name&gt;minutes</code> (<code>Talk&gt;25</code>), only minutes (<code>25</code>), or a countdown to a time of day (<code>Panel&gt;[14:30]</code>): <code>Keynote&gt;40|Break&gt;5|Lunch&gt;[12:30]</code>. A <code>|</code> in a name is written <code>\|</code>.</td>
+          <td style="padding:0.35rem 0 0.35rem 0.5rem">The queue. Sessions are separated by <code>|</code>. Each one is a name and minutes (<code>Talk&gt;25</code>), minutes alone (<code>25</code>), or a name and a time of day in brackets (<code>Panel&gt;[14:30]</code>). For example: <code>Keynote&gt;40|Break&gt;5|Lunch&gt;[12:30]</code>. A <code>|</code> in a name is written <code>\|</code>.</td>
         </tr>
         <tr style="border-bottom:1px solid rgba(128,128,128,0.15)">
           <td style="padding:0.35rem 0.5rem 0.35rem 0;white-space:nowrap"><code>theme</code></td>
@@ -277,17 +304,17 @@
         <tr style="border-bottom:1px solid rgba(128,128,128,0.15)">
           <td style="padding:0.35rem 0.5rem 0.35rem 0;white-space:nowrap"><code>sound</code></td>
           <td style="padding:0.35rem 0.5rem;white-space:nowrap"><code>0&nbsp;|&nbsp;1</code></td>
-          <td style="padding:0.35rem 0 0.35rem 0.5rem">The bell when the time runs out: <code>0</code> off &middot; <code>1</code> on.</td>
+          <td style="padding:0.35rem 0 0.35rem 0.5rem">The bell at the end: <code>0</code> is off, <code>1</code> is on.</td>
         </tr>
         <tr>
           <td style="padding:0.35rem 0.5rem 0.35rem 0;white-space:nowrap"><code>remote</code></td>
           <td style="padding:0.35rem 0.5rem;white-space:nowrap"><code>XXXXXX</code></td>
-          <td style="padding:0.35rem 0 0.35rem 0.5rem">A six-letter remote code. The page opens as a remote pad instead of a timer. The <strong>remote</strong> button makes these links.</td>
+          <td style="padding:0.35rem 0 0.35rem 0.5rem">A six-letter code. The page opens as a remote pad for that timer. The <strong>remote</strong> button makes these links.</td>
         </tr>
         <tr>
           <td style="padding:0.35rem 0.5rem 0.35rem 0;white-space:nowrap"><code>kiosk</code></td>
           <td style="padding:0.35rem 0.5rem;white-space:nowrap"><code>XXXXXX</code></td>
-          <td style="padding:0.35rem 0 0.35rem 0.5rem">A six-letter remote code. The page opens as a kiosk for that code: read only while another kiosk holds the timer, or taking the timer over if none does. The small QR code on the remote pad makes these links.</td>
+          <td style="padding:0.35rem 0 0.35rem 0.5rem">A six-letter code. The page opens as a screen for that timer. It is read only if another kiosk has the timer. If none does, it takes the timer over. The small QR code on a remote pad makes these links.</td>
         </tr>
       </tbody>
     </table>

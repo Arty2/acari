@@ -1303,13 +1303,13 @@ test('on a wider phone the queue box, Set and Queue share one row, on the grid',
 	expect(Math.abs(queue.x - p10.x)).toBeLessThan(1);
 });
 
-test('Bell held for a second on the pad blows a factory whistle on the kiosk, and doesn\'t ring the bell too', async ({ page, context }) => {
+test('Bell held for a second on the pad rings three theater bells on the kiosk, and doesn\'t ring the bell too', async ({ page, context }) => {
 	await page.addInitScript(() => {
 		const w = window as unknown as { sounds: string[] };
 		w.sounds = [];
 		const start = OscillatorNode.prototype.start;
 		OscillatorNode.prototype.start = function (when?: number) {
-			// The bell is sine tones; the whistle is sawtooths (and a slow sine wobble, under 20 Hz).
+			// The bell is sine tones; the theater bells are triangle waves.
 			w.sounds.push(this.type === 'sine' && this.frequency.value < 20 ? 'wobble' : this.type);
 			return start.call(this, when);
 		};
@@ -1331,9 +1331,8 @@ test('Bell held for a second on the pad blows a factory whistle on the kiosk, an
 	expect(await sounds()).toEqual([]);
 	await pad.clock.runFor(600);
 	await pad.mouse.up();
-	const whistle = await sounds();
-	expect(whistle).toContain('sawtooth'); // the whistle...
-	expect(whistle).not.toContain('sine'); // ...and no bell after it
+	const call = await sounds();
+	expect(call).toEqual(['triangle']); // the theater bells, and no bell after them
 
 	await bell.click(); // and the next press is a bell again
 	expect(await sounds()).toEqual(['sine']);
@@ -1401,7 +1400,7 @@ test('the pad\'s queue window sends only what was edited, so a kiosk that moved 
 	await expect(page.locator('.sq-queued')).toHaveCount(0); // and QA not queued again
 });
 
-test('Bell held until the whistle, then slid off before letting go, doesn\'t eat the next press', async ({ page, context }) => {
+test('Bell held until the theater bells, then slid off before letting go, doesn\'t eat the next press', async ({ page, context }) => {
 	await page.addInitScript(() => {
 		const w = window as unknown as { tones: number };
 		w.tones = 0;
@@ -1414,7 +1413,7 @@ test('Bell held until the whistle, then slid off before letting go, doesn\'t eat
 	const box = (await bell.boundingBox())!;
 	await pad.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
 	await pad.mouse.down();
-	await pad.clock.runFor(1_100); // the whistle
+	await pad.clock.runFor(1_100); // the theater bells
 	await pad.mouse.move(box.x + box.width / 2, box.y - 200); // off the button
 	await pad.mouse.up();
 	await pad.clock.runFor(2_000);
