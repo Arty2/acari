@@ -525,11 +525,11 @@ kbd{background:var(--fg);color:var(--bg);padding:0.08em 0.4em;font-family:var(--
    square. The SVG is a data: URL in the stylesheet (no request; img-src
    already allows data:). */
 /* A round shape looks smaller than a square one of the same height, as an
-   O beside an H: the bell overshoots the capital's height by an eighth,
-   upward, its rim staying on the baseline. */
-.ico-bell{height:calc(1cap * 1.125);aspect-ratio:1;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 1 20 18'%3E%3Cpath d='M10 1C5.6 1 4 4.6 4 8v4.5L1 17v2h18v-2l-3-4.5V8c0-3.4-1.6-7-6-7z'/%3E%3C/svg%3E") center/contain no-repeat}
+   O beside an H, and the bell's narrow dome more so: it overshoots the
+   capital's height by a quarter, upward, its rim staying on the baseline. */
+.ico-bell{height:calc(1cap * 1.25);aspect-ratio:1;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 1 20 18'%3E%3Cpath d='M10 1C5.6 1 4 4.6 4 8v4.5L1 17v2h18v-2l-3-4.5V8c0-3.4-1.6-7-6-7z'/%3E%3C/svg%3E") center/contain no-repeat}
 /* Off: a single slash, no bell under it. */
-.ico-bell-off{height:calc(1cap * 1.125);aspect-ratio:1;/* the bell's box, so the button doesn't change width */clip-path:polygon(0 80%,80% 0,100% 20%,20% 100%)}
+.ico-bell-off{height:calc(1cap * 1.25);aspect-ratio:1;/* the bell's box, so the button doesn't change width */clip-path:polygon(0 80%,80% 0,100% 20%,20% 100%)}
 #op-msg{
   /* The letters in the page's own colour, cut out of the orange band. */
   display:none;background:var(--c-warn);color:var(--bg);

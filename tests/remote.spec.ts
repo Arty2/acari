@@ -712,8 +712,9 @@ test('the bell is drawn in CSS like the other icons, a little taller than a capi
 	});
 	expect(m.mask).toContain('data:image/svg+xml');
 	expect(m.mask).not.toContain('a2.3'); // no clapper hanging below
-	// An eighth taller than a capital, as an O overshoots an H, and only upward.
-	expect(Math.abs(m.h - m.capH * 1.125)).toBeLessThan(0.5);
+	// A quarter taller than a capital (an O overshoots an H; a narrow dome
+	// needs more), and only upward.
+	expect(Math.abs(m.h - m.capH * 1.25)).toBeLessThan(0.5);
 	expect(Math.abs(m.bottom - m.capBottom)).toBeLessThan(0.5); // on the baseline
 });
 
