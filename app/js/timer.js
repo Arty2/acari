@@ -166,23 +166,27 @@ const playPing     = () => playBell(1047, 1.2, 0.35);
 // second: each strike brings the sound up and it starts to die away before
 // the next, which is the bell's "brrring". Each strike also has a short
 // click of bright noise, the hammer on the metal, which keeps it crisp.
-// Three rings of 0.8 s, 1.3 s apart, in a hall: a reverb whose room is made
-// here too (decaying noise, fed to a convolver), kept low enough not to
-// blur the strikes. Loud: a compressor lets it sit near full volume
-// without clipping. About 6 s with the hall's tail.
+// Three rings of 0.8 s in a hall: a reverb whose room is made here too
+// (decaying noise, fed to a convolver), kept low enough not to blur the
+// strikes. Each ring, and its echo in the hall, dies away completely, and a
+// moment of silence follows before the next. Loud: a compressor lets it sit
+// near full volume without clipping. About 8 s.
 function playCallBells(vol = 0.9) {
   try {
     const ctx = getCtx();
     const go = () => {
-      const t0 = ctx.currentTime, f = 1240, RING = 0.8, GAP = 1.3, HZ = 18, TAIL = 0.6;
+      const t0 = ctx.currentTime, f = 1240, RING = 0.8, HZ = 18, TAIL = 0.4, RT = 1.2, QUIET = 0.5;
+      // From the end of one ring's strikes to the next ring: the bell fading,
+      // then the hall, then silence.
+      const GAP = TAIL + RT + QUIET;
       const squash = ctx.createDynamicsCompressor(), makeup = ctx.createGain(), soft = ctx.createBiquadFilter();
       squash.threshold.value = -18; squash.ratio.value = 6; squash.attack.value = 0.003; squash.release.value = 0.15;
       soft.type = 'lowpass'; soft.frequency.value = 11000; // only the harshest edge off the triangle waves
       makeup.gain.value = 1.18; // a little headroom: the hammer clicks are too quick for the compressor
-      // The hall: two seconds of stereo noise dying away, darker as it goes
+      // The hall: RT seconds of stereo noise dying away, darker as it goes
       // (each sample averaged with the last, more so later), as a room's
       // echoes are. The dry bell and the hall are mixed, then compressed.
-      const RT = 2.0, len = Math.ceil(ctx.sampleRate * RT), room = ctx.createBuffer(2, len, ctx.sampleRate);
+      const len = Math.ceil(ctx.sampleRate * RT), room = ctx.createBuffer(2, len, ctx.sampleRate);
       for (let ch = 0; ch < 2; ch++) {
         const d = room.getChannelData(ch); let last = 0;
         for (let i = 0; i < len; i++) {
