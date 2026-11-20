@@ -42,6 +42,10 @@ createServer(async (req, res) => {
 		// sw-version cookie is served the worker under that version, as if
 		// one had been published. Cookies keep it to that one test's context.
 		const swVersion = /(?:^|;\s*)sw-version=([\w.]+)/.exec(req.headers.cookie ?? '')?.[1];
+		// And with sw-slow=MS, every other file comes that much later, so a
+		// test can see a new version while it is still downloading.
+		const slow = Number(/(?:^|;\s*)sw-slow=(\d+)/.exec(req.headers.cookie ?? '')?.[1] ?? 0);
+		if (slow && path !== '/sw.js') await new Promise((r) => setTimeout(r, Math.min(slow, 10_000)));
 		if (swVersion && path === '/sw.js') body = Buffer.from(body.toString().replace(/const VERSION = '[^']+'/, `const VERSION = '${swVersion}'`));
 		// Never cached by the browser, as on Vercel (max-age=0): a test must
 		// see the file as it is now.

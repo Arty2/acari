@@ -175,6 +175,28 @@ test.describe('a new version', () => {
 		expect(await same(page)).toBe(true); // a code is out there; a reload would drop it
 	});
 
+	test('the top line pulses ">" while a new version downloads, then names it', async ({ page, context }) => {
+		await freezeAt(page, '2026-11-14T10:12:00');
+		await visit(page, '/#mins=7');
+		await page.evaluate(() => navigator.serviceWorker.ready.then(() => new Promise<void>((done) => {
+			if (navigator.serviceWorker.controller) return done();
+			navigator.serviceWorker.addEventListener('controllerchange', () => done(), { once: true });
+		})));
+		await page.keyboard.press('Space'); // running, so it isn't taken at once
+		await context.addCookies([
+			{ name: 'sw-version', value: '9.9.9', url: page.url() },
+			{ name: 'sw-slow', value: '800', url: page.url() }, // its files come slowly
+		]);
+		const meta = await page.locator('meta[name="version"]').getAttribute('content');
+		await page.evaluate(() => { navigator.serviceWorker.getRegistration().then((r) => r!.update()); });
+		const arrow = page.locator('#app-version .ver-arrow');
+		await expect(arrow).toHaveClass(/loading/); // downloading: the number isn't known yet
+		await expect(page.locator('#app-version')).toHaveText(`v${meta} >`);
+		await expect(arrow).toHaveCSS('animation-name', 'ver-pulse');
+		await expect(page.locator('#app-version')).toHaveText(`v${meta} > 9.9.9`, { timeout: 15_000 }); // downloaded
+		await expect(arrow).not.toHaveClass(/loading/);
+	});
+
 	test('a remote pad with a timer to control waits too', async ({ page, context }) => {
 		await withUpdateWaiting(page, context, '/#remote=ABCDEF');
 		await page.clock.runFor(5_000);

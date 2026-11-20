@@ -43,19 +43,38 @@ if ('serviceWorker' in navigator) {
       delete document.documentElement.dataset.ready;
       location.reload();
     });
-    // The top line says a new version is waiting: "v0.4.1 > 0.4.2". The
-    // waiting worker is asked its number (it knows it; the page doesn't).
-    let told = null;
+    // The top line follows a new version: "v0.4.1 >", the ">" pulsing while
+    // it downloads; then "v0.4.1 > 0.4.2" once it waits (the waiting worker
+    // is asked its number: it knows it, the page doesn't); back to "v0.4.1"
+    // if the download fails. Only for a page that has an older version.
+    const verEl = $('app-version');
+    const showVersion = (next = null, loading = false) => {
+      if (next === null && !loading) { verEl.textContent = version; return; }
+      const arrow = Object.assign(document.createElement('span'), {className: 'ver-arrow' + (loading ? ' loading' : ''), textContent: '>'});
+      verEl.replaceChildren(version + ' ', arrow, ...(next ? [' ' + next] : []));
+    };
+    let told = null, watched = null;
     const tellWaiting = w => {
       if (told === w || !navigator.serviceWorker.controller) return;
       told = w;
       const ch = new MessageChannel();
-      ch.port1.onmessage = e => {
-        if (typeof e.data === 'string' && /^[\w.]+$/.test(e.data)) $('app-version').textContent = `${version} > ${e.data}`;
-      };
+      ch.port1.onmessage = e => { if (typeof e.data === 'string' && /^[\w.]+$/.test(e.data)) showVersion(e.data); };
       w.postMessage('version', [ch.port2]);
     };
+    const watchInstalling = w => {
+      if (!w || w === watched || !navigator.serviceWorker.controller) return;
+      watched = w; showVersion(null, true);
+      w.addEventListener('statechange', () => {
+        if (w.state === 'installed') tellWaiting(w);
+        // A download that failed: back to the one already waiting, if any.
+        if (w.state === 'redundant' && reg.waiting !== w && !reg.installing) {
+          if (reg.waiting) { told = null; tellWaiting(reg.waiting); } else showVersion();
+        }
+      });
+    };
+    reg.addEventListener('updatefound', () => watchInstalling(reg.installing));
     setInterval(() => {
+      if (reg.installing) watchInstalling(reg.installing);
       if (reg.waiting) tellWaiting(reg.waiting);
       // Only a new version for a page that has an old one (a controller).
       if (asked || !reg.waiting || !navigator.serviceWorker.controller || !part.canUpdate?.()) return;

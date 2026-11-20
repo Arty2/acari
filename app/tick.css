@@ -115,6 +115,11 @@ html,body{
 /* Centred on the screen, not between its neighbours, whose widths differ. */
 #app-version{position:absolute;left:50%;transform:translateX(-50%);font-size:12px;letter-spacing:0.12em;color:var(--dim)}
 body.kiosk #app-version{display:none}
+/* "v0.4.1 >": a new version on its way, the ">" pulsing gently while it
+   downloads; still for those who'd rather have less motion. */
+#app-version .ver-arrow.loading{animation:ver-pulse 1.6s ease-in-out infinite}
+@keyframes ver-pulse{0%,100%{opacity:0.25}50%{opacity:1}}
+@media (prefers-reduced-motion: reduce){#app-version .ver-arrow.loading{animation:none;opacity:0.6}}
 /* A kiosk that follows another one says so, where the version was. */
 #kiosk-tag{display:none;position:absolute;left:50%;transform:translateX(-50%);font-size:12px;letter-spacing:0.12em;color:var(--dim);text-transform:uppercase}
 body.mirror #kiosk-tag{display:block}
