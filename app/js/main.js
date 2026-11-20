@@ -43,7 +43,20 @@ if ('serviceWorker' in navigator) {
       delete document.documentElement.dataset.ready;
       location.reload();
     });
+    // The top line says a new version is waiting: "v0.4.1 > 0.4.2". The
+    // waiting worker is asked its number (it knows it; the page doesn't).
+    let told = null;
+    const tellWaiting = w => {
+      if (told === w || !navigator.serviceWorker.controller) return;
+      told = w;
+      const ch = new MessageChannel();
+      ch.port1.onmessage = e => {
+        if (typeof e.data === 'string' && /^[\w.]+$/.test(e.data)) $('app-version').textContent = `${version} > ${e.data}`;
+      };
+      w.postMessage('version', [ch.port2]);
+    };
     setInterval(() => {
+      if (reg.waiting) tellWaiting(reg.waiting);
       // Only a new version for a page that has an old one (a controller).
       if (asked || !reg.waiting || !navigator.serviceWorker.controller || !part.canUpdate?.()) return;
       asked = true;

@@ -128,6 +128,8 @@ test.describe('a new version', () => {
 		await expect.poll(() => page.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => !!r?.waiting))).toBe(true);
 		await page.clock.runFor(5_000);
 		expect(await page.evaluate(() => (window as unknown as { same?: boolean }).same)).toBe(true); // not reloaded mid-session
+		const meta = await page.locator('meta[name="version"]').getAttribute('content');
+		await expect(page.locator('#app-version')).toHaveText(`v${meta} > 9.9.9`); // the top line says one is waiting
 
 		await page.keyboard.press('Space'); // paused: still a session under way
 		await page.clock.runFor(5_000);

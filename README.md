@@ -56,7 +56,7 @@ Open [acari.vercel.app](https://acari.vercel.app) in a browser. Nothing else is 
 ```
 
 - The top left shows how long the session has been running. It is hidden in clock mode.
-- The top middle shows the version number. It is hidden in kiosk mode.
+- The top middle shows the version number. It is hidden in kiosk mode. When a new version has downloaded and is waiting, it shows both, for example `v0.4.1 > 0.4.2`.
 - The top right shows the time of day.
 - The **?** button (bottom left) opens the manual.
 - The **⋮** button (bottom right) opens the menu.
@@ -356,7 +356,7 @@ When a new version comes out, the browser downloads it in the background. An ope
 - there is no remote session: no remote pad connected, no code waiting for one, and no read-only screen following another
 - on a remote pad, the pad is not connected to a timer
 
-Until then, the page keeps working with the version it started with. The reload keeps the length on the screen, the session name, the queue, the theme and the sound.
+Until then, the page keeps working with the version it started with, and the top middle of the screen shows both numbers, for example `v0.4.1 > 0.4.2`. The reload keeps the length on the screen, the session name, the queue, the theme and the sound.
 
 ---
 

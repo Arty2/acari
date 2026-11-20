@@ -36,7 +36,11 @@ self.addEventListener('install', e => {
   // visit has nothing to wait for.
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => { if (!self.registration.active) self.skipWaiting(); }));
 });
-self.addEventListener('message', e => { if (e.data === 'skipWaiting') self.skipWaiting(); });
+self.addEventListener('message', e => {
+  if (e.data === 'skipWaiting') self.skipWaiting();
+  // Asked by a page that has an older version, to say which one is waiting.
+  if (e.data === 'version') e.ports[0]?.postMessage(VERSION);
+});
 
 self.addEventListener('activate', e => {
   e.waitUntil(
