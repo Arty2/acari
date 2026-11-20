@@ -161,42 +161,41 @@ const playPing     = () => playBell(1047, 1.2, 0.35);
 
 // Three rings of a theater bell, from a long press on the pad's Bell: the
 // electric bell that calls the audience back in. Made here like the bell,
-// with Web Audio, not a recording. A small, bright bell (a few inharmonic
-// partials, as a metal bell has) is struck by a hammer about 18 times a
-// second: each strike brings the sound up and it starts to die away before
-// the next, which is the bell's "brrring". Each strike also has a short
-// click of bright noise, the hammer on the metal, which keeps it crisp.
-// Three rings of 0.8 s in a hall: a reverb whose room is made here too
-// (decaying noise, fed to a convolver), kept low enough not to blur the
-// strikes. Each ring, and its echo in the hall, dies away completely, and a
+// with Web Audio, not a recording. A small bell with a crystal tone (pure
+// sine partials, high, spaced as glass rings rather than metal) is struck
+// by a hammer about 18 times a second: each strike brings the sound up and
+// it starts to die away before the next, which is the bell's "brrring". A
+// faint, very high tick marks each strike. Three rings of 0.8 s in a small
+// bright room: a short reverb whose room is made here too (decaying noise,
+// fed to a convolver), kept low so the tone stays clear. Each ring, and its echo in the hall, dies away completely, and a
 // moment of silence follows before the next. Loud: a compressor lets it sit
 // near full volume without clipping. About 8 s.
 function playCallBells(vol = 0.9) {
   try {
     const ctx = getCtx();
     const go = () => {
-      const t0 = ctx.currentTime, f = 1240, RING = 0.8, HZ = 18, TAIL = 0.4, RT = 1.2, QUIET = 0.5;
+      const t0 = ctx.currentTime, f = 2093, RING = 0.8, HZ = 18, TAIL = 0.4, RT = 0.7, QUIET = 0.5;
       // From the end of one ring's strikes to the next ring: the bell fading,
       // then the hall, then silence.
       const GAP = TAIL + RT + QUIET;
       const squash = ctx.createDynamicsCompressor(), makeup = ctx.createGain(), soft = ctx.createBiquadFilter();
       squash.threshold.value = -18; squash.ratio.value = 6; squash.attack.value = 0.003; squash.release.value = 0.15;
-      soft.type = 'lowpass'; soft.frequency.value = 11000; // only the harshest edge off the triangle waves
-      makeup.gain.value = 1.18; // a little headroom: the hammer clicks are too quick for the compressor
-      // The hall: RT seconds of stereo noise dying away, darker as it goes
+      soft.type = 'lowpass'; soft.frequency.value = 14000; // only the click's top
+      makeup.gain.value = 1.05; // headroom: pure sines line up into sharp peaks, too quick for the compressor
+      // The room: RT seconds of stereo noise dying away, a little darker as it goes
       // (each sample averaged with the last, more so later), as a room's
       // echoes are. The dry bell and the hall are mixed, then compressed.
       const len = Math.ceil(ctx.sampleRate * RT), room = ctx.createBuffer(2, len, ctx.sampleRate);
       for (let ch = 0; ch < 2; ch++) {
         const d = room.getChannelData(ch); let last = 0;
         for (let i = 0; i < len; i++) {
-          const x = i / len, smooth = 0.2 + 0.6 * x;
+          const x = i / len, smooth = 0.1 + 0.3 * x; // bright: a small room of hard surfaces
           last = last * smooth + (Math.random() * 2 - 1) * (1 - smooth);
           d[i] = last * Math.pow(1 - x, 2.5);
         }
       }
       const hall = ctx.createConvolver(), dry = ctx.createGain(), wet = ctx.createGain();
-      hall.buffer = room; dry.gain.value = 0.95; wet.gain.value = 0.55;
+      hall.buffer = room; dry.gain.value = 1; wet.gain.value = 0.3;
       soft.connect(dry); soft.connect(hall); hall.connect(wet);
       dry.connect(squash); wet.connect(squash);
       squash.connect(makeup); makeup.connect(ctx.destination);
@@ -215,22 +214,24 @@ function playCallBells(vol = 0.9) {
         const clickBuf = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * RING), ctx.sampleRate), cd = clickBuf.getChannelData(0);
         for (let i = 0; i < cd.length; i++) cd[i] = Math.random() * 2 - 1;
         const click = ctx.createBufferSource(), bright = ctx.createBiquadFilter(), tick = ctx.createGain();
-        click.buffer = clickBuf; bright.type = 'highpass'; bright.frequency.value = 4000;
+        click.buffer = clickBuf; bright.type = 'highpass'; bright.frequency.value = 8000;
         click.connect(bright); bright.connect(tick); tick.connect(soft);
         tick.gain.setValueAtTime(0, t);
         for (let k = 0; k < Math.round(RING * HZ); k++) {
           const s = t + k / HZ;
-          tick.gain.setValueAtTime(vol * 0.18, s);
-          tick.gain.exponentialRampToValueAtTime(0.0001, s + 0.006);
+          tick.gain.setValueAtTime(vol * 0.06, s);
+          tick.gain.exponentialRampToValueAtTime(0.0001, s + 0.004);
         }
         click.start(t); click.stop(t + RING);
         // After the last strike the bell rings on, fading.
         strikes.gain.setValueAtTime(vol * 0.6, t + RING);
         strikes.gain.exponentialRampToValueAtTime(0.0001, stop);
-        // The bell: a metal bell's partials, not a note's harmonics.
-        for (const [ratio, level] of [[1, 0.35], [1.006, 0.2], [2.76, 0.16], [5.4, 0.09], [8.93, 0.05]]) {
+        // The bell: a glass's partials (a free plate's, not a note's
+        // harmonics), as pure sines; a twin a hair off the first gives it
+        // the shimmer of crystal.
+        for (const [ratio, level] of [[1, 0.4], [1.003, 0.22], [2.32, 0.14], [4.25, 0.06], [6.63, 0.03]]) {
           const osc = ctx.createOscillator(), g = ctx.createGain();
-          osc.type = 'triangle'; osc.frequency.value = f * ratio; g.gain.value = level;
+          osc.type = 'sine'; osc.frequency.value = f * ratio; g.gain.value = level;
           osc.connect(g); g.connect(strikes); osc.start(t); osc.stop(stop + 0.05);
         }
       }

@@ -1309,8 +1309,9 @@ test('Bell held for a second on the pad rings three theater bells on the kiosk, 
 		w.sounds = [];
 		const start = OscillatorNode.prototype.start;
 		OscillatorNode.prototype.start = function (when?: number) {
-			// The bell is sine tones; the theater bells are triangle waves.
-			w.sounds.push(this.type === 'sine' && this.frequency.value < 20 ? 'wobble' : this.type);
+			// Both are sines: the bell's tones are all under 750 Hz, the
+			// theater bells' crystal partials all over 2 kHz.
+			w.sounds.push(this.type === 'sine' && this.frequency.value > 1500 ? 'crystal' : this.type);
 			return start.call(this, when);
 		};
 	});
@@ -1332,7 +1333,7 @@ test('Bell held for a second on the pad rings three theater bells on the kiosk, 
 	await pad.clock.runFor(600);
 	await pad.mouse.up();
 	const call = await sounds();
-	expect(call).toEqual(['triangle']); // the theater bells, and no bell after them
+	expect(call).toEqual(['crystal']); // the theater bells, and no bell after them
 
 	await bell.click(); // and the next press is a bell again
 	expect(await sounds()).toEqual(['sine']);
@@ -1405,7 +1406,8 @@ test('Bell held until the theater bells, then slid off before letting go, doesn\
 		const w = window as unknown as { tones: number };
 		w.tones = 0;
 		const start = OscillatorNode.prototype.start;
-		OscillatorNode.prototype.start = function (when?: number) { if (this.type === 'sine' && this.frequency.value >= 20) w.tones++; return start.call(this, when); };
+		// The bell's tones only (sines under 1500 Hz), not the theater bells'.
+		OscillatorNode.prototype.start = function (when?: number) { if (this.type === 'sine' && this.frequency.value >= 20 && this.frequency.value < 1500) w.tones++; return start.call(this, when); };
 	});
 	const code = await hostWithRemote(page);
 	const pad = await padFor(context, code);
