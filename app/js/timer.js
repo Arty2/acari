@@ -156,7 +156,8 @@ function playBell(freq=440, dur=3.0, vol=0.5, parts) {
   } catch {}
 }
 const playDampBell = () => playBell(440, 0.7, 0.28);
-const playOTBell   = () => playBell(220, 4.0, 0.55);
+// The bell: low (220 Hz) and loud, about as loud as the theater bells.
+const playOTBell   = () => playBell(220, 4.0, 1.0);
 const playPing     = () => playBell(1047, 1.2, 0.35);
 
 // Three rings of a theater bell, from a long press on the pad's Bell: the
