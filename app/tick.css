@@ -734,13 +734,19 @@ body.op-msg-on #timer-display:has(.disp-h){font-size:clamp(32px,min(15vw,26vh),2
    put at the top, and the buttons scroll up under them. Not held sideways:
    there the preview would leave the buttons too little room. */
 @media (orientation:portrait){
+  /* No gap under the status bar: its own padding, the same above and
+     below it, is the space between it and the preview. */
   #rc-screen{
-    display:flex;flex-direction:column;align-items:center;gap:0.9rem;align-self:stretch;
+    display:flex;flex-direction:column;align-items:center;gap:0;align-self:stretch;
     position:sticky;top:0;z-index:2;background:var(--bg);
     margin:0 -1.5rem;padding:0 1.5rem 0.9rem;
   }
   #rc-top{position:static}
   #rc-body{gap:0} /* the gap is the fixed part's own padding, under the preview */
+}
+/* A narrow phone held sideways: the same, the column's gap taken back. */
+@media (orientation:landscape) and (max-width:699px){
+  #rc-preview{margin-top:-0.9rem}
 }
 @media (orientation:landscape) and (min-width:700px){
   #remote-pad{padding-top:1rem}

@@ -43,7 +43,7 @@ Open [acari.vercel.app](https://acari.vercel.app) in a browser. Nothing else is 
 
 ```
 ┌─────────────────────────────────────────────────────┐
-│  00:00 (since start)   v0.4.4   HH:MM:SS (clock)    │
+│  00:00 (since start)   v0.4.5   HH:MM:SS (clock)    │
 │                                                     │
 │              STATUS                                 │
 │              25:00                                  │

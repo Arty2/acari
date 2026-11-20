@@ -1610,3 +1610,12 @@ test('in the preview, PAUSED and a message sit right above the time, as on the k
 	expect(time.y - (word.y + word.height)).toBeLessThan(msg.height + 30); // together, not apart
 	expect(word.y - (top.y + top.height)).toBeGreaterThan(10); // not pinned under the top line
 });
+
+for (const [width, height] of [[390, 844], [667, 375]] as const) {
+	test(`on a ${width}×${height} phone the gap under the pad's top bar matches the gap above it`, async ({ page }) => {
+		await page.setViewportSize({ width, height });
+		await visit(page, '/#remote=ABCDEF');
+		const [code, prev] = [(await page.locator('#rc-code-input').boundingBox())!, (await page.locator('#rc-preview').boundingBox())!];
+		expect(Math.abs(prev.y - (code.y + code.height) - code.y)).toBeLessThan(1);
+	});
+}
