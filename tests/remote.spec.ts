@@ -1338,3 +1338,108 @@ test('Bell held for a second on the pad blows a factory whistle on the kiosk, an
 	await bell.click(); // and the next press is a bell again
 	expect(await sounds()).toEqual(['sine']);
 });
+
+// ── Found in review ────────────────────────────────────────────────
+
+test('a message goes with the remote session: Reset in the remote window takes it down', async ({ page, context }) => {
+	const code = await hostWithRemote(page);
+	const pad = await padFor(context, code);
+	await pad.locator('#rc-msg-input').fill('Wrap up');
+	await pad.locator('#rc-msg-send').click();
+	await expect(page.locator('#op-msg')).toBeVisible();
+	await page.keyboard.press('Escape');
+	await menu(page);
+	await page.locator('#btn-remote').click();
+	await page.locator('#remote-stop').click();
+	await expect(page.locator('#op-msg')).toBeHidden(); // no pad is left to hide it
+});
+
+test('a pad\'s hand-over brings clock mode and the theme it set while the kiosk was away, but not an old message', async ({ page }) => {
+	await open(page, '#mins=20');
+	await menu(page);
+	await page.locator('#btn-remote').click();
+	const code = (await page.locator('#remote-code-display').inputValue()).trim();
+	await page.keyboard.press('Escape');
+	await page.evaluate((code) => new BroadcastChannel('tick-rc-' + code).postMessage({
+		type: 'sync', snap: { remaining: 900, totalSecs: 1200, running: false, customLabel: 'Talk', nextQueue: [], watch: true, theme: 'light', msg: 'Old news' }
+	}), code);
+	await page.clock.runFor(100);
+	await expect(page.locator('#timer-display')).toHaveClass(/s-watch/);
+	await expect(page.locator('body')).toHaveClass(/\blight\b/);
+	await expect(page.locator('#op-msg')).toBeHidden(); // a pad out of reach can't have sent it; it may be stale
+});
+
+test('with the kiosk lost, emptying the length in the pad\'s queue window ends a countdown to a time, as the kiosk would', async ({ page, context }) => {
+	await open(page, '#remote=ABCDEF');
+	const kiosk = await fakeKiosk(context, 'ABCDEF');
+	await page.clock.runFor(200);
+	const target = await page.evaluate(() => Date.now() + 30 * 60_000);
+	await kiosk.send(kioskState({ uiState: 'until', untilTarget: target, untilLabel: '▶ 10:42', totalSecs: 600, remaining: 1800 }));
+	await page.clock.runFor(1_000);
+	await page.clock.runFor(7_000); // lost
+	await expect(page.locator('#remote-status-bar')).toHaveText('⚠️ Disconnected');
+	await page.locator('#rc-queue-open').click();
+	await page.locator('#queue-current-len').fill('');
+	await page.locator('#next-set').click();
+	await page.clock.runFor(500);
+	await expect(page.locator('#remote-state-display')).toHaveText('10:00'); // the length it had
+	await expect(page.locator('#rc-toggle')).toHaveText('Start');
+});
+
+test('the pad\'s queue window sends only what was edited, so a kiosk that moved on isn\'t put back', async ({ page, context }) => {
+	const code = await hostWithRemote(page, '#mins=20&label=Talk&next=QA>10');
+	const pad = await padFor(context, code);
+	await pad.locator('#rc-queue-open').click();
+	await page.keyboard.press('Escape');
+	await page.keyboard.press('Control+Enter'); // meanwhile the kiosk loads QA
+	await expect(page.locator('#session-label')).toHaveText('QA');
+	await pad.locator('#next-set').click(); // OK with nothing changed
+	await together(pad, 600);
+	await expect(page.locator('#session-label')).toHaveText('QA'); // not renamed back to Talk
+	await expect(page.locator('.sq-queued')).toHaveCount(0); // and QA not queued again
+});
+
+test('Bell held until the whistle, then slid off before letting go, doesn\'t eat the next press', async ({ page, context }) => {
+	await page.addInitScript(() => {
+		const w = window as unknown as { tones: number };
+		w.tones = 0;
+		const start = OscillatorNode.prototype.start;
+		OscillatorNode.prototype.start = function (when?: number) { if (this.type === 'sine' && this.frequency.value >= 20) w.tones++; return start.call(this, when); };
+	});
+	const code = await hostWithRemote(page);
+	const pad = await padFor(context, code);
+	const bell = pad.locator('[data-rc="bell"]');
+	const box = (await bell.boundingBox())!;
+	await pad.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+	await pad.mouse.down();
+	await pad.clock.runFor(1_100); // the whistle
+	await pad.mouse.move(box.x + box.width / 2, box.y - 200); // off the button
+	await pad.mouse.up();
+	await pad.clock.runFor(2_000);
+	await bell.focus();
+	await pad.keyboard.press('Enter'); // a press from the keyboard
+	await page.clock.runFor(100);
+	expect(await page.evaluate(() => (window as unknown as { tones: number }).tones)).toBeGreaterThan(0); // the bell rang
+});
+
+test('a read-only kiosk that takes over keeps its own saved theme, not the one it followed', async ({ page, context }) => {
+	await page.addInitScript(() => { if (!localStorage.getItem('tick_prefs')) localStorage.setItem('tick_prefs', JSON.stringify({ theme: 'dark' })); });
+	await open(page, '#mins=20');
+	await page.keyboard.press('PageDown'); // the host goes light (on its own storage, shared here: put it back below)
+	await menu(page);
+	await page.locator('#btn-remote').click();
+	const code = (await page.locator('#remote-code-display').inputValue()).trim();
+	await page.evaluate(() => localStorage.setItem('tick_prefs', JSON.stringify({ theme: 'dark' })));
+	const mirror = await kioskFor(context, code);
+	await together(mirror, 2_500);
+	await expect(mirror.locator('body')).toHaveClass(/\blight\b/); // follows the host
+	await page.close();
+	await together(mirror, 8_000); // the host is gone: it takes over
+	const pad = await padFor(context, code);
+	await pad.locator('#rc-queue-input').fill('QA>5');
+	await pad.locator('#rc-queue-send').click(); // the new host saves
+	await together(mirror, 600);
+	const saved = await mirror.evaluate(() => JSON.parse(localStorage.getItem('tick_prefs') ?? '{}'));
+	expect(saved.nextQueue).toEqual([{ label: 'QA', mins: 5 }]);
+	expect(saved.theme).toBe('dark');
+});

@@ -246,3 +246,35 @@ test('the current session\'s fields line up with the rows below, and the heading
 	}));
 	for (const x of heads) expect(Math.abs(x - name.x)).toBeLessThan(1);
 });
+
+test('after a row is emptied, × still removes the row it is on', async ({ page }) => {
+	await open(page, '#mins=20' + q('A>5|B>10|C>15'));
+	await page.keyboard.press('n');
+	const row = (i: number) => page.locator('#queue-list .qr-row').nth(i);
+	await row(0).locator('.qr-label').fill('');
+	await row(0).locator('.qr-mins').fill('');
+	await row(1).locator('.qr-del').click(); // B
+	expect(await page.locator('#queue-list .qr-row:not(.qr-ghost) .qr-label').evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value))).toEqual(['', 'C']);
+	await page.locator('#next-set').click();
+	await expect(page.locator('.sq-queued')).toHaveText(['C 15:00']); // the emptied A is dropped
+});
+
+test('a length that can\'t be read keeps the window open and leaves a countdown to a time running', async ({ page }) => {
+	await open(page, '#mins=20', '2026-11-14T10:12:00');
+	await page.keyboard.press('n');
+	await page.locator('#queue-current-len').fill('10:30');
+	await page.locator('#next-set').click();
+	await expect(page.locator('#timer-display')).toHaveClass(/s-until|s-run/);
+	await page.keyboard.press('n');
+	await page.locator('#queue-current-len').fill('1000'); // a typo: more than 999 minutes
+	await page.locator('#next-set').click();
+	await expect(page.locator('#next-modal')).toHaveClass(/open/); // still open...
+	await expect(page.locator('#queue-current-len')).toHaveClass(/bad/); // ...saying which box
+	await page.locator('#next-cancel').click();
+	await expect(page.locator('#timer-display')).toHaveClass(/s-until|s-run/); // the countdown carries on
+	await page.keyboard.press('n');
+	await page.locator('#queue-current-len').fill('10.45'); // a time written with a dot
+	await page.locator('#next-set').click();
+	await page.keyboard.press('n');
+	await expect(page.locator('#queue-current-len')).toHaveValue('10:45');
+});

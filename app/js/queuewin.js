@@ -17,15 +17,18 @@ import { parseLength } from './queue.js';
 // A length as the window shows it, and back to the queue's form.
 const shown = e => e.at ? e.at : e.mins ? String(e.mins) : '';
 const unbracket = v => String(v).trim().replace(/^\[\s*(.*?)\s*\]$/, '$1');
+// A time may be written with a dot too, as many write it ("14.30"): read as a
+// number that would be fourteen minutes, which is surely not what was meant.
 const readLength = v => {
   const t = unbracket(v);
-  return /^\d{1,2}:\d{2}$/.test(t) ? parseLength('[' + t + ']') : parseLength(t);
+  return /^\d{1,2}[:.]\d{2}$/.test(t) ? parseLength('[' + t.replace('.', ':') + ']') : parseLength(t);
 };
 const toQueueForm = v => { const L = readLength(v); return L?.at ? `[${L.at}]` : L ? String(L.mins) : ''; };
 
 let rows = [];          // the queue as edited, rebuilt from the fields as needed
 let dragSrc = null;
 let startLen = '';      // the current session's length as the window opened
+let startLabel = '', startQueue = ''; // and its name and the queue, to tell what was edited
 let onDone = null;
 
 const lengthInput = (cls, value) => {
@@ -119,18 +122,21 @@ function rebuild() {
   $('queue-list').replaceChildren(...rows.map((e, i) => buildRow(e, i)), buildRow({label: ''}, rows.length, true));
 }
 
-// The sessions as typed. A row with neither a name nor a length is skipped;
-// a name with no length gets 10 minutes.
+// The sessions as typed, one per row (not the empty one at the end), so a
+// row's place here is its place on screen: × and dragging go by it. A row
+// emptied of both name and length stays as {empty}, to keep the places in
+// step, and is dropped only on OK. A name with no length gets 10 minutes.
 function collect() {
-  return [...$('queue-list').querySelectorAll('.qr-row:not(.qr-ghost)')].flatMap(row => {
+  return [...$('queue-list').querySelectorAll('.qr-row:not(.qr-ghost)')].map(row => {
     const label = row.querySelector('.qr-label').value.trim().slice(0, 32);
     const v = row.querySelector('.qr-mins').value.trim();
-    if (!label && !v) return [];
+    if (!label && !v) return {label: '', empty: true};
     // "14:30" (or "[14:30]") is a time of day, "5" a length in minutes.
     const len = readLength(v);
-    return [len ? {label, ...len} : {label, mins: v ? Math.min(999, Math.max(1, parseInt(v, 10) || 1)) : 10}];
+    return len ? {label, ...len} : {label, mins: v ? Math.min(999, Math.max(1, parseInt(v, 10) || 1)) : 10};
   });
 }
+const sessions = () => collect().filter(e => !e.empty);
 
 // current: {label, len} — len as written ("25" or "[14:30]"). done gets
 // {label, len, queue}: len is null when the length wasn't changed, so a
@@ -139,6 +145,8 @@ export function openQueueWindow(current, queue, done) {
   onDone = done;
   $('queue-current-label').value = current.label;
   $('queue-current-len').value = startLen = unbracket(current.len);
+  $('queue-current-len').classList.remove('bad');
+  startLabel = current.label.trim(); startQueue = JSON.stringify(queue);
   rows = queue.map(e => ({...e}));
   rebuild();
   openModal('next-modal');
@@ -146,16 +154,25 @@ export function openQueueWindow(current, queue, done) {
 }
 const close = () => closeModal('next-modal');
 
+// done gets only what was edited (null for the rest), so a timer that moved
+// on while the window was open isn't put back as it was: a session that
+// loaded meanwhile isn't renamed, nor the queue it came from restored.
 function commit() {
-  const len = $('queue-current-len').value.trim();
+  const lenBox = $('queue-current-len'), len = lenBox.value.trim();
+  // A length that can't be read is a typo, not "no length": an empty box
+  // ends a countdown to a time, so a typo must not. Say so, and stay open.
+  const lenOut = len === startLen.trim() ? null : len === '' ? '' : toQueueForm(len);
+  if (lenOut === '' && len !== '') { lenBox.classList.add('bad'); lenBox.focus(); lenBox.select(); return; }
+  const label = $('queue-current-label').value.trim().slice(0, 32), queue = sessions();
   const out = {
-    label: $('queue-current-label').value.trim().slice(0, 32),
-    len: len === startLen.trim() ? null : toQueueForm(len),
-    queue: collect().filter(e => e.mins > 0 || e.at),
+    label: label === startLabel ? null : label,
+    len: lenOut,
+    queue: JSON.stringify(queue) === startQueue ? null : queue,
   };
   close();
   onDone?.(out);
 }
+$('queue-current-len').addEventListener('input', () => $('queue-current-len').classList.remove('bad'));
 
 wireBtn('next-set', commit);
 wireBtn('next-cancel', close);

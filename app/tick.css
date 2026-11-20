@@ -357,6 +357,7 @@ body.light .modal-overlay{background:rgba(0,0,0,0.42)}
   user-select:text;-webkit-user-select:text;
 }
 .modal-input:focus{border-color:var(--fg)}
+.modal-input.bad{border-color:var(--c-ot)}
 input[type=time].modal-input{font-size:20px;text-align:center;cursor:pointer}
 input[type=time].modal-input::-webkit-calendar-picker-indicator{filter:invert(0.7);cursor:pointer}
 .modal-row{display:flex;gap:1rem}

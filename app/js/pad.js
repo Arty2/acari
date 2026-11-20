@@ -130,7 +130,10 @@ function sendCmd(cmd) {
 
 document.querySelectorAll('.rc-btn[data-rc]').forEach(btn => {
   btn.addEventListener('click', () => {
-    if (btn.dataset.held) { delete btn.dataset.held; return; } // a long press has had its say
+    // The click that ends a long press has had its say (a time, not a flag:
+    // a hold that slid off the button sends no click, and a flag left set
+    // would eat the next press, from the keyboard too).
+    if (Date.now() - (+btn.dataset.heldAt || 0) < 600) { delete btn.dataset.heldAt; return; }
     haptic(); sendCmd(btn.dataset.rc);
   });
 });
@@ -139,16 +142,19 @@ document.querySelectorAll('.rc-btn[data-rc]').forEach(btn => {
 const HOLD_MS = 1000;
 {
   const bell = document.querySelector('.rc-btn[data-rc="bell"]');
-  let tid = null;
+  let tid = null, whistled = false;
   const cancel = () => { clearTimeout(tid); tid = null; };
   bell.addEventListener('pointerdown', () => {
-    cancel(); delete bell.dataset.held;
+    cancel(); whistled = false;
     tid = setTimeout(() => {
-      tid = null; bell.dataset.held = '1';
+      tid = null; whistled = true;
       try { navigator.vibrate?.([60, 40, 60]); } catch {}
       sendCmd('whistle');
     }, HOLD_MS);
   });
+  // Let go after the whistle: the click that comes with this release is not
+  // a press. Marked with the time of release, which the click checks.
+  bell.addEventListener('pointerup', () => { if (whistled) bell.dataset.heldAt = String(Date.now()); whistled = false; });
   for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) bell.addEventListener(ev, cancel);
   // A held finger on a phone would otherwise open the page's context menu.
   bell.addEventListener('contextmenu', e => e.preventDefault());
@@ -172,9 +178,10 @@ $('rc-queue-open').addEventListener('click', () => {
   if (!model) return;
   const len = model.untilTarget ? `[${String(model.untilLabel ?? '').replace(/^\u25B6\s*/, '')}]` : String(toMins(model.totalSecs / 60) || '');
   openQueueWindow({label: model.customLabel || '', len}, model.nextQueue ?? [], ({label, len, queue}) => {
-    sendCmd('setCurrent:' + JSON.stringify({label, len}));
-    sendCmd('setQueue:' + queueStr(queue));
-    rcQueueDirty = false;
+    // Only what was edited (the rest is null): the kiosk may have moved on
+    // while the window was open, and mustn't be put back as it was.
+    if (label !== null || len !== null) sendCmd('setCurrent:' + JSON.stringify({label, len}));
+    if (queue) { sendCmd('setQueue:' + queueStr(queue)); rcQueueDirty = false; }
   });
 });
 rcQueueInput.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); sendQueue(); } });
@@ -326,6 +333,9 @@ function localCmd(cmd) {
       Object.assign(m, {untilTarget: nextUntilMs(h, mm), untilLabel: '▶ ' + L.at, running: true});
     } else if (L?.mins) {
       Object.assign(m, {untilTarget: null, untilLabel: '', totalSecs: L.mins*60, remaining: L.mins*60});
+    } else if (c?.len === '' && m.untilTarget) {
+      // An emptied length ends a countdown to a time, as on the kiosk.
+      Object.assign(m, {untilTarget: null, untilLabel: '', running: false, remaining: m.totalSecs});
     }
   } else if (cmd === 'black') {
     m.black = !m.black; // takes effect on the kiosk with the sync when it's back

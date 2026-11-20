@@ -647,8 +647,9 @@ const curLenStr = () => untilTarget ? `[${untilLabel.replace(/^\u25B6\s*/, '')}]
 const openNextModal = () => {
   if (readOnly()) return;
   openQueueWindow({label: customLabel, len: curLenStr()}, nextQueue, ({label, len, queue}) => {
+    // Only what was edited: the timer may have moved on while it was open.
     setCurrent(label, len);
-    nextQueue = queue;
+    if (queue) nextQueue = queue;
     setPrefOwn('customLabel', 'nextQueue');
     savePrefs(); renderSessionQueue(); applyState(uiState);
     showHint(customLabel || (nextQueue.length ? `next: ${nextQueue.map(e=>e.label||entryTime(e)).join(', ')}` : 'queue set'));
@@ -659,7 +660,7 @@ const openNextModal = () => {
 // running count carries on from the new one; an empty box ends a countdown to
 // a time, back to the length it had before.
 function setCurrent(label, len) {
-  customLabel = String(label ?? '').slice(0, 32);
+  if (typeof label === 'string') customLabel = label.slice(0, 32); // null: as it is
   if (len === null || len === undefined) return;
   const L = String(len).trim() ? parseLength(String(len)) : null;
   if (L?.at) {
@@ -1077,6 +1078,7 @@ function startHosting(fresh) {
 
 function stopHosting() {
   rcGeneration++; clearInterval(rcHeartbeat);
+  showOpMsg(''); // a message from a pad goes with the session: no pad is left to hide it
   remoteTransport?.close(); remoteTransport = null;
   clients.clear(); everRemote = false;
   if (role === 'host') role = 'solo';
@@ -1152,11 +1154,17 @@ function handleHostMessage(msg) {
 // kiosk taking over. Checked like any other input from a pad.
 function applySync(snap) {
   if (!snap || typeof snap !== 'object') return;
-  awaitingRestore = false;
+  const fresh = awaitingRestore; awaitingRestore = false;
+  // Clock mode and the theme, as a pad set them on its copy while this kiosk
+  // was out of reach.
+  if (typeof snap.watch === 'boolean' && snap.watch !== watchMode) toggleWatchMode();
+  if ((snap.theme === 'light' || snap.theme === 'dark') && (snap.theme === 'light') !== document.body.classList.contains('light')) toggleTheme();
+  // The message only to a kiosk taking over: a pad can't change it while it
+  // is out of reach, so its copy may be one another pad has since hidden.
   if (Array.isArray(snap.nextQueue)) nextQueue = snap.nextQueue.map(toEntry).filter(Boolean);
   if (typeof snap.customLabel === 'string') customLabel = snap.customLabel.slice(0, 32);
   if (typeof snap.black === 'boolean') setBlackout(snap.black);
-  if (typeof snap.msg === 'string') showOpMsg(snap.msg.slice(0, 40));
+  if (fresh && typeof snap.msg === 'string') showOpMsg(snap.msg.slice(0, 40));
   // The session's elapsed time carries over too (a new kiosk counts on from it).
   if (Number.isFinite(snap.elapsed) && snap.elapsed >= 0) { T0_ABSSEC = absSec() - Math.floor(snap.elapsed); lastSessionSec = -1; }
   if (typeof snap.untilTarget === 'number' && snap.untilTarget > Date.now()) {
@@ -1187,7 +1195,7 @@ function execRemoteCmd(cmd) {
   if (cmd.startsWith('setCurrent:')) {
     let c = null; try { c = JSON.parse(cmd.slice(11)); } catch {}
     if (!c || typeof c !== 'object') return;
-    setCurrent(typeof c.label === 'string' ? c.label : customLabel, typeof c.len === 'string' ? c.len.slice(0, 12) : null);
+    setCurrent(typeof c.label === 'string' ? c.label : null, typeof c.len === 'string' ? c.len.slice(0, 12) : null);
     setPrefOwn('customLabel'); savePrefs(); renderSessionQueue(); applyState(uiState);
     return;
   }
@@ -1260,7 +1268,7 @@ function leaveMirror(keep) {
   role = 'solo';
   document.body.classList.remove('mirror');
   if (keep) return;
-  rcHostCode = ''; setBlackout(false);
+  rcHostCode = ''; setBlackout(false); showOpMsg('');
   document.body.classList.toggle('light', (URL_THEME || loadPrefs().theme) === 'light'); // its own theme again
   if (ownWarn) { [warnSecs1, warnSecs2] = ownWarn; ownWarn = null; }
   history.replaceState(null, '', location.pathname);
@@ -1275,7 +1283,9 @@ function adoptSnap(s) {
   if (typeof s.customLabel === 'string') customLabel = s.customLabel.slice(0, 32);
   setBlackout(!!s.black);
   // The host's theme, for this visit only: not saved over this screen's own.
-  if (s.theme === 'light' || s.theme === 'dark') document.body.classList.toggle('light', s.theme === 'light');
+  // Marked like a link's theme, so that if this kiosk takes over and saves,
+  // it keeps the device's own theme in storage rather than the host's.
+  if (s.theme === 'light' || s.theme === 'dark') { document.body.classList.toggle('light', s.theme === 'light'); fromUrl.theme = true; }
   if (typeof s.msg === 'string') showOpMsg(s.msg.slice(0, 40)); // for a kiosk that joined after it went up
   if (Number.isFinite(s.warn1)) warnSecs1 = s.warn1;
   if (Number.isFinite(s.warn2)) warnSecs2 = s.warn2;
