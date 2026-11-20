@@ -349,3 +349,15 @@ test('leaving clock mode doesn\'t start a session that was loaded, reset or paus
 	await page.clock.runFor(3_000);
 	await expect(digits(page)).toHaveClass(/s-pause/); // still paused
 });
+
+test('Escape on a countdown to a time goes back to the session\'s length', async ({ page }) => {
+	await open(page, '#mins=25', '2026-11-14T10:12:00');
+	await page.keyboard.press('n');
+	await page.locator('#queue-current-len').fill('10:30');
+	await page.locator('#queue-current-len').press('Enter');
+	await page.clock.runFor(100);
+	await expect(digits(page)).toHaveText('18:00');
+	await page.keyboard.press('Escape');
+	await expect(digits(page)).toHaveText('25:00'); // not frozen at 18:00
+	await expect(digits(page)).toHaveClass(/s-idle/);
+});

@@ -260,7 +260,7 @@ wireBtn('rc-kiosk-share', () => {
   navigator.share({title: 'Acari kiosk', url: newKioskUrl}).catch(e => { if (e?.name !== 'AbortError') copyText(newKioskUrl); });
 });
 backdropClose('rc-kiosk-modal', () => closeModal('rc-kiosk-modal'));
-document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal('rc-kiosk-modal'); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeModal('rc-kiosk-modal'); closeModal('next-modal'); } });
 
 // ── The pad's copy of the timer ──────────────────────────────────
 // The last state the kiosk sent (model) and when (modelAt); a running count

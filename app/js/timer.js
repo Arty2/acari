@@ -3,7 +3,7 @@
 // isn't a remote pad.
 import { $, pad, absSec, fmt, nextUntilMs, params, codeParam, makeCode, remoteUrl, kioskUrl, go, copyText,
   PREFS_KEY, loadPrefs, openModal, closeModal, isAnyModalOpen, wireBtn, backdropClose, CODE_RE } from './util.js';
-import { toMins, parseLength, parseQueue, queueStr, lengthStr, entryTime, toEntry, queueRows, tickQueueRows } from './queue.js';
+import { toMins, parseLength, parseQueue, queueStr, entryTime, toEntry, queueRows, tickQueueRows } from './queue.js';
 import { bcTransport, peerTransport, clientLink, HEARTBEAT_MS, LOST_MS } from './transport.js';
 import { qrSvg } from './qr.js';
 import { openQueueWindow } from './queuewin.js';
@@ -189,7 +189,8 @@ const playPing     = () => playBell(1047, 1.2, 0.35);
 // bright room: a short reverb whose room is made here too (decaying noise,
 // fed to a convolver), kept low so the tone stays clear. Each ring, and its echo in the hall, dies away completely, and a
 // moment of silence follows before the next. Loud: a compressor lets it sit
-// near full volume without clipping. About 8 s.
+// near full volume without clipping. About 6.7 s: rings 2.4 s apart (0.8
+// ringing, 1.6 apart), the last one's fade and room taking 1.1 s more.
 function playCallBells(vol = 0.9) {
   try {
     const ctx = getCtx();
@@ -438,6 +439,15 @@ function stepCount(now) {
   if (uiState === 'warn')  { display.classList.toggle('flash-dim',  bit === 1); }
 }
 setInterval(() => stepCount(absSec()), 1000);
+// The same tick from a worker, which a long-hidden tab doesn't slow down; it
+// also sends the remote heartbeat when the tab's own timer is late.
+let lastBeatAt = 0;
+try {
+  new Worker('js/clock-worker.js').onmessage = () => {
+    stepCount(absSec());
+    if (remoteTransport && role === 'host' && Date.now() - lastBeatAt >= HEARTBEAT_MS) heartbeat();
+  };
+} catch {}
 
 let renderDigits = rem => {
   if (watchMode) return;
@@ -922,12 +932,16 @@ document.addEventListener('keydown', e => {
     case 'Enter':     e.preventDefault(); keyBuf ? kbCommit() : (fullReset(DEFAULT_MINS),startTimer()); break;
     case ' ':         e.preventDefault(); clearKeyBuf(); remaining<0 ? (nextQueue.length ? loadNextTimer() : fullReset(DEFAULT_MINS), startTimer()) : running ? pauseTimer() : startTimer(); break;
     case 'Escape':    clearKeyBuf();
-      // A blackout lifts first, so a kiosk can't be left covered if its remote is gone.
-      if (blackout) { liftBlackout(); break; }
-      // So is a message: a pad that is gone can't hide it.
-      if (opMsgText && !readOnly()) { showOpMsg(''); remoteTransport?.send({type:'show', text:''}); broadcastState(); break; }
+      // The menu closes first, as the manual says.
       if (toolbar.classList.contains('visible')) { hideToolbar(); break; }
-      untilTarget ? (exitUntilMode(),running=false,applyState('idle')) : watchMode ? exitWatchMode() : kioskMode ? exitKiosk() : fsEl()&&fsLeave(); break;
+      // Then a blackout lifts, so a kiosk can't be left covered if its remote is gone.
+      if (blackout) { liftBlackout(); break; }
+      // So does a message: a pad that is gone can't hide it.
+      if (opMsgText && !readOnly()) { showOpMsg(''); remoteTransport?.send({type:'show', text:''}); broadcastState(); break; }
+      // A countdown to a time stops, back to the session's length, as an
+      // emptied length in the queue window does.
+      if (untilTarget) { setCurrent(null, ''); broadcastState(); break; }
+      watchMode ? exitWatchMode() : kioskMode ? exitKiosk() : fsEl()&&fsLeave(); break;
     case 'ArrowUp':   e.preventDefault(); adjustMinutes(10);  break;
     case 'ArrowDown': e.preventDefault(); adjustMinutes(-5);  break;
     case 'ArrowLeft': e.preventDefault(); adjustMinutes(1);   break;
@@ -1119,7 +1133,7 @@ function startHosting(fresh) {
   // gone, which it can't learn any other way over BroadcastChannel.
   bc.send({type:'hostHello'});
   clearInterval(rcHeartbeat);
-  rcHeartbeat = setInterval(() => { pruneClients(); broadcastState(); }, HEARTBEAT_MS);
+  rcHeartbeat = setInterval(heartbeat, HEARTBEAT_MS);
 
   // WebRTC — other devices; joins the BroadcastChannel once the broker answers.
   peerTransport(code, false,
@@ -1142,6 +1156,7 @@ function startHosting(fresh) {
   renderRemoteStatus();
 }
 
+function heartbeat() { lastBeatAt = Date.now(); pruneClients(); broadcastState(); }
 function stopHosting() {
   rcGeneration++; clearInterval(rcHeartbeat);
   showOpMsg(''); // a message from a pad goes with the session: no pad is left to hide it
@@ -1227,7 +1242,9 @@ function applySync(snap) {
   // saving it, as a read-only kiosk does; one that was only out of reach
   // takes it as the pad's change, and saves it.
   if (typeof snap.watch === 'boolean' && snap.watch !== watchMode) toggleWatchMode();
-  if (snap.theme === 'light' || snap.theme === 'dark') {
+  // Only a theme that differs: a sync that merely carries the one on screen
+  // (a link's, or one adopted from a host) mustn't make it the device's own.
+  if ((snap.theme === 'light' || snap.theme === 'dark') && (snap.theme === 'light') !== document.body.classList.contains('light')) {
     document.body.classList.toggle('light', snap.theme === 'light');
     if (fresh) fromUrl.theme = true; else setPrefOwn('theme');
   }
@@ -1269,7 +1286,10 @@ function execRemoteCmd(cmd) {
     let c = null; try { c = JSON.parse(cmd.slice(11)); } catch {}
     if (!c || typeof c !== 'object') return;
     setCurrent(typeof c.label === 'string' ? c.label : null, typeof c.len === 'string' ? c.len.slice(0, 12) : null);
-    setPrefOwn('customLabel'); savePrefs(); renderSessionQueue(); applyState(uiState);
+    // Only a name the pad changed becomes the device's own: a link's, left
+    // alone, isn't saved over the stored one.
+    if (typeof c.label === 'string') setPrefOwn('customLabel');
+    savePrefs(); renderSessionQueue(); applyState(uiState);
     return;
   }
   if (cmd === 'next')  { if (nextQueue.length) { running=false; loadNextTimer(); } return; }
@@ -1315,7 +1335,13 @@ function startMirror(code, peerTaken) {
   mirrorPatience = peerTaken ? LOST_MS : FIRST_WAIT_MS;
   mirrorLink = clientLink(code, 'mirror', msg => {
     if (msg.type === 'state') adoptSnap(msg);
-    if (msg.type === 'show')  showOpMsg(typeof msg.text === 'string' ? msg.text.slice(0, 40) : '');
+    if (msg.type === 'show') {
+      showOpMsg(typeof msg.text === 'string' ? msg.text.slice(0, 40) : '');
+      // A host from before 0.4.2 sends no msg in its state, and takes a
+      // message down after 6 s by itself, telling nobody: follow it.
+      clearTimeout(oldHostMsgTid);
+      if (msg.text && !hostSendsMsg) oldHostMsgTid = setTimeout(() => showOpMsg(''), 6000);
+    }
     if (msg.type === 'ring')  playOTBell();
     if (msg.type === 'callbells') playCallBells();
   });
@@ -1348,8 +1374,10 @@ function leaveMirror(keep) {
   exitKiosk(); applyState(uiState); renderRemoteStatus();
 }
 
+let hostSendsMsg = true, oldHostMsgTid = null;
 function adoptSnap(s) {
   if (role !== 'mirror') return;
+  hostSendsMsg = 'msg' in s;
   mirrorHeardAt = Date.now();
   mirrorPatience = LOST_MS + Math.random() * 2000;
   if (Array.isArray(s.nextQueue)) nextQueue = s.nextQueue.map(toEntry).filter(Boolean);

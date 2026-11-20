@@ -213,7 +213,8 @@ for (const [width, height, want] of [[1280, 720, 320], [390, 844, 0], [844, 390,
 		expect(q.x).toBeGreaterThanOrEqual(box.x);
 		expect(q.x + q.width).toBeLessThanOrEqual(box.x + box.width);
 		expect(box.y + box.height).toBeLessThanOrEqual(height); // the window stays on screen (it scrolls inside)
-		expect(offsite.filter((u) => /qr/i.test(u))).toEqual([]); // no QR service
+		// No QR service: judged by host, as PeerJS's random token can hold "qr".
+		expect(offsite.filter((u) => /qr/i.test(new URL(u).hostname))).toEqual([]);
 	});
 }
 

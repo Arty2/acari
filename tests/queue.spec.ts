@@ -352,3 +352,13 @@ test('a name from a link is cut to 32 characters, like any other', async ({ page
 	await open(page, '#mins=20&label=' + 'N'.repeat(40));
 	expect((await page.locator('#session-label').textContent())!.length).toBe(32);
 });
+
+test('text dragged from one field to another moves no row', async ({ page }) => {
+	await open(page, '#mins=20' + q('A>1|B>2|C>3'));
+	await page.keyboard.press('n');
+	const row = (i: number) => page.locator('#queue-list .qr-row').nth(i);
+	await row(0).locator('.qr-label').dispatchEvent('dragstart'); // a drag starting in a field
+	await row(2).dispatchEvent('drop');
+	const names = await page.locator('#queue-list .qr-row:not(.qr-ghost) .qr-label').evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value));
+	expect(names).toEqual(['A', 'B', 'C']);
+});

@@ -89,7 +89,7 @@ test.describe('with the service worker on', () => {
 			navigator.serviceWorker.addEventListener('controllerchange', () => done(), { once: true });
 		})));
 		const cached = await page.evaluate(async () => (await (await caches.open((await caches.keys())[0])).keys()).length);
-		expect(cached).toBe(16);
+		expect(cached).toBe(17);
 
 		await context.setOffline(true);
 		await visit(page, '/#mins=25&label=Offline');

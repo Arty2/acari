@@ -86,11 +86,20 @@ function buildRow(entry, idx, ghost = false) {
     dragSrc = null; rebuild();
   };
   // Dragging with a mouse.
-  row.addEventListener('dragstart', e => { dragSrc = idx; row.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; });
-  row.addEventListener('dragend', () => row.classList.remove('dragging'));
-  row.addEventListener('dragover', e => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; row.classList.add('drag-over'); });
+  // A drag that starts in a field is text being dragged, not the row.
+  row.addEventListener('dragstart', e => {
+    if (e.target instanceof HTMLInputElement) return;
+    dragSrc = idx; row.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move';
+  });
+  // Ended, dropped on a row or not: nothing is being dragged any more.
+  row.addEventListener('dragend', () => { row.classList.remove('dragging'); dragSrc = null; });
+  row.addEventListener('dragover', e => { if (dragSrc === null) return; e.preventDefault(); e.dataTransfer.dropEffect = 'move'; row.classList.add('drag-over'); });
   row.addEventListener('dragleave', () => row.classList.remove('drag-over'));
-  row.addEventListener('drop', e => { e.preventDefault(); row.classList.remove('drag-over'); move(idx); });
+  row.addEventListener('drop', e => {
+    row.classList.remove('drag-over');
+    if (dragSrc === null) return; // text dropped into a field: the browser's to place
+    e.preventDefault(); move(idx);
+  });
 
   // Dragging by touch: hold the handle, then move it. Only the handle, so a
   // swipe anywhere else on a row scrolls the list; and only by touch or pen,

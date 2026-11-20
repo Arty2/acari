@@ -1493,3 +1493,61 @@ test('with a kiosk from before 0.4.2, the pad takes the message down after 6 s, 
 	await page.clock.runFor(6_000);
 	await expect(page.locator('#rc-msg-preview')).toBeHidden();
 });
+
+test('a pad that changes only the length doesn\'t save a link\'s session name as the device\'s own', async ({ page, context }) => {
+	await page.addInitScript(() => { if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); localStorage.setItem('tick_prefs', JSON.stringify({ customLabel: 'Mine' })); } });
+	const code = await hostWithRemote(page, '#mins=20&label=Guest');
+	const pad = await padFor(context, code);
+	await pad.locator('#rc-queue-open').click();
+	await pad.locator('#queue-current-len').fill('30');
+	await pad.locator('#next-set').click();
+	await expect(page.locator('#timer-display')).toHaveText('30:00');
+	expect(await page.evaluate(() => JSON.parse(localStorage.getItem('tick_prefs') ?? '{}').customLabel)).toBe('Mine');
+});
+
+test('a hand-over that carries the theme already on screen doesn\'t save it as the device\'s own', async ({ page }) => {
+	await page.addInitScript(() => { if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); localStorage.setItem('tick_prefs', JSON.stringify({ theme: 'dark' })); } });
+	await open(page, '#mins=20&theme=light'); // a link's theme, for this visit
+	await menu(page);
+	await page.locator('#btn-remote').click();
+	const code = (await page.locator('#remote-code-display').inputValue()).trim();
+	await page.evaluate((code) => new BroadcastChannel('tick-rc-' + code).postMessage({
+		type: 'sync', snap: { remaining: 900, totalSecs: 1200, running: false, customLabel: '', nextQueue: [], theme: 'light' }
+	}), code);
+	await page.clock.runFor(100);
+	expect(await page.evaluate(() => JSON.parse(localStorage.getItem('tick_prefs') ?? '{}').theme)).toBe('dark');
+});
+
+test('a read-only kiosk following a kiosk from before 0.4.2 takes a message down after 6 s, as that kiosk does', async ({ page, context }) => {
+	const host = await fakeKiosk(context, 'ABCDEF');
+	await visit(page, '/#kiosk=ABCDEF');
+	await host.send(kioskState()); // no msg: an older kiosk
+	await together(page, 500);
+	await expect(page.locator('body')).toHaveClass(/mirror/);
+	await host.send({ type: 'show', text: 'Two minutes' });
+	await together(page, 200);
+	await expect(page.locator('#op-msg')).toHaveText('Two minutes');
+	for (let i = 0; i < 7; i++) { await host.send(kioskState()); await together(page, 1_000); }
+	await expect(page.locator('#op-msg')).toBeHidden();
+});
+
+test('Escape closes the menu before it hides a message', async ({ page, context }) => {
+	const code = await hostWithRemote(page);
+	const pad = await padFor(context, code);
+	await pad.locator('#rc-msg-input').fill('Wrap up');
+	await pad.locator('#rc-msg-send').click();
+	await expect(page.locator('#op-msg')).toBeVisible();
+	await page.keyboard.press('PageUp'); // out of kiosk mode, for the menu
+	await page.keyboard.press('Tab'); // the menu
+	await expect(page.locator('#toolbar')).toHaveClass(/visible/);
+	await page.keyboard.press('Escape');
+	await expect(page.locator('#toolbar')).not.toHaveClass(/visible/);
+	await expect(page.locator('#op-msg')).toBeVisible(); // still up
+});
+
+test('the kiosk counts and sends its state from a worker too, so a long-hidden tab keeps time', async ({ page }) => {
+	const workers: string[] = [];
+	page.on('worker', (w) => workers.push(w.url()));
+	await open(page);
+	await expect.poll(() => workers.some((u) => u.endsWith('/js/clock-worker.js'))).toBe(true);
+});

@@ -407,6 +407,7 @@ The version number is written in `<meta name="version">` in `app/index.html`. Th
 | `app/js/queue.js` | Reading and writing a queue as text |
 | `app/js/qr.js` | Draws QR codes |
 | `app/js/util.js` | Small things that the others share |
+| `app/js/clock-worker.js` | A tick every second, which keeps a hidden kiosk counting |
 | `app/sw.js`, `app/manifest.webmanifest`, `app/icons/` | Installing and working offline |
 | `app/vendor/` | PeerJS, as it was published |
 | `README.md` | This file |
