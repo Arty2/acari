@@ -342,7 +342,7 @@ function renderSessionQueue() {
 function renderTbButtons() {
   btnStart.querySelector('.ico').className = 'ico ' + (running ? 'ico-pause' : 'ico-play');
   btnStart.querySelector('.lbl').textContent = running ? 'pause' : 'start';
-  // Green for start, the pause amber for pause, as on the remote pad.
+  // Green for start, the pause orange for pause, as on the remote pad.
   btnStart.classList.toggle('go', !running);
   btnStart.classList.toggle('hold', running);
   // In clock mode the timer isn't on screen: reset and start wait for it.
@@ -601,7 +601,6 @@ function adjustLength(delta) {
   if (!isFull()) return;
   totalSecs = Math.min(999, Math.max(1, Math.round(totalSecs/60) + delta)) * 60;
   remaining = resumeVal = totalSecs; lastRenderedSec = null; bellRecord = null;
-  if (uiState === 'next') applyState('next'); // its label names the length
   renderDigits(remaining); showHint((delta>0?'+':'')+delta+' min');
 }
 // Started: a session is under way (running, paused, or counting to a time).
@@ -686,8 +685,8 @@ function startLabelEdit() {
 }
 function endLabelEdit() {
   if (!editingLabel) return; editingLabel = false; labelWrap.classList.remove('editing');
-  labelEl.contentEditable = 'false'; customLabel = labelEl.textContent.trim(); setPrefOwn('customLabel');
-  sessionLabelEl.textContent = customLabel;
+  labelEl.contentEditable = 'false'; customLabel = labelEl.textContent.trim().slice(0, 32); setPrefOwn('customLabel');
+  sessionLabelEl.textContent = watchMode ? '' : customLabel; // no name under the clock
   savePrefs(); applyState(uiState);
 }
 
@@ -707,7 +706,7 @@ function kbCommit() {
 function setLength(mins) {
   const was = running; if (running) pauseTimer(); exitUntilMode();
   totalSecs = mins*60; remaining = resumeVal = totalSecs; bellRecord = null; lastRenderedSec = null;
-  renderDigits(remaining); if (was) startTimer(); else if (uiState === 'next') applyState('next');
+  renderDigits(remaining); if (was) startTimer();
 }
 
 // ── Share ─────────────────────────────────────────────
@@ -764,7 +763,7 @@ function setCurrent(label, len) {
     enterUntilMode(nextUntilMs(h, m), '\u25B6 ' + L.at);
   } else if (L?.mins) {
     setLength(L.mins);
-  } else if (untilTarget) {
+  } else if (untilTarget && !String(len).trim()) { // a length that can't be read changes nothing
     exitUntilMode(); running = false; remaining = resumeVal = totalSecs; lastRenderedSec = null;
     applyState('idle'); renderDigits(remaining);
   }
@@ -1277,7 +1276,9 @@ function applySync(snap) {
   // is out of reach, so its copy may be one another pad has since hidden.
   if (Array.isArray(snap.nextQueue)) nextQueue = snap.nextQueue.map(toEntry).filter(Boolean);
   if (typeof snap.customLabel === 'string') customLabel = snap.customLabel.slice(0, 32);
-  if (typeof snap.black === 'boolean') setBlackout(snap.black);
+  // A cover put on from this kiosk's menu stays this kiosk's (menu above it)
+  // when a sync only carries it over unchanged.
+  if (typeof snap.black === 'boolean') setBlackout(snap.black, snap.black === blackout && document.body.classList.contains('black-local'));
   if (fresh && typeof snap.msg === 'string') showOpMsg(snap.msg.slice(0, 40));
   // The session's elapsed time carries over too (a new kiosk counts on from it).
   if (Number.isFinite(snap.elapsed) && snap.elapsed >= 0) { T0_ABSSEC = absSec() - Math.floor(snap.elapsed); lastSessionSec = -1; }
@@ -1292,6 +1293,7 @@ function applySync(snap) {
     else { applyState(remaining === totalSecs ? 'idle' : 'pause'); renderDigits(remaining); }
   }
   preWatchRunning = false; // the pad's timer, running or not, as it is
+  renderBlackBtn(); // after any change of theme above
   savePrefs(); renderSessionQueue(); applyState(uiState);
 }
 
@@ -1393,8 +1395,9 @@ function leaveMirror(keep) {
   role = 'solo';
   document.body.classList.remove('mirror');
   if (keep) return;
-  rcHostCode = ''; setBlackout(false); showOpMsg('');
+  rcHostCode = ''; showOpMsg('');
   document.body.classList.toggle('light', (URL_THEME || loadPrefs().theme) === 'light'); // its own theme again
+  setBlackout(false); // after the theme, so the menu's button names its own colour
   if (ownWarn) { [warnSecs1, warnSecs2] = ownWarn; ownWarn = null; }
   history.replaceState(null, '', location.pathname);
   exitKiosk(); applyState(uiState); renderRemoteStatus();
@@ -1412,7 +1415,7 @@ function adoptSnap(s) {
   // The host's theme, for this visit only: not saved over this screen's own.
   // Marked like a link's theme, so that if this kiosk takes over and saves,
   // it keeps the device's own theme in storage rather than the host's.
-  if (s.theme === 'light' || s.theme === 'dark') { document.body.classList.toggle('light', s.theme === 'light'); fromUrl.theme = true; }
+  if (s.theme === 'light' || s.theme === 'dark') { document.body.classList.toggle('light', s.theme === 'light'); fromUrl.theme = true; renderBlackBtn(); }
   if (typeof s.msg === 'string') showOpMsg(s.msg.slice(0, 40)); // for a kiosk that joined after it went up
   if (Number.isFinite(s.warn1)) warnSecs1 = s.warn1;
   if (Number.isFinite(s.warn2)) warnSecs2 = s.warn2;

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="version" content="0.4.2">
+<meta name="version" content="0.4.3">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
 <meta name="theme-color" content="#0a0a0a">
 <meta name="mobile-web-app-capable" content="yes">
@@ -190,7 +190,7 @@
       <li><strong style="color:var(--c-run)">White</strong> &#x2014; the timer is running.</li>
       <li><strong style="color:var(--c-warn)">Orange</strong> &#x2014; the first warning. This is 2 minutes before the end, or 5 minutes for a session longer than 10 minutes.</li>
       <li><strong style="color:var(--c-warn)">Flashing orange</strong> &#x2014; the second warning. At first this is 1 minute before the end.</li>
-      <li><strong style="color:var(--c-pause)">Amber</strong> &#x2014; the timer is paused.</li>
+      <li><strong style="color:var(--c-pause);opacity:0.6">Dim orange</strong>, with <strong>PAUSED</strong> &#x2014; the timer is paused.</li>
       <li><strong style="color:var(--c-ot)">Red</strong> &#x2014; overtime. The time has run out, and the timer counts up.</li>
       <li><strong style="color:var(--c-reset)">Green</strong> &#x2014; the timer was just reset.</li>
       <li><strong style="color:var(--c-next)">Purple</strong> &#x2014; the next session is loaded.</li>
@@ -337,7 +337,7 @@
   <div class="modal-box">
     <button class="modal-x" id="remote-modal-close" aria-label="Close">&#x2715;</button>
     <div id="remote-share-view" class="rm-view">
-      <div class="modal-title">Remote control &#x2014; share this code</div>
+      <div class="modal-title">Remote control</div>
       <!-- This timer's code. Typing another one and pressing Enter makes this
            screen a kiosk for that code instead (#kiosk=CODE). -->
       <input type="text" id="remote-code-display" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Timer code">
@@ -354,7 +354,7 @@
       </div>
     </div>
     <div id="remote-join-view" class="rm-view" hidden>
-      <div class="modal-title">Remote control &#x2014; join a timer</div>
+      <div class="modal-title">Remote control</div>
       <p class="rm-note">Type the code shown on another timer. <strong>Remote</strong> makes this device its remote control. <strong>Kiosk</strong> makes it one more screen for that timer, read only.</p>
       <input type="text" id="remote-join-code" class="modal-input" maxlength="6" placeholder="Code" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Timer code">
       <div class="modal-actions">

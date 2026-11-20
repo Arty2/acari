@@ -3,14 +3,16 @@
 /* The themes. The pad's preview takes the kiosk's, whatever the pad's own. */
 :root,#rc-preview.dark{
   --bg:#0a0a0a;--fg:#e8e8e8;--dim:#484848;--panel:rgba(14,14,14,0.98);
-  --c-idle:#484848;--c-run:#e8e8e8;--c-warn:#e06a10;--c-pause:#d48f00;
+  /* Paused takes the warning's orange (the message band's too): one orange,
+     not two. Paused still reads apart, dimmed and labelled PAUSED. */
+  --c-idle:#484848;--c-run:#e8e8e8;--c-warn:#e06a10;--c-pause:var(--c-warn);
   --c-ot:#d63030;--c-reset:#28924a;--c-next:#7a52c8;--c-until:#3a7fbf;--c-watch:#3a9a7a;
   --btn-bg:rgba(10,10,10,0.82);
   --font:ui-monospace,'Cascadia Code','SF Mono','Segoe UI Mono',Menlo,Consolas,monospace;
 }
 body.light,#rc-preview.light{
   --bg:#f2efe9;--fg:#111;--dim:#aaa;--panel:rgba(228,225,218,0.98);
-  --c-idle:#aaa;--c-run:#111;--c-warn:#c85800;--c-pause:#b87800;
+  --c-idle:#aaa;--c-run:#111;--c-warn:#c85800;--c-pause:var(--c-warn);
   --c-ot:#c02828;--c-reset:#1e7a3c;--c-next:#6040b0;--c-until:#2a6aaa;--c-watch:#1a7a5a;
   --btn-bg:rgba(242,239,233,0.82);
 }
@@ -212,7 +214,7 @@ body.kiosk #top-bar{pointer-events:none}
 .tb-btn:not(:disabled):active{background:rgba(128,128,128,0.22)}
 .tb-btn:disabled{opacity:0.35;cursor:default}
 .tb-btn.dim{color:var(--dim)} .tb-btn.dim:hover{color:var(--fg)}
-/* Sound on: the pause amber, label and bell alike. */
+/* Sound on: the pause orange, label and bell alike. */
 /* Black, lit while the screen is covered: reversed, as the pad's is. */
 .tb-btn.lit,.tb-btn.lit:not(:disabled):hover{background:var(--fg);color:var(--bg);border-color:var(--fg)}
 /* Covered from the kiosk's own menu: the menu button and the menu stay
@@ -220,9 +222,15 @@ body.kiosk #top-bar{pointer-events:none}
 body.black-local #menu-backdrop{z-index:605}
 body.black-local #toolbar{z-index:610}
 body.black-local #btn-menu{z-index:620}
+/* ...and what the menu opens: its windows and the manual, and the menu
+   button even in kiosk mode, so a cover set here can always be taken off. */
+body.black-local .modal-overlay{z-index:630}
+body.black-local #manual{z-index:640}
+body.black-local #manual-close-float{z-index:650}
+body.black-local.kiosk #btn-menu{display:flex}
 .tb-btn.sound-on{color:var(--c-pause);border-color:var(--c-pause)}
 /* The menu's own colours, as on the remote pad: reset in the queue's purple
-   (it loads the session again), start green, pause amber. The queue button
+   (it loads the session again), start green, pause orange. The queue button
    is plain: the list under the timer already shows the queue. */
 #btn-reset{color:var(--c-next)}
 .tb-btn.go{color:var(--c-reset)}
@@ -516,9 +524,12 @@ kbd{background:var(--fg);color:var(--bg);padding:0.08em 0.4em;font-family:var(--
    capital's height, so it carries the same weight as the triangles and the
    square. The SVG is a data: URL in the stylesheet (no request; img-src
    already allows data:). */
-.ico-bell{aspect-ratio:1;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 1 20 18'%3E%3Cpath d='M10 1C5.6 1 4 4.6 4 8v4.5L1 17v2h18v-2l-3-4.5V8c0-3.4-1.6-7-6-7z'/%3E%3C/svg%3E") center/contain no-repeat}
+/* A round shape looks smaller than a square one of the same height, as an
+   O beside an H: the bell overshoots the capital's height by an eighth,
+   upward, its rim staying on the baseline. */
+.ico-bell{height:calc(1cap * 1.125);aspect-ratio:1;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 1 20 18'%3E%3Cpath d='M10 1C5.6 1 4 4.6 4 8v4.5L1 17v2h18v-2l-3-4.5V8c0-3.4-1.6-7-6-7z'/%3E%3C/svg%3E") center/contain no-repeat}
 /* Off: a single slash, no bell under it. */
-.ico-bell-off{aspect-ratio:1;clip-path:polygon(0 80%,80% 0,100% 20%,20% 100%)}
+.ico-bell-off{height:calc(1cap * 1.125);aspect-ratio:1;/* the bell's box, so the button doesn't change width */clip-path:polygon(0 80%,80% 0,100% 20%,20% 100%)}
 #op-msg{
   /* The letters in the page's own colour, cut out of the orange band. */
   display:none;background:var(--c-warn);color:var(--bg);
@@ -694,6 +705,9 @@ body.op-msg-on #timer-display:has(.disp-h){font-size:clamp(32px,min(15vw,26vh),2
   touch-action:manipulation;-webkit-tap-highlight-color:transparent;
 }
 .rc-btn:not(:disabled):hover {border-color:var(--fg);background:rgba(128,128,128,0.18)}
+/* A coloured button keeps its colour's border under the pointer (and on a
+   phone, where the last tap leaves it "hovered"). */
+.rc-btn[class*="hi-"]:not(:disabled):hover{border-color:currentColor}
 .rc-btn:not(:disabled):active{background:rgba(128,128,128,0.35)}
 .rc-btn.wide{grid-column:span 2}
 .rc-btn.full{grid-column:span 4}
@@ -715,9 +729,24 @@ body.op-msg-on #timer-display:has(.disp-h){font-size:clamp(32px,min(15vw,26vh),2
    preview on the left as large as the height allows. */
 #rc-body,#rc-controls{display:flex;flex-direction:column;align-items:center;gap:0.9rem;width:100%}
 #rc-screen{display:contents}
+/* A phone (or tablet) held upright: the status bar and the preview stay
+   put at the top, and the buttons scroll up under them. Not held sideways:
+   there the preview would leave the buttons too little room. */
+@media (orientation:portrait){
+  #rc-screen{
+    display:flex;flex-direction:column;align-items:center;gap:0.9rem;align-self:stretch;
+    position:sticky;top:0;z-index:2;background:var(--bg);
+    margin:0 -1.5rem;padding:0 1.5rem 0.9rem;
+  }
+  #rc-top{position:static}
+  #rc-body{gap:0} /* the gap is the fixed part's own padding, under the preview */
+}
 @media (orientation:landscape) and (min-width:700px){
   #remote-pad{padding-top:1rem}
-  #rc-body{flex-direction:row;align-items:center;gap:1.5rem;flex:1 0 auto}
+  /* Centred in the window; the top row of buttons level with the top of
+     the preview (under the status bar: its height and the gap after it). */
+  #rc-body{flex-direction:row;align-items:flex-start;gap:1.5rem;flex:0 0 auto;margin:auto 0}
+  #rc-controls{padding-top:calc(2.4rem + 0.5rem)}
   /* The status bar sits on the preview, as wide as it: the connection over
      its left edge, the code and the QR code over its right. */
   #rc-screen{display:flex;flex-direction:column;gap:0.5rem;flex:1 1 0;min-width:0;max-width:calc((100vh - 6.5rem) * 4 / 3)}

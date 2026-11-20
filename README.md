@@ -43,7 +43,7 @@ Open [acari.vercel.app](https://acari.vercel.app) in a browser. Nothing else is 
 
 ```
 ┌─────────────────────────────────────────────────────┐
-│  00:00 (since start)   v0.4.2   HH:MM:SS (clock)    │
+│  00:00 (since start)   v0.4.3   HH:MM:SS (clock)    │
 │                                                     │
 │              STATUS                                 │
 │              25:00                                  │
@@ -233,7 +233,7 @@ The buttons:
 
 - **Reset** (purple) starts the session again. It does not work before the timer has started.
 - **Timer** turns the kiosk to clock mode. The button then reads **Clock**. A press on **Clock** shows the timer again.
-- **Start** (green) starts the timer, and then reads **Pause** (amber). In overtime, **Pause** does not work, so the time past the end keeps counting.
+- **Start** (green) starts the timer, and then reads **Pause** (orange). In overtime, **Pause** does not work, so the time past the end keeps counting.
 - **−1m**, **+1m**, **−5m** and **+10m** take away or add time while the timer runs. Before the start, they change the length instead. While the timer is paused, they do not work.
 - The queue box shows the queue as text. See [Writing a queue](#writing-a-queue). **Set** saves a change. An empty box clears the queue.
 - **Queue** opens the queue window, with the current session. A countdown to a time of day can be set there.
@@ -319,7 +319,7 @@ On a computer, kiosk mode also fills the whole screen and keeps the screen from 
 
 ## Sound
 
-The **sound** button (or `Insert`) turns the bell at the end on or off. When it is on, a bell rings once when the time runs out. The button shows a bell, in amber, while the sound is on. It shows a single slash while the sound is off.
+The **sound** button (or `Insert`) turns the bell at the end on or off. When it is on, a bell rings once when the time runs out. The button shows a bell, in orange, while the sound is on. It shows a single slash while the sound is off.
 
 `` ` `` rings the bell at any time. Holding down the **sound** button for about one second rings a theater bell three times, as holding **Bell** on a remote pad does. It does not change the setting.
 
@@ -332,7 +332,7 @@ The **sound** button (or `Insert`) turns the bell at the end on or off. When it 
 | Grey | The timer has not started. |
 | White | The timer is running. |
 | Orange | The end is close. Near the very end, it flashes. |
-| Amber | The timer is paused. |
+| Dim orange, with PAUSED | The timer is paused. |
 | Red | Overtime |
 | Green | The timer was just reset. |
 | Purple | The next session is loaded. |

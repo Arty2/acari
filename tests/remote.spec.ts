@@ -696,7 +696,7 @@ test("the pad shows the kiosk's elapsed time on the left and the clock on the ri
 	expect(scroll).toBeLessThanOrEqual(client); // still fits a 390×844 phone
 });
 
-test('the bell is drawn in CSS like the other icons, a capital tall, on the baseline', async ({ page }) => {
+test('the bell is drawn in CSS like the other icons, a little taller than a capital (as an O is), on the baseline', async ({ page }) => {
 	await visit(page, '/#remote=ABCDEF');
 	const bell = page.locator('[data-rc="bell"]');
 	await expect(bell).toHaveText('Bell'); // no emoji left in the label
@@ -712,8 +712,9 @@ test('the bell is drawn in CSS like the other icons, a capital tall, on the base
 	});
 	expect(m.mask).toContain('data:image/svg+xml');
 	expect(m.mask).not.toContain('a2.3'); // no clapper hanging below
-	expect(Math.abs(m.h - m.capH)).toBeLessThan(0.5);
-	expect(Math.abs(m.bottom - m.capBottom)).toBeLessThan(0.5);
+	// An eighth taller than a capital, as an O overshoots an H, and only upward.
+	expect(Math.abs(m.h - m.capH * 1.125)).toBeLessThan(0.5);
+	expect(Math.abs(m.bottom - m.capBottom)).toBeLessThan(0.5); // on the baseline
 });
 
 test("the session's name sits right under the time, on the pad and on the kiosk", async ({ page, context }) => {
@@ -1575,4 +1576,18 @@ test('a pad facing a kiosk from before 0.4.2 greys out Timer and Theme, rings th
 	await kiosk.send(kioskState({ theme: 'dark' })); // updated
 	await page.clock.runFor(500);
 	await expect(page.locator('#rc-theme')).toBeEnabled();
+});
+
+test('a length a pad sends that can\'t be read leaves a countdown to a time running', async ({ page, context }) => {
+	await open(page, '#mins=20', '2026-11-14T10:12:00');
+	await page.keyboard.press('n');
+	await page.locator('#queue-current-len').fill('10:30');
+	await page.locator('#queue-current-len').press('Enter');
+	await menu(page);
+	await page.locator('#btn-remote').click();
+	const code = (await page.locator('#remote-code-display').inputValue()).trim();
+	await page.evaluate((code) => new BroadcastChannel('tick-rc-' + code).postMessage({ type: 'cmd', cmd: 'setCurrent:' + JSON.stringify({ label: null, len: 'abc' }), id: 'x1' }), code);
+	await page.clock.runFor(200);
+	await expect(page.locator('#timer-display')).toHaveClass(/s-until|s-run/);
+	void context;
 });

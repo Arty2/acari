@@ -39,15 +39,22 @@ if ('serviceWorker' in navigator) {
     // No registration (service workers refused, as in some private windows
     // and in the tests): no updates to wait for.
     if (!reg) return;
-    let asked = false, swapped = false;
-    const reload = () => { delete document.documentElement.dataset.ready; location.reload(); };
+    let asked = null, swapped = false; // asked: the waiting worker this page let in
+    // The reload, taken only if it is still a good moment: something may have
+    // started between the asking and the new version taking charge. What it
+    // would lose is kept for the reloaded page at the last moment.
+    const reloadNow = () => {
+      if (!part.canUpdate?.()) { swapped = true; return; }
+      part.beforeUpdate?.();
+      delete document.documentElement.dataset.ready; location.reload();
+    };
     navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (asked) return reload();
-      // Not asked for here. A first visit's worker taking charge (no worker
-      // waiting was ever seen): nothing to do. Or another tab let a new
-      // version in, and this page now runs old code over the new copy: it
-      // reloads too, at its own next good moment.
-      if (told || watched) { swapped = true; showVersion(); }
+      // Asked for here, or another tab let a new version in (this page now
+      // runs old code over the new copy): reload, at once or at the next
+      // good moment. A first visit's worker taking charge (no new version
+      // was ever seen) needs nothing. The top line keeps saying a new
+      // version is on its way until the reload.
+      if (asked || told || watched) reloadNow();
     });
     // The top line follows a new version: "v0.4.1 >", the ">" pulsing while
     // it downloads; then "v0.4.1 > 0.4.2" once it waits (the waiting worker
@@ -80,13 +87,14 @@ if ('serviceWorker' in navigator) {
     };
     reg.addEventListener('updatefound', () => watchInstalling(reg.installing));
     setInterval(() => {
-      if (swapped) { if (part.canUpdate?.()) { swapped = false; part.beforeUpdate?.(); reload(); } return; }
+      if (swapped) { if (part.canUpdate?.()) { swapped = false; reloadNow(); } return; }
       if (reg.installing) watchInstalling(reg.installing);
       if (reg.waiting) tellWaiting(reg.waiting);
       // Only a new version for a page that has an old one (a controller).
-      if (asked || !reg.waiting || !navigator.serviceWorker.controller || !part.canUpdate?.()) return;
-      asked = true;
-      part.beforeUpdate?.();
+      // Asked of that same worker already: wait for it. A newer one that
+      // replaced it is asked afresh.
+      if (!reg.waiting || asked === reg.waiting || !navigator.serviceWorker.controller || !part.canUpdate?.()) return;
+      asked = reg.waiting;
       reg.waiting.postMessage('skipWaiting');
     }, UPDATE_TRY_MS);
     setInterval(() => reg.update().catch(() => {}), UPDATE_CHECK_MS);

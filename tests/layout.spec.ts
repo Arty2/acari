@@ -374,7 +374,8 @@ test('sound is one switch: a solid bell when on, a single slash when off', async
 	const on = await capFit(btn);
 	expect(on.mask).not.toBe(off.mask); // a different drawing...
 	expect(Math.abs(on.w - off.w)).toBeLessThan(0.01); // ...in the same box, so nothing shifts
-	expect(on.dh).toBeLessThan(0.5);
+	expect(Math.abs(on.h - off.h)).toBeLessThan(0.01);
+	expect(on.db).toBeLessThan(0.5); // on the baseline, overshooting the capital upward
 	await btn.click(); // and off again: there is no third setting
 	await expect(btn).toHaveAttribute('aria-pressed', 'false');
 	await page.keyboard.press('Insert');

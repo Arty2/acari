@@ -402,3 +402,33 @@ test('the menu\'s black (white in the light theme) covers the screen; set here, 
 	await page.locator('#btn-theme').click();
 	await expect(black).toHaveText('white');
 });
+
+test('with the screen covered from the menu, what the menu opens shows above the cover', async ({ page }) => {
+	await open(page, '#mins=10');
+	await menu(page);
+	await page.locator('#btn-black').click();
+	await page.locator('#btn-next').click(); // the queue window
+	await expect(page.locator('#next-modal')).toHaveClass(/open/);
+	const above = await page.evaluate(() => {
+		const r = document.querySelector('#next-modal .modal-box')!.getBoundingClientRect();
+		return document.elementFromPoint(r.left + r.width / 2, r.top + 10)?.closest('#next-modal') !== null;
+	});
+	expect(above).toBe(true);
+	await page.locator('#next-cancel').click();
+	await page.keyboard.press('PageUp'); // kiosk mode: the menu button stays, to take the cover off
+	await expect(page.locator('#btn-menu')).toBeVisible();
+});
+
+test('a name typed in clock mode stays off the clock face, and is cut to 32 characters', async ({ page }) => {
+	await open(page, '#mins=10');
+	await menu(page);
+	await page.locator('#btn-clock-watch').click();
+	await page.keyboard.press('Escape');
+	await page.keyboard.press('Backspace');
+	await page.keyboard.type('N'.repeat(40));
+	await page.keyboard.press('Enter');
+	await expect(page.locator('#session-label')).toBeHidden();
+	await menu(page);
+	await page.locator('#btn-clock-watch').click();
+	expect((await page.locator('#session-label').textContent())!.length).toBe(32);
+});
