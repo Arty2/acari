@@ -4,8 +4,10 @@
 import { $, params, loadPrefs } from './util.js';
 
 // Theme: the link's for this visit, else the saved one.
+// The remote pad is always dark (a control in the hand, often in a dark
+// room); its picture of the kiosk takes the kiosk's theme on its own.
 const theme = params.get('theme') ?? '';
-if (theme === 'light' || (!theme && loadPrefs().theme === 'light')) document.body.classList.add('light');
+if (!params.has('remote') && (theme === 'light' || (!theme && loadPrefs().theme === 'light'))) document.body.classList.add('light');
 
 // <meta name="version"> is the version; sw.js repeats it only to name its
 // cache, and scripts/gates.sh checks the two agree.

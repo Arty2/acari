@@ -214,7 +214,12 @@ body.kiosk #top-bar{pointer-events:none}
 .tb-btn.dim{color:var(--dim)} .tb-btn.dim:hover{color:var(--fg)}
 /* Sound on: the pause amber, label and bell alike. */
 .tb-btn.sound-on{color:var(--c-pause);border-color:var(--c-pause)}
-.tb-btn.next-set{color:var(--c-next);border-color:var(--c-next)}
+/* The menu's own colours, as on the remote pad: reset in the queue's purple
+   (it loads the session again), start green, pause amber. The queue button
+   is plain: the list under the timer already shows the queue. */
+#btn-reset{color:var(--c-next)}
+.tb-btn.go{color:var(--c-reset)}
+.tb-btn.hold{color:var(--c-pause)}
 .tb-btn.watch-on,.tb-btn.remote-on{color:var(--c-watch);border-color:var(--c-watch)}
 .tb-btn[hidden]{display:none}
 /* The last row is a line of its own, pushed right like the rest: install in
@@ -476,6 +481,7 @@ kbd{background:var(--fg);color:var(--bg);padding:0.08em 0.4em;font-family:var(--
    Each is exactly as tall as a capital in its label (1cap) and sits on the
    label's baseline (an empty inline-block's bottom edge is its baseline). */
 .ico{display:inline-block;height:0.7em;height:1cap;background:currentColor;vertical-align:baseline;margin-right:0.5em}
+.ico.ico-after{margin-right:0;margin-left:0.5em}
 .ico-stop{aspect-ratio:1}
 /* Theme: a disc, half filled — dark and light. */
 .ico-theme{aspect-ratio:1;border-radius:50%;box-sizing:border-box;border:0.1em solid currentColor;background:linear-gradient(to right,currentColor 50%,transparent 50%)}

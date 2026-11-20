@@ -319,7 +319,6 @@ function renderSessionQueue() {
     sessionQueue.appendChild(block);
   }
   // Just "queue": the screen already lists what is in it.
-  btnNext.classList.toggle('next-set', nextQueue.length > 0);
   renderTbButtons();
 }
 
@@ -329,6 +328,9 @@ function renderSessionQueue() {
 function renderTbButtons() {
   btnStart.querySelector('.ico').className = 'ico ' + (running ? 'ico-pause' : 'ico-play');
   btnStart.querySelector('.lbl').textContent = running ? 'pause' : 'start';
+  // Green for start, the pause amber for pause, as on the remote pad.
+  btnStart.classList.toggle('go', !running);
+  btnStart.classList.toggle('hold', running);
   // In clock mode the timer isn't on screen: reset and start wait for it.
   btnStart.disabled = watchMode || (running && uiState === 'ot');
   $('btn-reset').disabled = watchMode;

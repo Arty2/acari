@@ -430,9 +430,10 @@
     <button class="rc-btn" id="rc-queue-open">Queue</button>
   </div>
   <div class="rc-grid">
-    <!-- The queue's triangle, drawn in CSS, pointing each way. -->
+    <!-- The queue's triangle, drawn in CSS, pointing each way: before Prev,
+         after Next, so each points outward. -->
     <button class="rc-btn wide" data-rc="prev" id="rc-prev"><span class="ico ico-prev" aria-hidden="true"></span>Prev</button>
-    <button class="rc-btn wide" data-rc="next" id="rc-next"><span class="ico ico-play" aria-hidden="true"></span>Next</button>
+    <button class="rc-btn wide" data-rc="next" id="rc-next">Next<span class="ico ico-play ico-after" aria-hidden="true"></span></button>
   </div>
   <!-- The kiosk's theme, its cover (in its background colour), its bell. -->
   <div class="rc-grid rc-grid-3">
