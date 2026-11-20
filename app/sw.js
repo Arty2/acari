@@ -30,8 +30,13 @@ const FILES = [
 
 self.addEventListener('install', e => {
   // All or nothing: addAll rejects if any file fails, and the old copy stays.
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
+  // A new version then waits: the open page keeps the copy it started with
+  // (it may still load a file from it, such as PeerJS), until it says now is
+  // a good moment to change (main.js) and reloads into the new one. A first
+  // visit has nothing to wait for.
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => { if (!self.registration.active) self.skipWaiting(); }));
 });
+self.addEventListener('message', e => { if (e.data === 'skipWaiting') self.skipWaiting(); });
 
 self.addEventListener('activate', e => {
   e.waitUntil(

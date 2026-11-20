@@ -8,6 +8,10 @@ import { clientLink, LOST_MS } from './transport.js';
 import { qrSvg } from './qr.js';
 import { openQueueWindow } from './queuewin.js';
 
+// A new version is taken (main.js) only by a pad with no timer to control,
+// and nothing open: a reload would drop its link to the kiosk.
+export const canUpdate = () => !CODE && !document.querySelector('.modal-overlay.open');
+
 // #remote=CODE opens the pad for that timer. #remote with no code, or one
 // that can't be a code, still opens the pad, waiting for a code to be typed.
 const CODE = codeParam('remote');

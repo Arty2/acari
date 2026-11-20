@@ -104,3 +104,79 @@ test.describe('with the service worker on', () => {
 		await expect(page.locator('#rc-code-input')).toHaveValue('ABCDEF');
 	});
 });
+
+test.describe('a new version', () => {
+	test.use({ serviceWorkers: 'allow' });
+
+	test('waits while the timer is running, and is taken once it is idle, keeping the length on screen', async ({ page, context }) => {
+		await freezeAt(page, '2026-11-14T10:12:00');
+		await visit(page, '/#mins=7');
+		await page.evaluate(() => navigator.serviceWorker.ready.then(() => new Promise<void>((done) => {
+			if (navigator.serviceWorker.controller) return done();
+			navigator.serviceWorker.addEventListener('controllerchange', () => done(), { once: true });
+		})));
+		// Publish a "new version": the test server serves the same worker under
+		// another version number to a context with this cookie.
+		await context.addCookies([{ name: 'sw-version', value: '9.9.9', url: page.url() }]);
+
+		await page.keyboard.press('1');
+		await page.keyboard.press('2');
+		await page.keyboard.press('Enter'); // a length set by hand: 12:00, saved nowhere
+		await page.keyboard.press('Space'); // running
+		await page.evaluate(() => { (window as unknown as { same: boolean }).same = true; });
+		await page.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => r!.update()));
+		await expect.poll(() => page.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => !!r?.waiting))).toBe(true);
+		await page.clock.runFor(5_000);
+		expect(await page.evaluate(() => (window as unknown as { same?: boolean }).same)).toBe(true); // not reloaded mid-session
+
+		await page.keyboard.press('Space'); // paused: still a session under way
+		await page.clock.runFor(5_000);
+		expect(await page.evaluate(() => (window as unknown as { same?: boolean }).same)).toBe(true);
+
+		await page.keyboard.press('End'); // reset: nothing under way
+		await page.keyboard.press('1');
+		await page.keyboard.press('2');
+		await page.keyboard.press('Enter');
+		await Promise.all([page.waitForEvent('load'), page.clock.runFor(5_000)]);
+		await page.waitForFunction(() => 'ready' in document.documentElement.dataset);
+		expect(await page.evaluate(() => (window as unknown as { same?: boolean }).same)).toBeUndefined(); // reloaded
+		expect(await page.evaluate(() => caches.keys())).toEqual(['tick-9.9.9']);
+		await expect(page.locator('#timer-display')).toHaveText('12:00'); // the length came along
+	});
+
+	// A page with a controller, and a new version waiting for it.
+	async function withUpdateWaiting(page: import('@playwright/test').Page, context: import('@playwright/test').BrowserContext, path: string) {
+		await freezeAt(page, '2026-11-14T10:12:00');
+		await visit(page, path);
+		await page.evaluate(() => navigator.serviceWorker.ready.then(() => new Promise<void>((done) => {
+			if (navigator.serviceWorker.controller) return done();
+			navigator.serviceWorker.addEventListener('controllerchange', () => done(), { once: true });
+		})));
+		await context.addCookies([{ name: 'sw-version', value: '9.9.9', url: page.url() }]);
+		await page.evaluate(() => { (window as unknown as { same: boolean }).same = true; });
+		await page.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => r!.update()));
+		await expect.poll(() => page.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => !!r?.waiting))).toBe(true);
+	}
+	const same = (page: import('@playwright/test').Page) => page.evaluate(() => (window as unknown as { same?: boolean }).same);
+
+	test('waits while a window is open, and during a remote session', async ({ page, context }) => {
+		await withUpdateWaiting(page, context, '/#mins=7');
+		await page.keyboard.press('n'); // the queue window
+		await page.clock.runFor(5_000);
+		expect(await same(page)).toBe(true);
+		await page.locator('#next-cancel').click();
+		await menu(page);
+		await page.locator('#btn-remote').click(); // a remote session starts
+		await page.locator('#remote-modal-close').click();
+		await page.keyboard.press('Escape'); // the menu too
+		await page.clock.runFor(5_000);
+		expect(await same(page)).toBe(true); // a code is out there; a reload would drop it
+	});
+
+	test('a remote pad with a timer to control waits too', async ({ page, context }) => {
+		await withUpdateWaiting(page, context, '/#remote=ABCDEF');
+		await page.clock.runFor(5_000);
+		expect(await same(page)).toBe(true);
+	});
+
+});

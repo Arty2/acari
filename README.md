@@ -346,7 +346,17 @@ The **install** button in the menu adds Acari to the device as an app. The app o
 - In Chrome, Edge and other browsers with an install window, the button opens that window.
 - In Safari and Firefox, the button says where to look instead: **Share → Add to Home Screen** on an iPhone or iPad, or the browser's own menu.
 
-Installed or not, Acari keeps a copy of itself in the browser the first time it opens. After that, it opens with no internet connection. When a new version comes out, the copy is replaced the next time the page is opened online.
+Installed or not, Acari keeps a copy of itself in the browser the first time it opens. After that, it opens with no internet connection.
+
+When a new version comes out, the browser downloads it in the background. An open page also looks for a new version every 30 minutes. The new version does not interrupt anything. The page changes to it, by reloading itself, only when nothing is under way:
+
+- the timer is not running or paused, and does not count down to a time of day
+- clock mode, kiosk mode and **Black** are off
+- no window, menu or manual is open
+- there is no remote session: no remote pad connected, no code waiting for one, and no read-only screen following another
+- on a remote pad, the pad is not connected to a timer
+
+Until then, the page keeps working with the version it started with. The reload keeps the length on the screen, the session name, the queue, the theme and the sound.
 
 ---
 

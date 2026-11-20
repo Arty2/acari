@@ -1497,6 +1497,39 @@ renderDigits = rem => {
 
 $('blackout').addEventListener('dblclick', () => readOnly() ? toggleFullscreen() : liftBlackout());
 
+// ── Updating to a new version ──────────────────────────────────────
+// main.js reloads into a new version only when this says it's a good moment:
+// nothing under way that a reload would end. Not while a session is running,
+// paused or counting to a time; nor in clock mode, kiosk mode or under Black;
+// nor with a window, the menu or the manual open, or something being typed;
+// nor during a remote session of any kind.
+export const canUpdate = () => !isStarted() && !watchMode && !kioskMode && !blackout && role === 'solo'
+  && !isAnyModalOpen() && !isManualOpen() && !editingLabel && !keyBuf && !toolbar.classList.contains('visible');
+// What a reload would otherwise lose, kept for the reloaded page in this tab:
+// the length on screen (not saved anywhere), and the name, queue, theme and
+// sound as they are (a link's own, in the address, would come back instead).
+const RESUME_KEY = 'tick_resume';
+export function beforeUpdate() {
+  try {
+    sessionStorage.setItem(RESUME_KEY, JSON.stringify({
+      mins: toMins(totalSecs / 60), label: customLabel, queue: nextQueue, sound: soundMode,
+      theme: document.body.classList.contains('light') ? 'light' : 'dark', fromUrl: {...fromUrl},
+    }));
+  } catch {}
+}
+function resumeAfterUpdate() {
+  let r = null;
+  try { r = JSON.parse(sessionStorage.getItem(RESUME_KEY) ?? 'null'); sessionStorage.removeItem(RESUME_KEY); } catch {}
+  if (!r || typeof r !== 'object') return;
+  const mins = toMins(r.mins); if (mins) totalSecs = remaining = resumeVal = mins * 60;
+  if (typeof r.label === 'string') customLabel = r.label.slice(0, 32);
+  if (Array.isArray(r.queue)) nextQueue = r.queue.map(toEntry).filter(Boolean);
+  if (r.sound === 0 || r.sound === 1) soundMode = r.sound;
+  if (r.theme === 'light' || r.theme === 'dark') document.body.classList.toggle('light', r.theme === 'light');
+  if (r.fromUrl && typeof r.fromUrl === 'object') for (const k in fromUrl) if (typeof r.fromUrl[k] === 'boolean') fromUrl[k] = r.fromUrl[k];
+}
+resumeAfterUpdate();
+
 // ── Init ──────────────────────────────────────────────
 sessionQueue.addEventListener('click', e => { e.stopPropagation(); openNextModal(); });
 renderPresets(); renderSessionQueue(); applyState('idle'); showToolbar(); renderDigits(remaining);

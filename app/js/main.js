@@ -18,11 +18,38 @@ $('app-version').textContent = version;
 // address bar is always the one in effect.
 window.addEventListener('hashchange', () => { delete document.documentElement.dataset.ready; location.reload(); });
 
-await import(params.has('remote') ? './pad.js' : './timer.js');
+const part = await import(params.has('remote') ? './pad.js' : './timer.js');
 // The part is loaded and has drawn itself: the page can be used. (The load
 // event comes too early to say so — it doesn't wait for the import above.)
 document.documentElement.dataset.ready = '';
 
 // The service worker keeps a copy of the app, so it opens with no network.
 // Registered last: a page that failed to start shouldn't be the one cached.
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+//
+// A new version, once downloaded, waits (sw.js). This page lets it in and
+// reloads into it only at a good moment, as the part loaded above judges it
+// (part.canUpdate): never in the middle of a session, with a window open, or
+// during a remote session. Until then it carries on with its own copy. A
+// page left open for days never navigates, so it asks for news itself.
+const UPDATE_CHECK_MS = 30 * 60 * 1000, UPDATE_TRY_MS = 2000;
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').then(reg => {
+    // No registration (service workers refused, as in some private windows
+    // and in the tests): no updates to wait for.
+    if (!reg) return;
+    let asked = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!asked) return; // a first visit's worker taking charge: nothing to reload
+      delete document.documentElement.dataset.ready;
+      location.reload();
+    });
+    setInterval(() => {
+      // Only a new version for a page that has an old one (a controller).
+      if (asked || !reg.waiting || !navigator.serviceWorker.controller || !part.canUpdate?.()) return;
+      asked = true;
+      part.beforeUpdate?.();
+      reg.waiting.postMessage('skipWaiting');
+    }, UPDATE_TRY_MS);
+    setInterval(() => reg.update().catch(() => {}), UPDATE_CHECK_MS);
+  }).catch(() => {});
+}
