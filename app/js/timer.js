@@ -161,16 +161,16 @@ const playPing     = () => playBell(1047, 1.2, 0.35);
 
 // A factory whistle, from a long press on the pad's Bell: the shift whistle,
 // one big steam pipe. Made here like the bell, with Web Audio, not a
-// recording. The steam opens and the note climbs up into pitch, then holds
-// steady and even to the end, where it stops on the same note with a short
-// fade. No detuned second voice: its slow beat made the loudness throb.
-// Noise is the rush of steam. Loud: a compressor lets it sit near full
-// volume without clipping. About 3 s.
+// recording. A short blast, like a horn: the note comes up to pitch quickly,
+// holds steady and even, and stops on the same note with a short fade. Only
+// a trace of waver, and no detuned second voice (its slow beat made the
+// loudness throb). Noise is the rush of steam. Loud: a compressor lets it
+// sit near full volume without clipping. About 1.6 s.
 function playWhistle(vol = 0.9) {
   try {
     const ctx = getCtx();
     const go = () => {
-      const t = ctx.currentTime, f = 349, up = 0.5, hold = 2.4, down = 0.2, end = t + up + hold + down;
+      const t = ctx.currentTime, f = 349, up = 0.2, hold = 1.25, down = 0.15, end = t + up + hold + down;
       const master = ctx.createGain(), body = ctx.createBiquadFilter(), squash = ctx.createDynamicsCompressor();
       body.type = 'lowpass'; body.frequency.value = 2600; body.Q.value = 1.2; // the pipe's hollow tone
       squash.threshold.value = -18; squash.ratio.value = 6; squash.attack.value = 0.01; squash.release.value = 0.2;
@@ -181,14 +181,15 @@ function playWhistle(vol = 0.9) {
       master.gain.exponentialRampToValueAtTime(vol, t + up);
       master.gain.setValueAtTime(vol, t + up + hold);
       master.gain.linearRampToValueAtTime(0, end);
-      // A slow waver in pitch, as the steam pressure moves.
+      // A trace of waver in pitch, as the steam pressure moves: just enough
+      // that it doesn't sound like a test tone.
       const lfo = ctx.createOscillator(), depth = ctx.createGain();
-      lfo.frequency.value = 4.5; depth.gain.value = f * 0.003; lfo.connect(depth); // a slight waver, even to the end
+      lfo.frequency.value = 4.5; depth.gain.value = f * 0.0008; lfo.connect(depth);
       lfo.start(t); lfo.stop(end + 0.05);
       for (const [ratio, type, level] of [[1, 'sawtooth', 0.45], [2, 'square', 0.08]]) {
         const osc = ctx.createOscillator(), g = ctx.createGain(), fr = f * ratio;
         osc.type = type;
-        osc.frequency.setValueAtTime(fr * 0.78, t);
+        osc.frequency.setValueAtTime(fr * 0.85, t);
         osc.frequency.exponentialRampToValueAtTime(fr, t + up);
         depth.connect(osc.frequency);
         g.gain.value = level;
