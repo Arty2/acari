@@ -146,13 +146,21 @@ test('running past zero by hand hands over to the queue', async ({ page }) => {
 	await expect(digits(page)).toHaveText('04:58');
 });
 
-test('holding the sound button rings the bell without changing the setting', async ({ page }) => {
+test('holding the sound button rings the theater bells without changing the setting', async ({ page }) => {
+	await page.addInitScript(() => {
+		const w = window as unknown as { crystal: number };
+		w.crystal = 0;
+		const start = OscillatorNode.prototype.start;
+		OscillatorNode.prototype.start = function (when?: number) { if (this.frequency.value > 1500) w.crystal++; return start.call(this, when); };
+	});
 	await open(page);
 	await menu(page);
 	await page.locator('#btn-sound').hover();
 	await page.mouse.down();
-	await page.clock.runFor(900);
+	await page.clock.runFor(1_100);
 	await page.mouse.up();
+	await page.clock.runFor(100);
+	expect(await page.evaluate(() => (window as unknown as { crystal: number }).crystal)).toBeGreaterThan(0); // the theater bells
 	await expect(page.locator('#btn-sound')).toHaveAttribute('aria-pressed', 'false');
 	await page.locator('#btn-sound').click(); // a plain click still cycles
 	await expect(page.locator('#btn-sound')).toHaveAttribute('aria-pressed', 'true');
@@ -360,4 +368,20 @@ test('Escape on a countdown to a time goes back to the session\'s length', async
 	await page.keyboard.press('Escape');
 	await expect(digits(page)).toHaveText('25:00'); // not frozen at 18:00
 	await expect(digits(page)).toHaveClass(/s-idle/);
+});
+
+test('a loaded session says NEXT without its length, which the time under it shows; clock mode hides the session\'s name', async ({ page }) => {
+	await open(page, '#mins=10&label=' + encodeURIComponent('10 min') + '&next=10');
+	await page.keyboard.press('Space');
+	await page.clock.runFor(1_000);
+	await expect(page.locator('#session-label')).toHaveText('10 min');
+	await menu(page);
+	await page.locator('#btn-clock-watch').click();
+	await expect(page.locator('#session-label')).toBeHidden(); // empty: the clock is the whole face
+	await page.locator('#btn-clock-watch').click();
+	await expect(page.locator('#session-label')).toHaveText('10 min'); // back with the timer
+	await page.keyboard.press('Escape');
+	await page.keyboard.press('Control+Enter'); // the next session, which has no name
+	await expect(page.locator('#label-text')).toHaveText('▶ NEXT');
+	await expect(digits(page)).toHaveText('10:00');
 });

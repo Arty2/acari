@@ -320,7 +320,7 @@ On a computer, kiosk mode also fills the whole screen and keeps the screen from 
 
 The **sound** button (or `Insert`) turns the bell at the end on or off. When it is on, a bell rings once when the time runs out. The button shows a bell, in amber, while the sound is on. It shows a single slash while the sound is off.
 
-`` ` `` rings the bell at any time. Holding down the **sound** button does the same.
+`` ` `` rings the bell at any time. Holding down the **sound** button for about one second rings a theater bell three times, as holding **Bell** on a remote pad does. It does not change the setting.
 
 ---
 

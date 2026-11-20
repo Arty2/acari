@@ -56,6 +56,10 @@
     <!-- Start or pause: one button that says what a press will do. -->
     <button class="tb-btn" id="btn-start"><span class="ico ico-play" aria-hidden="true"></span><span class="lbl">start</span></button>
     <button class="tb-btn" id="btn-next"><span class="ico ico-play" aria-hidden="true"></span><span class="lbl">queue</span></button>
+  </div>
+  <!-- The queue's previous and next session: a group of their own (on a
+       phone, a row of their own). -->
+  <div class="tb-group" id="tb-nav">
     <button class="tb-btn" id="btn-q-prev" aria-label="Previous session"><span class="ico ico-prev" aria-hidden="true"></span>prev</button>
     <button class="tb-btn" id="btn-q-next" aria-label="Next session"><span class="ico ico-play" aria-hidden="true"></span>next</button>
   </div>
@@ -172,7 +176,7 @@
       <li><kbd>Ctrl+&#x2191;</kbd> and <kbd>Ctrl+&#x2193;</kbd> load the previous or the next preset.</li>
       <li><kbd>N</kbd> opens the queue. <kbd>W</kbd> opens the warnings.</li>
       <li><kbd>Delete</kbd> or <kbd>Backspace</kbd> changes the name of the session.</li>
-      <li><kbd>`</kbd> rings the bell. <kbd>Insert</kbd> turns the bell at the end on or off.</li>
+      <li><kbd>`</kbd> rings the bell. <kbd>Insert</kbd> turns the bell at the end on or off. Holding the <strong>sound</strong> button for one second rings the theater bells.</li>
       <li><kbd>Page Up</kbd> turns kiosk mode on or off. <kbd>Page Down</kbd> changes the theme.</li>
       <li><kbd>End</kbd> resets the timer. <kbd>Home</kbd> opens this manual. <kbd>Tab</kbd> opens the menu.</li>
       <li><kbd>Esc</kbd> closes the menu or a window. If none is open, it does the first of these that applies: it lifts <strong>Black</strong>; it hides a message from a remote; it stops a countdown to a time of day; it leaves clock mode; it leaves kiosk mode.</li>

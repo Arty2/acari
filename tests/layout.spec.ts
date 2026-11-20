@@ -76,7 +76,8 @@ test.describe('on a phone', () => {
 	test.use({ viewport: { width: 390, height: 700 }, hasTouch: true });
 
 	test('a menu row too long for the screen scrolls, from its first button to its last', async ({ page }) => {
-		await open(page, '#next=Talk>10'); // start, prev and next make the row long
+		await page.setViewportSize({ width: 300, height: 700 }); // narrow enough that reset's row is too long
+		await open(page, '#next=Talk>10');
 		await menu(page);
 		const row = page.locator('.tb-group', { has: page.locator('#btn-reset') });
 		const edges = () =>
@@ -327,7 +328,8 @@ const capFit = (btn: import('@playwright/test').Locator) => btn.evaluate((b) => 
 test('the menu: reset has two triangles pointing back, then timer (or clock), start, queue, prev and next', async ({ page }) => {
 	await open(page);
 	await menu(page);
-	await expect(page.locator('#btn-reset').locator('xpath=..').locator('.tb-btn:visible')).toHaveText(['reset', 'timer', 'start', 'queue', 'prev', 'next']);
+	await expect(page.locator('#btn-reset').locator('xpath=..').locator('.tb-btn:visible')).toHaveText(['reset', 'timer', 'start', 'queue']);
+	await expect(page.locator('#tb-nav .tb-btn')).toHaveText(['prev', 'next']); // a group of their own
 	await expect(page.locator('#btn-warn')).toBeHidden(); // out of the menu for now
 	const reset = await capFit(page.locator('#btn-reset'));
 	await expect(page.locator('#btn-reset .ico')).toHaveClass(/ico-rewind/);

@@ -288,7 +288,8 @@ function applyState(s, transientMs) {
       case 'run':  case 'warn': case 'warn2': labelEl.textContent = ''; break;
       case 'pause': labelEl.textContent = 'PAUSED'; break;
       case 'ot':    labelEl.textContent = 'OVERTIME'; break;
-      case 'next':  labelEl.textContent = `\u25B6 NEXT: ${fmt(totalSecs)}`; labelSub.textContent = startHint(); break;
+      // Not the length: the time under it, not yet started, already shows it.
+      case 'next':  labelEl.textContent = '\u25B6 NEXT'; labelSub.textContent = startHint(); break;
       case 'until': labelEl.textContent = untilLabel; labelSub.textContent = startHint(); break;
       case 'watch': labelEl.textContent = ''; break;
     }
@@ -615,6 +616,9 @@ function toggleWatchMode() {
   btnCW.querySelector('.lbl').textContent = watchMode ? 'clock' : 'timer';
   btnCW.querySelector('.ico').className = 'ico ' + (watchMode ? 'ico-clock' : 'ico-timer');
   renderTbButtons();
+  // The clock is the whole face: no session name under it (a name like
+  // "10 min" read as a length there). applyState() puts it back after.
+  sessionLabelEl.textContent = watchMode ? '' : customLabel;
   if (watchMode) {
     preWatchRunning = running;
     display.style.color = 'var(--c-watch)'; display.className = 's-watch';
@@ -990,8 +994,10 @@ tbBtn('btn-clock-watch',  toggleWatchMode);
 app.addEventListener('dblclick', e => { if (!isUIChrome(e.target)) readOnly() ? toggleFullscreen() : toggleKiosk(); });
 
 ;(()=>{
+  // Held for a second: the theater bells, as from the pad's Bell; the
+  // setting is left as it was.
   const el=$('btn-sound'); let tid=null, fired=false;
-  const start  = ()=>{fired=false;tid=setTimeout(()=>{tid=null;fired=true;playOTBell();},600);};
+  const start  = ()=>{fired=false;tid=setTimeout(()=>{tid=null;fired=true;playCallBells();},1000);};
   const cancel = ()=>{clearTimeout(tid);tid=null;};
   el.addEventListener('touchstart',start,{passive:true}); el.addEventListener('mousedown',start);
   el.addEventListener('touchend',cancel,{passive:true});  el.addEventListener('mouseup',cancel);

@@ -483,12 +483,11 @@ kbd{background:var(--fg);color:var(--bg);padding:0.08em 0.4em;font-family:var(--
 .ico-rewind{aspect-ratio:1.5;clip-path:polygon(50% 0,0 50%,50% 100%,50% 50%,100% 100%,100% 0,50% 50%)}
 /* Target: the queue's triangle, running into a bar at its tip. */
 .ico-target{aspect-ratio:1;clip-path:polygon(0 0,76% 50%,76% 0,100% 0,100% 100%,76% 100%,76% 50%,0 100%)}
-/* Clock and stopwatch: the same disc, with the hands cut out of it. The clock
-   has an hour and a minute hand. The stopwatch has one hand, and two buttons
-   on its rim at 45 degrees left and right of the top; its disc is a little
-   smaller so that, buttons included, it is the same height. */
-.ico-clock{aspect-ratio:1;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M12 0a12 12 0 1 0 0 24a12 12 0 1 0 0-24zM10.5 4h3v6.5H18v3h-7.5z'/%3E%3C/svg%3E") center/contain no-repeat}
-.ico-timer{aspect-ratio:1.05;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='1 3 22 21'%3E%3Cpath fill-rule='evenodd' d='M12 4a10 10 0 1 0 0 20a10 10 0 1 0 0-20zM10.5 7h3v8.5h-3z'/%3E%3Crect x='-2.6' y='-1.6' width='5.2' height='3.2' transform='translate(20 6) rotate(45)'/%3E%3Crect x='-2.6' y='-1.6' width='5.2' height='3.2' transform='translate(4 6) rotate(-45)'/%3E%3C/svg%3E") center/contain no-repeat}
+/* Clock and timer, the same size. The clock is an outline, a ring with an
+   hour and a minute hand inside. The timer is a filled disc with one hand
+   cut out of it. */
+.ico-clock{aspect-ratio:1;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M12 0a12 12 0 1 0 0 24a12 12 0 1 0 0-24zM12 3a9 9 0 1 1 0 18a9 9 0 1 1 0-18zM10.5 5.5h3v5H17v3h-6.5z'/%3E%3C/svg%3E") center/contain no-repeat}
+.ico-timer{aspect-ratio:1;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M12 0a12 12 0 1 0 0 24a12 12 0 1 0 0-24zM10.5 4h3v9h-3z'/%3E%3C/svg%3E") center/contain no-repeat}
 /* Prev: the same triangle, pointing back. */
 .ico-prev{aspect-ratio:0.85;clip-path:polygon(100% 0,0 50%,100% 100%)}
 .ico-play{aspect-ratio:0.85;clip-path:polygon(0 0,100% 50%,0 100%)}
