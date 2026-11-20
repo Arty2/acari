@@ -159,6 +159,40 @@ const playDampBell = () => playBell(440, 0.7, 0.28);
 const playOTBell   = () => playBell(220, 4.0, 0.55);
 const playPing     = () => playBell(1047, 1.2, 0.35);
 
+// A train whistle, from a long press on the pad's Bell: three pipes sounding
+// a chord, as a steam chime does, each sliding up into pitch as the steam
+// comes on, with the rush of air under them. About two seconds.
+function playWhistle(vol = 0.3) {
+  try {
+    const ctx = getCtx();
+    const go = () => {
+      const t = ctx.currentTime, end = t + 1.8;
+      const master = ctx.createGain(), soft = ctx.createBiquadFilter();
+      soft.type = 'lowpass'; soft.frequency.value = 2400; // takes the buzz off the sawtooths
+      master.connect(soft); soft.connect(ctx.destination);
+      master.gain.setValueAtTime(0, t);
+      master.gain.linearRampToValueAtTime(vol, t + 0.15);
+      master.gain.setValueAtTime(vol, end - 0.35);
+      master.gain.linearRampToValueAtTime(0, end);
+      for (const f of [311, 370, 466]) {
+        const osc = ctx.createOscillator(), g = ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(f * 0.94, t);
+        osc.frequency.exponentialRampToValueAtTime(f, t + 0.25);
+        g.gain.value = 0.12;
+        osc.connect(g); g.connect(master); osc.start(t); osc.stop(end + 0.05);
+      }
+      // The air: noise, narrowed to a hiss around the pipes.
+      const buf = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * 2), ctx.sampleRate), data = buf.getChannelData(0);
+      for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+      const air = ctx.createBufferSource(), band = ctx.createBiquadFilter(), ag = ctx.createGain();
+      air.buffer = buf; band.type = 'bandpass'; band.frequency.value = 1200; band.Q.value = 0.8; ag.gain.value = 0.25;
+      air.connect(band); band.connect(ag); ag.connect(master); air.start(t); air.stop(end + 0.05);
+    };
+    ctx.state === 'running' ? go() : ctx.resume().then(go).catch(() => {});
+  } catch {}
+}
+
 // ── Utilities ─────────────────────────────────────────
 const COLON_RE = /:/g;
 const withColons = s => s.replace(COLON_RE, '<span class="colon">:</span>');
@@ -1132,6 +1166,7 @@ function execRemoteCmd(cmd) {
   if (cmd === 'pause') { if (running) pauseTimer(); return; }
   if (cmd === 'reset') { fullReset(); return; }
   if (cmd === 'bell')  { playOTBell(); remoteTransport?.send({type:'ring'}); return; }
+  if (cmd === 'whistle') { playWhistle(); remoteTransport?.send({type:'whistle'}); return; }
   if (cmd === 'black') { setBlackout(!blackout); return; }
   if (cmd === 'watch') { toggleWatchMode(); return; }
   if (cmd === 'theme') { toggleTheme(); return; }
@@ -1189,6 +1224,7 @@ function startMirror(code, peerTaken) {
     if (msg.type === 'state') adoptSnap(msg);
     if (msg.type === 'show')  showOpMsg(typeof msg.text === 'string' ? msg.text.slice(0, 40) : '');
     if (msg.type === 'ring')  playOTBell();
+    if (msg.type === 'whistle') playWhistle();
   });
   mirrorTid = setInterval(() => {
     const quiet = Date.now() - (mirrorHeardAt || mirrorSince);

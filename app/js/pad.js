@@ -129,8 +129,30 @@ function sendCmd(cmd) {
 }
 
 document.querySelectorAll('.rc-btn[data-rc]').forEach(btn => {
-  btn.addEventListener('click', () => { haptic(); sendCmd(btn.dataset.rc); });
+  btn.addEventListener('click', () => {
+    if (btn.dataset.held) { delete btn.dataset.held; return; } // a long press has had its say
+    haptic(); sendCmd(btn.dataset.rc);
+  });
 });
+// Bell, held for a second: a train whistle instead. The release that ends
+// the hold then doesn't ring the bell as well.
+const HOLD_MS = 1000;
+{
+  const bell = document.querySelector('.rc-btn[data-rc="bell"]');
+  let tid = null;
+  const cancel = () => { clearTimeout(tid); tid = null; };
+  bell.addEventListener('pointerdown', () => {
+    cancel(); delete bell.dataset.held;
+    tid = setTimeout(() => {
+      tid = null; bell.dataset.held = '1';
+      try { navigator.vibrate?.([60, 40, 60]); } catch {}
+      sendCmd('whistle');
+    }, HOLD_MS);
+  });
+  for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) bell.addEventListener(ev, cancel);
+  // A held finger on a phone would otherwise open the page's context menu.
+  bell.addEventListener('contextmenu', e => e.preventDefault());
+}
 
 // The queue box follows the kiosk's queue until someone starts editing it;
 // Set sends it back, and an empty box clears the queue.

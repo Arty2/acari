@@ -189,6 +189,8 @@ Its buttons reset, switch the timer screen to its clock, start or pause (one but
 - The queue box shows the current queue, written as described in [Writing a queue](#writing-a-queue), such as `Talk>25|QA>[14:30]`. Changing it and pressing **Set** changes the queue; emptying it and pressing **Set** clears the queue. **Queue** opens the same queue window as on the timer screen, with the current session's name and length, so a countdown to a time of day can be set from the pad too.
 - **Theme**, left of **Black**, switches the timer screen between the dark and the light theme. The frame on the pad follows.
 
+Holding **Bell** down for about a second blows a train whistle on the timer screen instead of ringing the bell.
+
 On phones, the buttons vibrate when pressed.
 
 The remote pad has a message box, with its button beside it. A message typed there appears on the timer screen in large letters on an orange band above the time, in the theme's background colour (dark in the dark theme, light in the light one), and stays until it is hidden. The time gets smaller while the message shows, so both can be read. It can tell the speaker, for example, to finish soon. While the message is up, every pad shows it too, inside the frame above the time. The button is greyed out until something is typed, and then reads **Send** in orange. Once the timer screen shows what is in the box (or the box is empty while a message is up), it reads **Hide**, which takes the message down. The box keeps its text, so the same message can be sent again.

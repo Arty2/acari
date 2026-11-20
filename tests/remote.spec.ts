@@ -1303,3 +1303,36 @@ test('on a wider phone the queue box, Set and Queue share one row, on the grid',
 	expect(Math.abs(set.x - m5.x)).toBeLessThan(1);
 	expect(Math.abs(queue.x - p10.x)).toBeLessThan(1);
 });
+
+test('Bell held for a second on the pad blows a train whistle on the kiosk, and doesn\'t ring the bell too', async ({ page, context }) => {
+	await page.addInitScript(() => {
+		const w = window as unknown as { sounds: string[] };
+		w.sounds = [];
+		const start = OscillatorNode.prototype.start;
+		OscillatorNode.prototype.start = function (when?: number) {
+			w.sounds.push(this.type); // the bell is sines, the whistle sawtooths
+			return start.call(this, when);
+		};
+	});
+	const code = await hostWithRemote(page);
+	const pad = await padFor(context, code);
+	const sounds = async () => {
+		await page.clock.runFor(100);
+		return page.evaluate(() => { const w = window as unknown as { sounds: string[] }; const s = [...new Set(w.sounds)]; w.sounds = []; return s; });
+	};
+	const bell = pad.locator('[data-rc="bell"]');
+	await bell.click(); // a press: the bell
+	expect(await sounds()).toEqual(['sine']);
+
+	const box = (await bell.boundingBox())!;
+	await pad.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+	await pad.mouse.down();
+	await pad.clock.runFor(500); // not long enough yet
+	expect(await sounds()).toEqual([]);
+	await pad.clock.runFor(600);
+	await pad.mouse.up();
+	expect(await sounds()).toEqual(['sawtooth']); // the whistle, and no bell after it
+
+	await bell.click(); // and the next press is a bell again
+	expect(await sounds()).toEqual(['sine']);
+});
