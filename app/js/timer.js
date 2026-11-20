@@ -164,19 +164,37 @@ const playPing     = () => playBell(1047, 1.2, 0.35);
 // with Web Audio, not a recording. A small, bright bell (a few inharmonic
 // partials, as a metal bell has) is struck by a hammer about 18 times a
 // second: each strike brings the sound up and it starts to die away before
-// the next, which is the bell's "brrring". Three rings of 0.8 s, 0.4 s
-// apart; the last one rings on a little. Loud: a compressor lets it sit
-// near full volume without clipping. About 3.4 s.
+// the next, which is the bell's "brrring". Three rings of 0.8 s, 0.8 s
+// apart, in a hall: a reverb whose room is made here too (decaying noise,
+// fed to a convolver), so the bell rings on into the gaps. Loud: a
+// compressor lets it sit near full volume without clipping. About 5 s
+// with the hall's tail.
 function playCallBells(vol = 0.9) {
   try {
     const ctx = getCtx();
     const go = () => {
-      const t0 = ctx.currentTime, f = 1240, RING = 0.8, GAP = 0.4, HZ = 18, TAIL = 0.6;
+      const t0 = ctx.currentTime, f = 1240, RING = 0.8, GAP = 0.8, HZ = 18, TAIL = 0.6;
       const squash = ctx.createDynamicsCompressor(), makeup = ctx.createGain(), soft = ctx.createBiquadFilter();
       squash.threshold.value = -18; squash.ratio.value = 6; squash.attack.value = 0.003; squash.release.value = 0.15;
       soft.type = 'lowpass'; soft.frequency.value = 7000; // the edge off the triangle waves
-      makeup.gain.value = 1.4;
-      soft.connect(squash); squash.connect(makeup); makeup.connect(ctx.destination);
+      makeup.gain.value = 1.55; // more than without the hall, which spreads the sound out
+      // The hall: two seconds of stereo noise dying away, darker as it goes
+      // (each sample averaged with the last, more so later), as a room's
+      // echoes are. The dry bell and the hall are mixed, then compressed.
+      const RT = 2.0, len = Math.ceil(ctx.sampleRate * RT), room = ctx.createBuffer(2, len, ctx.sampleRate);
+      for (let ch = 0; ch < 2; ch++) {
+        const d = room.getChannelData(ch); let last = 0;
+        for (let i = 0; i < len; i++) {
+          const x = i / len, smooth = 0.2 + 0.6 * x;
+          last = last * smooth + (Math.random() * 2 - 1) * (1 - smooth);
+          d[i] = last * Math.pow(1 - x, 2.5);
+        }
+      }
+      const hall = ctx.createConvolver(), dry = ctx.createGain(), wet = ctx.createGain();
+      hall.buffer = room; dry.gain.value = 0.8; wet.gain.value = 0.9;
+      soft.connect(dry); soft.connect(hall); hall.connect(wet);
+      dry.connect(squash); wet.connect(squash);
+      squash.connect(makeup); makeup.connect(ctx.destination);
       for (let r = 0; r < 3; r++) {
         const t = t0 + r * (RING + GAP), stop = t + RING + TAIL;
         const strikes = ctx.createGain();
