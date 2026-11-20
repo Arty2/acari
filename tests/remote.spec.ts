@@ -1592,3 +1592,21 @@ test('a length a pad sends that can\'t be read leaves a countdown to a time runn
 	await expect(page.locator('#timer-display')).toHaveClass(/s-until|s-run/);
 	void context;
 });
+
+test('in the preview, PAUSED and a message sit right above the time, as on the kiosk', async ({ page, context }) => {
+	const code = await hostWithRemote(page);
+	const pad = await padFor(context, code);
+	const both = async (ms: number) => { await together(page, ms); await together(pad, ms); };
+	await pad.locator('#rc-toggle').click();
+	await both(1_000);
+	await pad.locator('#rc-toggle').click(); // paused
+	await pad.locator('#rc-msg-input').fill('Two minutes');
+	await pad.locator('#rc-msg-send').click();
+	await both(600);
+	const box = async (sel: string) => (await pad.locator(sel).boundingBox())!;
+	const [word, msg, time, top] = [await box('#rc-state-label'), await box('#rc-msg-preview'), await box('#remote-state-display'), await box('#rc-preview #top-bar')];
+	expect(word.y + word.height).toBeLessThanOrEqual(msg.y + 1);
+	expect(msg.y + msg.height).toBeLessThanOrEqual(time.y + 1);
+	expect(time.y - (word.y + word.height)).toBeLessThan(msg.height + 30); // together, not apart
+	expect(word.y - (top.y + top.height)).toBeGreaterThan(10); // not pinned under the top line
+});

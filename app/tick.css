@@ -631,7 +631,8 @@ body.op-msg-on #timer-display:has(.disp-h){font-size:clamp(32px,min(15vw,26vh),2
   font-variant-numeric:tabular-nums;color:var(--c-idle);transition:color 0.25s;
   line-height:1;
 }
-#rc-time{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0.5rem}
+#rc-time{flex:1 1 auto;min-width:0;max-width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0.5rem}
+#rc-time > *{max-width:100%}
 /* While the kiosk is lost the pad's time is its own copy: the frame is dashed. */
 #rc-preview.lost{border-style:dashed}
 #remote-label-display{
