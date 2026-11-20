@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="version" content="0.4.1">
+<meta name="version" content="0.4.5">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
 <meta name="theme-color" content="#0a0a0a">
 <meta name="mobile-web-app-capable" content="yes">
@@ -18,12 +18,12 @@
 <link rel="modulepreload" href="js/queue.js">
 <link rel="modulepreload" href="js/transport.js">
 <link rel="modulepreload" href="js/qr.js">
+<link rel="modulepreload" href="js/queuewin.js">
 <link rel="modulepreload" href="js/timer.js">
 <script type="module" src="js/main.js"></script>
 </head>
 <body>
 
-<body>
 
 <div id="app">
   <div id="label-wrap" class="s-idle">
@@ -51,22 +51,37 @@
   <div class="tb-group" id="preset-buttons"></div>
   <div class="tb-group">
     <button class="tb-btn" id="btn-reset"><span class="ico ico-rewind" aria-hidden="true"></span>reset</button>
-    <button class="tb-btn" id="btn-clock-watch"><span class="ico ico-clock" aria-hidden="true"></span><span class="lbl">clock</span></button>
-    <button class="tb-btn until-set" id="btn-until-active" style="display:none"><span class="ico ico-target" aria-hidden="true"></span><span class="lbl">target: &#x2014;</span></button>
-    <button class="tb-btn" id="btn-until-open"><span class="ico ico-target" aria-hidden="true"></span>target</button>
-    <button class="tb-btn" id="btn-next"><span class="ico ico-play" aria-hidden="true"></span><span class="lbl">queue: &#x2014;</span></button>
+    <!-- Names the face on screen: timer, or clock; a press switches. -->
+    <button class="tb-btn" id="btn-clock-watch"><span class="ico ico-timer" aria-hidden="true"></span><span class="lbl">timer</span></button>
+    <!-- Start or pause: one button that says what a press will do. -->
+    <button class="tb-btn" id="btn-start"><span class="ico ico-play" aria-hidden="true"></span><span class="lbl">start</span></button>
+    <button class="tb-btn" id="btn-next"><span class="ico ico-play" aria-hidden="true"></span><span class="lbl">queue</span></button>
+  </div>
+  <!-- The queue's previous and next session: a group of their own (on a
+       phone, a row of their own). -->
+  <div class="tb-group" id="tb-nav">
+    <button class="tb-btn" id="btn-q-prev" aria-label="Previous session"><span class="ico ico-prev" aria-hidden="true"></span>prev</button>
+    <button class="tb-btn" id="btn-q-next" aria-label="Next session"><span class="ico ico-play" aria-hidden="true"></span>next</button>
   </div>
   <div class="tb-group">
     <button class="tb-btn" id="btn-theme">theme</button>
-    <button class="tb-btn" id="btn-warn">warn</button>
+    <!-- Black (white in the light theme): covers the screen, as from a pad. -->
+    <button class="tb-btn" id="btn-black" aria-pressed="false"><span class="ico ico-stop" aria-hidden="true"></span><span class="lbl">black</span></button>
+    <!-- Out of the menu for now; W still opens the warnings. -->
+    <button class="tb-btn" id="btn-warn" hidden>warn</button>
     <button class="tb-btn" id="btn-sound" aria-pressed="false"><span class="ico ico-bell-off" aria-hidden="true"></span><span class="lbl">sound</span></button>
   </div>
-  <!-- The last row: share and install on its left edge, the rest on its right. -->
-  <div class="tb-group tb-last">
-    <button class="tb-btn" id="btn-share">share</button>
-    <button class="tb-btn" id="btn-install">install</button>
-    <button class="tb-btn" id="btn-remote">remote</button>
-    <button class="tb-btn" id="btn-fullscreen">kiosk</button>
+  <!-- The last row, on a line of its own and only as wide as it needs:
+       install apart, then share beside remote and kiosk. -->
+  <div class="tb-row">
+    <div class="tb-group" id="tb-install">
+      <button class="tb-btn" id="btn-install">install</button>
+    </div>
+    <div class="tb-group tb-last">
+      <button class="tb-btn" id="btn-share">share</button>
+      <button class="tb-btn" id="btn-remote">remote</button>
+      <button class="tb-btn" id="btn-fullscreen">kiosk</button>
+    </div>
   </div>
 </div>
 
@@ -78,36 +93,22 @@
   <div class="modal-box" style="gap:0.7rem">
     <div class="modal-title">Queue</div>
     <div>
-      <label style="font-size:10px;letter-spacing:0.22em;color:var(--dim);text-transform:uppercase;display:block;margin-bottom:0.3rem">Current session</label>
-      <input type="text" id="queue-current-label" class="modal-input" placeholder="Label" maxlength="32" style="width:100%">
+      <label class="qw-head" for="queue-current-label">Current session</label>
+      <!-- Its name, and its length: minutes, or HH:MM to count down to a time
+           of day. Laid out as a queue row, so its fields line up with the
+           ones below. -->
+      <div class="qr-row qw-current">
+        <input type="text" id="queue-current-label" class="modal-input qw-name" placeholder="Name" maxlength="32" aria-label="Current session's name">
+        <input type="text" id="queue-current-len" class="modal-input qw-len" placeholder="min" autocomplete="off" spellcheck="false" title="Minutes, or HH:MM for a time of day" aria-label="Current session's length">
+      </div>
     </div>
-    <div>
-      <label style="font-size:10px;letter-spacing:0.22em;color:var(--dim);text-transform:uppercase;display:block;margin-bottom:0.3rem">Up next</label>
+    <div class="qw-next">
+      <label class="qw-head">Next sessions</label>
       <div id="queue-list"></div>
-      <button class="modal-btn" id="queue-add" style="margin-top:0.4rem">+ Add</button>
     </div>
     <div class="modal-actions">
       <button class="modal-btn" id="next-cancel">Cancel</button>
-      <button class="modal-btn primary-next" id="next-set">Done</button>
-    </div>
-  </div>
-</div>
-
-<div id="until-modal" class="modal-overlay">
-  <div class="modal-box">
-    <div class="modal-title">Countdown to time</div>
-    <div id="until-preview" class="modal-preview until-col dim">&#x2014;</div>
-    <div style="display:flex;align-items:center;justify-content:center;gap:0.3rem">
-      <input type="number" id="until-hour" class="modal-input" min="0" max="23" placeholder="HH"
-        style="width:72px;text-align:center;font-size:28px;font-weight:700;padding:0.4rem 0.3rem;letter-spacing:0">
-      <span style="font-size:32px;font-weight:900;color:var(--dim);line-height:1;margin-bottom:0.1rem">:</span>
-      <input type="number" id="until-min" class="modal-input" min="0" max="59" placeholder="MM"
-        style="width:72px;text-align:center;font-size:28px;font-weight:700;padding:0.4rem 0.3rem;letter-spacing:0">
-    </div>
-    <div class="modal-actions">
-      <button class="modal-btn danger" id="until-clear">Clear</button>
-      <button class="modal-btn" id="until-cancel">Cancel</button>
-      <button class="modal-btn primary-until" id="until-set">Set</button>
+      <button class="modal-btn primary-next" id="next-set">OK</button>
     </div>
   </div>
 </div>
@@ -152,127 +153,156 @@
 </div>
 
 <div id="manual">
-  <div id="manual-h1-fixed"><h1>Manual</h1></div>
-  <button id="manual-close">close</button>
+  <!-- The title and the X on one line, as wide as the text under them. -->
+  <div id="manual-h1-fixed"><div class="manual-bar"><h1>Manual</h1><button id="manual-close" aria-label="Close manual">&#x2715;</button></div></div>
   <div id="manual-inner">
     <p class="manual-app">Acari <span id="manual-version"></span></p>
-    <p>Acari is a countdown timer, the successor to <a href="https://heracl.es/tick">/tick</a>. People use it to keep time during talks, live streams, meetings and stage events. It can be installed, and works without the internet.</p>
-    <p class="manual-links">Live: <a href="https://acari.vercel.app">acari.vercel.app</a> &#xB7; Source: <a href="https://github.com/Arty2/acari">github.com/Arty2/acari</a> &#xB7; Website: <a href="https://heracl.es/tick">heracl.es/tick</a></p>
+    <p>This is Acari, a countdown timer. It runs in a web browser. It keeps time at talks, live streams, meetings and shows. It can be installed like an app. After the first visit, it works without the internet.</p>
+    <p class="manual-links">Live: <a href="https://acari.vercel.app">acari.vercel.app</a> &#xB7; Source: <a href="https://github.com/Arty2/acari">github.com/Arty2/acari</a></p>
     <p class="manual-credit">Dialectic Acheiropoieton of Heracles Papatheodorou and&nbsp;Claude</p>
     <h2>Mouse and touch</h2>
     <ul>
-      <li>Click or tap to start. Click again to pause, and again to start.</li>
-      <li>In overtime, a click loads the next session, or resets the timer if the queue is empty.</li>
-      <li>Click or tap the list under the timer to open the queue.</li>
-      <li>Double-click or double-tap to turn kiosk mode on or off.</li>
-      <li>While running, the mouse wheel adds or takes away 1 minute.</li>
-      <li>While running, swipe &#x1F446; to add 10 minutes, &#x1F447; to take away 5, &#x1F448; to add 1, &#x1F449; to take away 1.</li>
+      <li>A click or a tap starts the timer. Another click pauses it. Another click starts it again.</li>
+      <li>When the time has run out, a click loads the next session. If the queue is empty, the click resets the timer.</li>
+      <li>A click on the list under the timer opens the queue.</li>
+      <li>A double-click or a double-tap turns kiosk mode on or off.</li>
+      <li>While the timer runs, the mouse wheel adds or takes away 1 minute.</li>
+      <li>While the timer runs, a swipe changes the time. A swipe <span class="mono-emoji">&#x1F446;</span> up adds 10 minutes. A swipe <span class="mono-emoji">&#x1F447;</span> down takes away 5. A swipe <span class="mono-emoji">&#x1F448;</span> left adds 1. A swipe <span class="mono-emoji">&#x1F449;</span> right takes away 1.</li>
     </ul>
     <h2>Keyboard</h2>
     <ul>
-      <li><kbd>Enter</kbd> starts again from the starting length. <kbd>Space</kbd> starts or pauses.</li>
-      <li>Type <kbd>0</kbd>&#x2013;<kbd>9</kbd>, then <kbd>Enter</kbd>, to set the length in minutes.</li>
+      <li><kbd>Space</kbd> starts or pauses the timer. <kbd>Enter</kbd> starts it again from the beginning.</li>
+      <li>Typing a number with <kbd>0</kbd>&#x2013;<kbd>9</kbd> and then pressing <kbd>Enter</kbd> sets the length in minutes.</li>
       <li><kbd>Ctrl+Enter</kbd> loads the next session now. It waits until it is started.</li>
-      <li><kbd>&#x2191;</kbd> adds 10 minutes, <kbd>&#x2193;</kbd> takes away 5, <kbd>&#x2190;</kbd> adds 1, <kbd>&#x2192;</kbd> takes away 1.</li>
-      <li><kbd>Ctrl+&#x2191;</kbd> and <kbd>Ctrl+&#x2193;</kbd> load the previous or next preset.</li>
-      <li><kbd>N</kbd> opens the queue. <kbd>U</kbd> opens the target time. <kbd>W</kbd> opens the warnings.</li>
-      <li><kbd>Delete</kbd> or <kbd>Backspace</kbd> changes the session name.</li>
-      <li><kbd>`</kbd> rings the bell. <kbd>Insert</kbd> turns the bell at the end on or off.</li>
+      <li><kbd>&#x2191;</kbd> adds 10 minutes. <kbd>&#x2193;</kbd> takes away 5. <kbd>&#x2190;</kbd> adds 1. <kbd>&#x2192;</kbd> takes away 1.</li>
+      <li><kbd>Ctrl+&#x2191;</kbd> and <kbd>Ctrl+&#x2193;</kbd> load the previous or the next preset.</li>
+      <li><kbd>N</kbd> opens the queue. <kbd>W</kbd> opens the warnings.</li>
+      <li><kbd>Delete</kbd> or <kbd>Backspace</kbd> changes the name of the session.</li>
+      <li><kbd>`</kbd> rings the bell. <kbd>Insert</kbd> turns the bell at the end on or off. Holding the <strong>sound</strong> button for one second rings the theater bells.</li>
       <li><kbd>Page Up</kbd> turns kiosk mode on or off. <kbd>Page Down</kbd> changes the theme.</li>
-      <li><kbd>End</kbd> resets. <kbd>Home</kbd> opens this manual. <kbd>Tab</kbd> opens the menu.</li>
-      <li><kbd>Esc</kbd> closes the menu or a window. If none is open, it leaves target time, clock mode or kiosk mode.</li>
+      <li>The <strong>black</strong> button in the menu (<strong>white</strong> in the light theme) covers the screen. The menu button stays above the cover, to take it off again.</li>
+      <li><kbd>End</kbd> resets the timer. <kbd>Home</kbd> opens this manual. <kbd>Tab</kbd> opens the menu.</li>
+      <li><kbd>Esc</kbd> closes the menu or a window. If none is open, it does the first of these that applies: it lifts <strong>Black</strong>; it hides a message from a remote; it stops a countdown to a time of day; it leaves clock mode; it leaves kiosk mode.</li>
     </ul>
     <h2>Colours</h2>
     <ul>
-      <li><strong style="color:var(--c-idle)">Grey</strong> &#x2014; not started.</li>
-      <li><strong style="color:var(--c-run)">White</strong> &#x2014; running.</li>
-      <li><strong style="color:var(--c-warn)">Orange</strong> &#x2014; first warning (2 minutes left, or 5 for sessions over 10 minutes).</li>
-      <li><strong style="color:var(--c-warn)">Flashing orange</strong> &#x2014; second warning (1 minute left, at first).</li>
-      <li><strong style="color:var(--c-pause)">Amber</strong> &#x2014; paused.</li>
+      <li><strong style="color:var(--c-idle)">Grey</strong> &#x2014; the timer has not started.</li>
+      <li><strong style="color:var(--c-run)">White</strong> &#x2014; the timer is running.</li>
+      <li><strong style="color:var(--c-warn)">Orange</strong> &#x2014; the first warning. This is 2 minutes before the end, or 5 minutes for a session longer than 10 minutes.</li>
+      <li><strong style="color:var(--c-warn)">Flashing orange</strong> &#x2014; the second warning. At first this is 1 minute before the end.</li>
+      <li><strong style="color:var(--c-pause);opacity:0.6">Dim orange</strong>, with <strong>PAUSED</strong> &#x2014; the timer is paused.</li>
       <li><strong style="color:var(--c-ot)">Red</strong> &#x2014; overtime. The time has run out, and the timer counts up.</li>
-      <li><strong style="color:var(--c-reset)">Green</strong> &#x2014; just reset.</li>
+      <li><strong style="color:var(--c-reset)">Green</strong> &#x2014; the timer was just reset.</li>
       <li><strong style="color:var(--c-next)">Purple</strong> &#x2014; the next session is loaded.</li>
-      <li><strong style="color:var(--c-until)">Blue</strong> &#x2014; counting down to a time of day.</li>
+      <li><strong style="color:var(--c-until)">Blue</strong> &#x2014; the timer counts down to a time of day.</li>
       <li><strong style="color:var(--c-watch)">Teal</strong> &#x2014; clock mode.</li>
     </ul>
     <h2>Warnings</h2>
     <ul>
-      <li>The <strong>warn</strong> button (or <kbd>W</kbd>) sets two warning points, in seconds.</li>
-      <li>At the <strong>first warning</strong> the numbers turn orange. It comes 2 minutes before the end, or 5 minutes before the end of a session longer than 10 minutes. A number typed in the box is used instead; leaving the box empty goes back to this.</li>
-      <li>At the <strong>second warning</strong> the numbers also flash. At first this is 60 seconds (1 minute) before the end.</li>
-      <li>Setting a warning to 0 turns it off. The settings are saved.</li>
+      <li>The timer changes colour at two warning points. <kbd>W</kbd> sets them, in seconds.</li>
+      <li>At the <strong>first warning</strong>, the numbers turn orange. It comes 2 minutes before the end. For a session longer than 10 minutes, it comes 5 minutes before the end. A number typed in its box is used instead. An empty box goes back to 2 or 5 minutes.</li>
+      <li>At the <strong>second warning</strong>, the numbers also flash. At first this is 60 seconds (1 minute) before the end.</li>
+      <li>A warning set to 0 is turned off. The settings are saved.</li>
     </ul>
     <h2>Kiosk mode</h2>
     <ul>
-      <li>Kiosk mode hides the buttons and the menu. Only the time and the top line are shown.</li>
-      <li>Turn it on with the <strong>kiosk</strong> button, <kbd>Page Up</kbd>, or a double-click. Turn it off the same way, or with <kbd>Esc</kbd>.</li>
-      <li>On computers it also fills the screen and keeps the screen from going dark. On iPhones and iPads the address bar stays.</li>
+      <li>Kiosk mode hides the buttons and the menu. Only the time and the top line stay on the screen.</li>
+      <li>The <strong>kiosk</strong> button, <kbd>Page Up</kbd> or a double-click turns it on. The same things turn it off, and so does <kbd>Esc</kbd>.</li>
+      <li>On a computer, kiosk mode also fills the screen and keeps the screen from going dark. On an iPhone or iPad, the address bar stays.</li>
     </ul>
     <h2>Presets</h2>
     <ul>
-      <li>There are five presets in the menu. Click one to load it.</li>
-      <li>Hold a preset down, or right-click it, to change its name and length. An empty preset shows <strong>+</strong>.</li>
-      <li>Holding down <strong>reset</strong> for about one second removes everything Acari has saved.</li>
+      <li>A preset is a saved length. There are five presets in the menu. A click on one loads it.</li>
+      <li>Holding a preset down, or right-clicking it, changes its name and length. An empty preset shows <strong>+</strong>.</li>
+      <li>Holding down <strong>reset</strong> for about one second removes everything that Acari has saved.</li>
     </ul>
     <h2>Queue</h2>
     <ul>
-      <li>The queue is a list of sessions that run one after another. Open it with <strong>queue</strong>, the list under the timer, or <kbd>N</kbd>.</li>
-      <li>Each session has a name and a length in minutes, or a time of day written <code>[14:30]</code> to count down to it. The list shows the next three sessions (<strong>&#x2026;</strong> means there are more): each one's name, a triangle and its length; a session with a time of day shows a triangle with a bar, the time left until then, and that time in brackets. <strong>+ Add</strong> adds one, <strong>&#xD7;</strong> removes one, and dragging a row changes the order.</li>
-      <li>As text (in a link or the remote's queue box), sessions are separated by <code>|</code>: <code>Talk&gt;25|Break&gt;5|Panel&gt;[14:30]</code>. A <code>|</code> in a name is written <code>\|</code>.</li>
-      <li>When a session ends, the next one starts by itself. <kbd>Ctrl+Enter</kbd> loads it sooner.</li>
+      <li>The queue is a list of sessions. They run one after another. When a session ends, the next one starts by itself. <kbd>Ctrl+Enter</kbd> loads it sooner.</li>
+      <li>The <strong>queue</strong> button, the list under the timer, or <kbd>N</kbd> opens the queue window.</li>
+      <li>The first row of the window is the <strong>current session</strong>: the one on the screen. It has a name and a length.</li>
+      <li>Under it are the <strong>next sessions</strong>. Each one has a name and a length. A length is a number of minutes, such as <code>25</code>. It can also be a time of day, such as <code>14:30</code>. Then the session counts down to that time.</li>
+      <li>The last row is empty. Typing into it adds a session, and a new empty row appears. A name with no length gets 10 minutes.</li>
+      <li><strong>&#xD7;</strong> removes a session. Dragging a row moves it. On a touch screen, the row is dragged by its handle. <strong>OK</strong> saves the changes.</li>
+      <li>A length that cannot be read is outlined in red. The window stays open until it is fixed.</li>
+      <li>The list under the timer shows the next three sessions. <strong>&#x2026;</strong> means that there are more. Each row shows a name, a triangle and a length. A session that counts down to a time of day shows a triangle with a bar, the time left, and the time in brackets.</li>
+      <li>A queue can also be written as text, for example in a link or in the remote's queue box. Sessions are separated by <code>|</code>, and a time of day goes in brackets: <code>Talk&gt;25|Break&gt;5|Panel&gt;[14:30]</code>. A <code>|</code> in a name is written <code>\|</code>.</li>
     </ul>
     <h2>Target time</h2>
     <ul>
-      <li>The <strong>target</strong> button (or <kbd>U</kbd>) counts down to a time of day, in the 24-hour clock. If that time has passed today, it counts down to tomorrow.</li>
+      <li>The timer can count down to a time of day. To do this, write the time as the length of the current session in the queue window, for example <code>14:30</code>. The time uses the 24-hour clock. <code>14.30</code> also works.</li>
+      <li>If the time has already passed today, the timer counts down to that time tomorrow.</li>
+      <li>Emptying the length box stops the countdown.</li>
     </ul>
     <h2>Clock mode</h2>
     <ul>
-      <li>The <strong>clock</strong> button shows the time of day instead of the timer. The timer keeps running, and the queue keeps moving.</li>
-      <li>A click, or the <strong>timer</strong> button, shows the timer again.</li>
+      <li>Clock mode shows the time of day instead of the timer. The timer keeps running in the background, and the queue keeps moving.</li>
+      <li>The menu button for clock mode shows what is on the screen. It reads <strong>timer</strong>. A click turns clock mode on, and then it reads <strong>clock</strong>.</li>
+      <li>In clock mode, the time since the start is hidden, and <strong>reset</strong> and <strong>start</strong> do not work.</li>
+      <li>A click on the screen, or on the <strong>clock</strong> button, shows the timer again.</li>
     </ul>
     <h2>Remote control</h2>
     <ul>
-      <li>The <strong>remote</strong> button shows a six-letter code and a QR code. Scan the code on another device to get a remote pad. Or, on that device, open Acari, choose <strong>remote</strong>, then <strong>Join</strong>, type the code and choose <strong>Remote</strong>. This screen then changes to kiosk mode, and stays in it if the remote disconnects. While a session is on, the menu button reads <strong>remote: waiting</strong> or <strong>remote: connected</strong>.</li>
-      <li>Any number of remote pads can control one timer. A pad shows <strong>+1</strong>, <strong>+2</strong>&#x2026; in its top bar for the other pads connected. The top bar also shows the code; typing another one there switches to that timer.</li>
-      <li>The remote pad shows the time left and the queue in a frame, as a small picture of this screen; a message sent to this screen shows there too. The pad keeps its own screen awake. Its buttons reset, start or pause, ring the bell, load the next or the previous session, and change the time. Before the start, the minute buttons change the length to count down from, and <strong>Reset</strong> is greyed out. On phones the buttons vibrate.</li>
-      <li><strong>Black</strong> covers this screen in the background colour while the timer runs on underneath; changes from the remote pad stay hidden until it is pressed again. <kbd>Esc</kbd>, a double tap or a double-click here also lifts it.</li>
-      <li>Its queue box holds the current queue. Change it and press <strong>Set</strong>; an empty box clears the queue.</li>
-      <li>A message typed on the remote pad appears on this screen for 6 seconds, on an orange band above the time. The time gets smaller while it shows. <strong>Clear</strong> removes it sooner. <strong>Send</strong> turns orange when there is a message to send.</li>
-      <li>A timer can show on more than one screen. The small QR code at the top right of the remote pad opens a link and a large QR code for another kiosk; so does <strong>remote</strong>, <strong>Join</strong>, <strong>Kiosk</strong> on the other screen. The extra kiosk is <strong>read only</strong>: it follows the first one and takes no input. A double-click fills its screen; <kbd>Esc</kbd> makes it an ordinary timer again.</li>
-      <li>If the first kiosk stops answering, the remote pad says <strong>Kiosk lost</strong>, and after a few seconds a read-only kiosk takes over and continues the timer. A new kiosk opened from the pad's link does the same.</li>
-      <li>The timer doesn't stop when this screen is lost: the remote pad keeps counting, and its buttons work on its own copy. When this screen answers again, it takes the pad's timer. If the pad itself was offline, it takes this screen's timer instead.</li>
-      <li>Tabs in the same browser connect without the internet. Different devices need the internet to find each other, through a service called PeerJS. This may not work on some school or office networks.</li>
+      <li>A phone or another computer can control this timer. It is then called a <strong>remote pad</strong>. This screen is called the <strong>kiosk</strong>.</li>
+      <li>The <strong>remote</strong> button shows a six-letter code and a QR code. Scanning the QR code on another device opens a remote pad. Another way is to open Acari on that device, choose <strong>remote</strong>, then <strong>Join</strong>, type the code and choose <strong>Remote</strong>.</li>
+      <li>When a remote pad connects, this screen changes to kiosk mode. It stays in kiosk mode if the remote pad goes away.</li>
+      <li>While remote control is on, the menu button reads <strong>remote: waiting</strong> or <strong>remote: connected</strong>.</li>
+      <li>In the remote window, <strong>Copy</strong> copies the link for a remote pad. <strong>Open</strong> opens one in a new tab. <strong>Reset</strong> ends remote control. Typing another code into the code box and pressing <kbd>Enter</kbd> makes this screen a kiosk for that other timer.</li>
+      <li>Any number of remote pads can control one timer. A remote pad shows <strong>+1</strong>, <strong>+2</strong> and so on for the other remote pads. Its top bar also shows the code. Typing another code there switches the remote pad to that timer.</li>
+    </ul>
+    <h2>Remote pad</h2>
+    <ul>
+      <li>The remote pad shows a small picture of this screen, in a frame. It shows the time left, the session name, the queue, <strong>PAUSED</strong> or <strong>OVERTIME</strong>, and any message. It uses this screen's theme. On a wide screen, the picture is on the left and the buttons are on the right. The remote pad keeps its own screen from going dark.</li>
+      <li><strong>Reset</strong> starts the session again. <strong>Start</strong> starts the timer, and then reads <strong>Pause</strong>. In overtime, <strong>Pause</strong> does not work, so the time past the end keeps counting.</li>
+      <li><strong>Timer</strong> turns this screen to clock mode, and then reads <strong>Clock</strong>. While the clock shows, <strong>Reset</strong>, <strong>Start</strong> and the minute buttons do not work.</li>
+      <li>The minute buttons add or take away time. Before the start, they change the length instead.</li>
+      <li>The queue box shows the queue as text. <strong>Set</strong> saves a change. An empty box clears the queue. <strong>Queue</strong> opens the queue window.</li>
+      <li><strong>Prev</strong> and <strong>Next</strong> load the session before or after.</li>
+      <li><strong>Theme</strong> changes this screen between the dark and the light theme.</li>
+      <li><strong>Black</strong> covers this screen in its background colour. The timer keeps running under it. In the light theme, the button reads <strong>White</strong>. <kbd>Esc</kbd>, a double-tap or a double-click on this screen also lifts the cover.</li>
+      <li><strong>Bell</strong> rings the bell on this screen. Holding <strong>Bell</strong> for one second rings a theater bell three times instead, like the bell that calls an audience back to their seats.</li>
+      <li>A message typed on the remote pad appears on this screen, on an orange band above the time. The time gets smaller while the message shows. The message stays until it is hidden, or until remote control ends. The button next to the box reads <strong>Send</strong> when there is a message to send. It reads <strong>Hide</strong> when this screen already shows the message.</li>
+      <li>On a phone, the buttons vibrate when pressed.</li>
+    </ul>
+    <h2>More than one screen</h2>
+    <ul>
+      <li>One timer can show on more than one screen. The small QR code at the top right of a remote pad opens a link and a large QR code for another screen. Another way is to choose <strong>remote</strong>, <strong>Join</strong>, <strong>Kiosk</strong> on that screen.</li>
+      <li>The extra screen is <strong>read only</strong>. It follows the first kiosk and takes no input. A double-click fills its screen. <kbd>Esc</kbd> makes it an ordinary timer again.</li>
+      <li>If the first kiosk stops answering, the remote pad says <strong>Disconnected</strong>. After a few seconds, a read-only screen takes over and goes on with the timer. A new screen opened from the remote pad's link does the same.</li>
+      <li>The timer does not stop while the kiosk is lost. The remote pad keeps counting, and its buttons work on its own copy. When the kiosk answers again, it takes the remote pad's timer. If the remote pad itself was offline, it takes the kiosk's timer instead.</li>
+      <li>Tabs in the same browser connect without the internet. Different devices need the internet to find each other. They use a service called PeerJS for this. It may not work on some school or office networks.</li>
     </ul>
     <h2>Install</h2>
     <ul>
-      <li>The <strong>install</strong> button adds Acari to this device as an app, in its own window. Where the browser has no install window of its own, the button says where to find it in the browser's menu.</li>
-      <li>Installed or not, once Acari has been opened it opens again without the internet.</li>
+      <li>The <strong>install</strong> button adds Acari to this device as an app, in its own window. Some browsers have no install window. Then the button says where to find it in the browser's menu.</li>
+      <li>Installed or not, after the first visit Acari opens without the internet.</li>
+      <li>A new version downloads by itself. The top line then shows both numbers, for example <code>v0.4.1 &gt; 0.4.2</code>. The page changes to it only when nothing is under way: the timer is not running or paused, no window or menu is open, and there is no remote session. It keeps the length, the name and the queue.</li>
     </ul>
     <h2>Share</h2>
-    <p>The <strong>share</strong> button opens the device's share window with a link to the timer as it is now. Where there is no share window, it copies the link. Opening the link sets up the same timer. The settings follow a <code>#</code> in the link, so they are not sent to the server. They are used for that visit only; they do not replace the saved settings.</p>
+    <p>The <strong>share</strong> button makes a link to the timer as it is now. It opens the device's share window, or copies the link if there is none. Opening the link sets up the same timer. The settings come after a <code>#</code> in the link, so they are not sent to the server. They are used for that visit only. They do not replace the saved settings.</p>
     <table style="width:100%;border-collapse:collapse;font-size:0.82em;margin-top:0.4rem">
       <thead>
         <tr style="border-bottom:1px solid var(--dim)">
-          <th style="text-align:left;padding:0.3rem 0.5rem 0.3rem 0;letter-spacing:0.15em;color:var(--dim)">Param</th>
-          <th style="text-align:left;padding:0.3rem 0.5rem;letter-spacing:0.15em;color:var(--dim)">Value</th>
-          <th style="text-align:left;padding:0.3rem 0 0.3rem 0.5rem;letter-spacing:0.15em;color:var(--dim)">Description</th>
+          <th style="text-align:left;padding:0.3rem 0.5rem 0.3rem 0;letter-spacing:0.15em;color:var(--dim)">Setting</th>
+          <th style="text-align:left;padding:0.3rem 0.5rem;letter-spacing:0.15em;color:var(--dim)">Values</th>
+          <th style="text-align:left;padding:0.3rem 0 0.3rem 0.5rem;letter-spacing:0.15em;color:var(--dim)">What it does</th>
         </tr>
       </thead>
       <tbody>
         <tr style="border-bottom:1px solid rgba(128,128,128,0.15)">
           <td style="padding:0.35rem 0.5rem 0.35rem 0;white-space:nowrap"><code>mins</code></td>
           <td style="padding:0.35rem 0.5rem;white-space:nowrap"><code>1&ndash;999</code></td>
-          <td style="padding:0.35rem 0 0.35rem 0.5rem">The starting length in minutes.</td>
+          <td style="padding:0.35rem 0 0.35rem 0.5rem">The length in minutes.</td>
         </tr>
         <tr style="border-bottom:1px solid rgba(128,128,128,0.15)">
           <td style="padding:0.35rem 0.5rem 0.35rem 0;white-space:nowrap"><code>label</code></td>
           <td style="padding:0.35rem 0.5rem;white-space:nowrap"><code>text</code></td>
-          <td style="padding:0.35rem 0 0.35rem 0.5rem">The session name shown under the timer.</td>
+          <td style="padding:0.35rem 0 0.35rem 0.5rem">The name of the session, shown under the timer.</td>
         </tr>
         <tr style="border-bottom:1px solid rgba(128,128,128,0.15)">
           <td style="padding:0.35rem 0.5rem 0.35rem 0;white-space:nowrap"><code>next</code></td>
           <td style="padding:0.35rem 0.5rem;white-space:nowrap"><code>Title&gt;25|10</code></td>
-          <td style="padding:0.35rem 0 0.35rem 0.5rem">The queue. Sessions are separated by <code>|</code>; each is <code>name&gt;minutes</code> (<code>Talk&gt;25</code>), only minutes (<code>25</code>), or a countdown to a time of day (<code>Panel&gt;[14:30]</code>): <code>Keynote&gt;40|Break&gt;5|Lunch&gt;[12:30]</code>. A <code>|</code> in a name is written <code>\|</code>.</td>
+          <td style="padding:0.35rem 0 0.35rem 0.5rem">The queue. Sessions are separated by <code>|</code>. Each one is a name and minutes (<code>Talk&gt;25</code>), minutes alone (<code>25</code>), or a name and a time of day in brackets (<code>Panel&gt;[14:30]</code>). For example: <code>Keynote&gt;40|Break&gt;5|Lunch&gt;[12:30]</code>. A <code>|</code> in a name is written <code>\|</code>.</td>
         </tr>
         <tr style="border-bottom:1px solid rgba(128,128,128,0.15)">
           <td style="padding:0.35rem 0.5rem 0.35rem 0;white-space:nowrap"><code>theme</code></td>
@@ -282,17 +312,17 @@
         <tr style="border-bottom:1px solid rgba(128,128,128,0.15)">
           <td style="padding:0.35rem 0.5rem 0.35rem 0;white-space:nowrap"><code>sound</code></td>
           <td style="padding:0.35rem 0.5rem;white-space:nowrap"><code>0&nbsp;|&nbsp;1</code></td>
-          <td style="padding:0.35rem 0 0.35rem 0.5rem">The bell when the time runs out: <code>0</code> off &middot; <code>1</code> on.</td>
+          <td style="padding:0.35rem 0 0.35rem 0.5rem">The bell at the end: <code>0</code> is off, <code>1</code> is on.</td>
         </tr>
         <tr>
           <td style="padding:0.35rem 0.5rem 0.35rem 0;white-space:nowrap"><code>remote</code></td>
           <td style="padding:0.35rem 0.5rem;white-space:nowrap"><code>XXXXXX</code></td>
-          <td style="padding:0.35rem 0 0.35rem 0.5rem">A six-letter remote code. The page opens as a remote pad instead of a timer. The <strong>remote</strong> button makes these links.</td>
+          <td style="padding:0.35rem 0 0.35rem 0.5rem">A six-letter code. The page opens as a remote pad for that timer. The <strong>remote</strong> button makes these links.</td>
         </tr>
         <tr>
           <td style="padding:0.35rem 0.5rem 0.35rem 0;white-space:nowrap"><code>kiosk</code></td>
           <td style="padding:0.35rem 0.5rem;white-space:nowrap"><code>XXXXXX</code></td>
-          <td style="padding:0.35rem 0 0.35rem 0.5rem">A six-letter remote code. The page opens as a kiosk for that code: read only while another kiosk holds the timer, or taking the timer over if none does. The small QR code on the remote pad makes these links.</td>
+          <td style="padding:0.35rem 0 0.35rem 0.5rem">A six-letter code. The page opens as a screen for that timer. It is read only if another kiosk has the timer. If none does, it takes the timer over. The small QR code on a remote pad makes these links.</td>
         </tr>
       </tbody>
     </table>
@@ -305,29 +335,32 @@
   <!-- Two views, one at a time, so a device that came to join another timer
        isn't shown a code of its own to confuse with the one it needs. -->
   <div class="modal-box">
+    <button class="modal-x" id="remote-modal-close" aria-label="Close">&#x2715;</button>
     <div id="remote-share-view" class="rm-view">
-      <div class="modal-title">Remote control &#x2014; share this code</div>
-      <div id="remote-code-display">&#x2014;</div>
+      <div class="modal-title">Remote control</div>
+      <!-- This timer's code. Typing another one and pressing Enter makes this
+           screen a kiosk for that code instead (#kiosk=CODE). -->
+      <input type="text" id="remote-code-display" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Timer code">
       <div id="remote-qr"></div>
       <div id="remote-url-text" hidden></div>
       <div id="remote-status">waiting for remote&#x2026;</div>
       <div class="modal-actions">
-        <!-- One word each, so the four fit on one line even on a phone. -->
-        <button class="modal-btn" id="remote-open-tab" title="Open the remote in a new tab">Open</button>
+        <!-- One word each, so they fit on one line even on a phone. Reset
+             ends this code's session: remotes and kiosks on it are let go. -->
+        <button class="modal-btn danger" id="remote-stop" title="End the session and drop the code">Reset</button>
         <button class="modal-btn" id="remote-to-join" title="Join another timer, as its remote or as one more screen">Join</button>
-        <button class="modal-btn danger" id="remote-stop">Stop</button>
-        <button class="modal-btn" id="remote-modal-close">Close</button>
+        <button class="modal-btn" id="remote-copy" title="Copy the remote's link">Copy</button>
+        <button class="modal-btn" id="remote-open-tab" title="Open the remote in a new tab">Open</button>
       </div>
     </div>
     <div id="remote-join-view" class="rm-view" hidden>
-      <div class="modal-title">Remote control &#x2014; join a timer</div>
+      <div class="modal-title">Remote control</div>
       <p class="rm-note">Type the code shown on another timer. <strong>Remote</strong> makes this device its remote control. <strong>Kiosk</strong> makes it one more screen for that timer, read only.</p>
       <input type="text" id="remote-join-code" class="modal-input" maxlength="6" placeholder="Code" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Timer code">
       <div class="modal-actions">
         <button class="modal-btn primary-next" id="remote-join">Remote</button>
         <button class="modal-btn" id="remote-join-kiosk">Kiosk</button>
         <button class="modal-btn" id="remote-to-share">Back</button>
-        <button class="modal-btn" id="remote-join-close">Close</button>
       </div>
     </div>
   </div>
@@ -339,6 +372,12 @@
 
 <!-- Remote pad (shown when the link has #remote=CODE) -->
 <div id="remote-pad">
+  <!-- The preview and the controls: one above the other on a phone, side by
+       side on a wider screen held landscape. -->
+  <div id="rc-body">
+  <!-- The status bar and the preview, as one column: on a wide screen the
+       bar spans the preview, not the window. -->
+  <div id="rc-screen">
   <div id="rc-top">
     <!-- The connection, and right after it the other remotes on the same
          timer: "+1" is one besides this pad. -->
@@ -356,61 +395,78 @@
     </div>
   </div>
   <!-- What the kiosk shows, framed as a small picture of it: its top line
-       (moved here by pad.js), a message while one is up, the time with the
-       session's name under it, and the queue. The frame grows into spare
-       height. -->
+       (moved here by pad.js), PAUSED or OVERTIME, a message while one is up,
+       the time with the session's name under it, and the queue. -->
   <div id="rc-preview">
-    <div id="rc-msg-preview" role="status" hidden></div>
+    <!-- As on the kiosk: PAUSED or OVERTIME, then a message, right above the
+         time, and the four centred together in the space left. -->
     <div id="rc-time">
+      <div id="rc-state-label"></div>
+      <div id="rc-msg-preview" role="status" hidden></div>
       <div id="remote-state-display">&#x2014;</div>
       <div id="remote-label-display"></div>
     </div>
     <div id="rc-queue-display"></div>
   </div>
-  <div class="rc-grid">
-    <button class="rc-btn hi-reset wide" data-rc="reset" id="rc-reset"><span class="ico ico-rewind" aria-hidden="true"></span>Reset</button>
+  </div>
+  <div id="rc-controls">
+  <!-- Three to the first row: reset, the kiosk's clock (or back to its
+       timer), and start or pause. -->
+  <div class="rc-grid rc-grid-3">
+    <button class="rc-btn hi-reset" data-rc="reset" id="rc-reset"><span class="ico ico-rewind" aria-hidden="true"></span>Reset</button>
+    <button class="rc-btn" data-rc="watch" id="rc-watch">Timer</button>
     <!-- One button for start and pause: it follows the kiosk's state. -->
-    <button class="rc-btn hi-start wide" data-rc="toggle" id="rc-toggle"><span class="ico ico-play" aria-hidden="true"></span><span class="lbl">Start</span></button>
+    <button class="rc-btn hi-start" data-rc="toggle" id="rc-toggle"><span class="ico ico-play" aria-hidden="true"></span><span class="lbl">Start</span></button>
+  </div>
+  <div class="rc-grid">
     <button class="rc-btn" data-rc="adj:-1">&#x2212;1m</button>
     <button class="rc-btn" data-rc="adj:1">+1m</button>
     <button class="rc-btn" data-rc="adj:-5">&#x2212;5m</button>
     <button class="rc-btn" data-rc="adj:10">+10m</button>
   </div>
   <!-- The queue box holds the queue as it is, so editing it is a change and
-       Set; an empty box clears the queue. -->
-  <!-- On the grid: the box takes three columns and Set the fourth, so Set
-       lines up with +10m above it. -->
+       Set; an empty box clears the queue. Queue opens the queue window, with
+       the current session's name and length too. On the grid, so Set and
+       Queue line up with the minute buttons above (on a narrow phone, a row
+       of their own). -->
   <div class="rc-grid">
-    <input type="text" id="rc-queue-input" class="rc-input span3" placeholder="No queue &#x2014; e.g. Talk&gt;25|QA&gt;[14:30]" autocomplete="off" aria-label="Queue">
+    <input type="text" id="rc-queue-input" class="rc-input span2" placeholder="&#x2026; Talk&gt;25|QA&gt;[14:30]" autocomplete="off" aria-label="Queue">
     <button class="rc-btn" id="rc-queue-send">Set</button>
+    <button class="rc-btn" id="rc-queue-open">Queue</button>
   </div>
   <div class="rc-grid">
-    <!-- The queue's triangle, drawn in CSS, pointing each way. -->
+    <!-- The queue's triangle, drawn in CSS, pointing each way: before Prev,
+         after Next, so each points outward. -->
     <button class="rc-btn wide" data-rc="prev" id="rc-prev"><span class="ico ico-prev" aria-hidden="true"></span>Prev</button>
-    <button class="rc-btn wide" data-rc="next" id="rc-next"><span class="ico ico-play" aria-hidden="true"></span>Next</button>
-    <button class="rc-btn wide" data-rc="black" id="rc-black"><span class="ico ico-stop" aria-hidden="true"></span>Black</button>
-    <button class="rc-btn wide" data-rc="bell"><span class="ico ico-bell" aria-hidden="true"></span>Bell</button>
+    <button class="rc-btn wide" data-rc="next" id="rc-next">Next<span class="ico ico-play ico-after" aria-hidden="true"></span></button>
   </div>
-  <div class="rc-row">
-    <input type="text" id="rc-msg-input" class="rc-input" placeholder="Message to the kiosk&#x2026;" maxlength="40" autocomplete="off" aria-label="Message to the kiosk">
+  <!-- The kiosk's theme, its cover (in its background colour), its bell. -->
+  <div class="rc-grid rc-grid-3">
+    <button class="rc-btn" data-rc="theme" id="rc-theme"><span class="ico ico-theme" aria-hidden="true"></span>Theme</button>
+    <button class="rc-btn" data-rc="black" id="rc-black"><span class="ico ico-stop" aria-hidden="true"></span><span class="lbl">Black</span></button>
+    <button class="rc-btn" data-rc="bell"><span class="ico ico-bell" aria-hidden="true"></span>Bell</button>
   </div>
-  <div class="rc-row rc-row-btns">
-    <button class="rc-btn" id="rc-msg-clear">Clear</button>
+  <!-- The message box and its button, laid out like the queue box and Set.
+       The button sends what is typed, or, once the kiosk shows it (or with
+       the box empty and a message up), hides it. -->
+  <div class="rc-grid">
+    <input type="text" id="rc-msg-input" class="rc-input span3" placeholder="Message&#x2026;" maxlength="40" autocomplete="off" aria-label="Message">
     <button class="rc-btn" id="rc-msg-send">Send</button>
+  </div>
+  </div>
   </div>
   <!-- One more kiosk: it opens with #kiosk=CODE and follows the kiosk that is
        there, read only. If that one is lost, it takes over this code, and
        this pad hands it the timer. -->
   <div id="rc-kiosk-modal" class="modal-overlay">
     <div class="modal-box">
+      <button class="modal-x" id="rc-kiosk-close" aria-label="Close">&#x2715;</button>
       <div class="modal-title">Add a kiosk</div>
-      <p class="rc-note">Open this on a screen that should show the timer. It follows the kiosk, read only. If the kiosk is lost, it takes over and carries on.</p>
       <div id="rc-kiosk-qr"></div>
       <div id="rc-kiosk-url"></div>
       <div class="modal-actions">
-        <button class="modal-btn" id="rc-kiosk-copy">Copy</button>
         <button class="modal-btn" id="rc-kiosk-open">Open</button>
-        <button class="modal-btn" id="rc-kiosk-close">Close</button>
+        <button class="modal-btn" id="rc-kiosk-share">Share</button>
       </div>
     </div>
   </div>

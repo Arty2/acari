@@ -3,13 +3,14 @@
 // isn't a remote pad.
 import { $, pad, absSec, fmt, nextUntilMs, params, codeParam, makeCode, remoteUrl, kioskUrl, go, copyText,
   PREFS_KEY, loadPrefs, openModal, closeModal, isAnyModalOpen, wireBtn, backdropClose, CODE_RE } from './util.js';
-import { toMins, parseLength, parseQueue, queueStr, lengthStr, entryTime, toEntry, queueRows, tickQueueRows } from './queue.js';
+import { toMins, parseLength, parseQueue, queueStr, entryTime, toEntry, queueRows, tickQueueRows } from './queue.js';
 import { bcTransport, peerTransport, clientLink, HEARTBEAT_MS, LOST_MS } from './transport.js';
 import { qrSvg } from './qr.js';
+import { openQueueWindow } from './queuewin.js';
 
 // ── Settings in the link ──────────────────────────────
 const DEFAULT_MINS = toMins(params.get('mins')) || 10;
-const URL_LABEL    = params.get('label') ?? '';
+const URL_LABEL    = (params.get('label') ?? '').slice(0, 32); // as long as a name may be anywhere else
 const URL_NEXT_ITEMS = parseQueue(params.get('next') ?? '');
 const URL_THEME    = params.get('theme') ?? '';
 const URL_SOUND    = params.has('sound') ? +params.get('sound') : -1;
@@ -31,9 +32,7 @@ const app          = $('app'),
       swipeEl      = $('swipe-hint'),
       btnSound     = $('btn-sound'),
       btnNext      = $('btn-next'),
-      btnNextLbl   = btnNext.querySelector('.lbl'),
-      btnUntilOpen = $('btn-until-open'),
-      btnUntilAct  = $('btn-until-active'),
+      btnStart     = $('btn-start'),
       btnCW        = $('btn-clock-watch');
 
 // ── State ─────────────────────────────────────────────
@@ -65,7 +64,21 @@ let role = 'solo';
 const readOnly = () => role === 'mirror';
 // Blackout covers the screen (in the theme's background colour) without
 // touching the timer, so changes made from the remote don't show until it lifts.
-function setBlackout(on) { blackout = !!on; $('blackout').hidden = !blackout; }
+// local: covered from this kiosk's own menu. Then the menu button (and the
+// menu) stay above the cover, so it can be taken off the same way; from a
+// pad, the cover hides everything, the menu button included.
+function setBlackout(on, local = false) {
+  blackout = !!on; $('blackout').hidden = !blackout;
+  document.body.classList.toggle('black-local', blackout && local);
+  renderBlackBtn();
+}
+// The menu's button: "black", or "white" in the light theme (the cover is
+// the page's background colour), lit while the screen is covered.
+function renderBlackBtn() {
+  const b = $('btn-black'); if (!b) return;
+  b.querySelector('.lbl').textContent = document.body.classList.contains('light') ? 'white' : 'black';
+  b.classList.toggle('lit', blackout); b.setAttribute('aria-pressed', String(blackout));
+}
 // Lifted on the kiosk itself (Esc, double tap, double click): tell the remote.
 function liftBlackout() { if (readOnly()) return; setBlackout(false); broadcastState(); }
 let lastCoverTap = 0;
@@ -135,12 +148,28 @@ document.addEventListener('pointerdown', () => {
   audioCtx?.state !== 'running' && audioCtx?.resume().catch(() => {});
 }, {passive:true, capture:true});
 
-function playBell(freq=440, dur=3.0, vol=0.5, parts) {
+// loud: through a compressor and make-up gain, which raises the whole ring
+// (not only its strike) without letting the strike clip. end: the sound
+// stops then, with a short fade (FADE) before it, however long its partials
+// would ring; so a bell can ring long and full, yet be over soon.
+const FADE = 0.5;
+function playBell(freq=440, dur=3.0, vol=0.5, parts, loud=false, end=0) {
   try {
     const ctx = getCtx();
     const go = () => {
       const t = ctx.currentTime, master = ctx.createGain();
-      master.gain.setValueAtTime(vol, t); master.connect(ctx.destination);
+      master.gain.setValueAtTime(vol, t);
+      if (end) {
+        master.gain.setValueAtTime(vol, t + end - FADE);
+        master.gain.linearRampToValueAtTime(0, t + end);
+      }
+      if (loud) {
+        const squash = ctx.createDynamicsCompressor(), makeup = ctx.createGain();
+        squash.threshold.value = -20; squash.knee.value = 6; squash.ratio.value = 8;
+        squash.attack.value = 0.002; squash.release.value = 0.25;
+        makeup.gain.value = loud;
+        master.connect(squash); squash.connect(makeup); makeup.connect(ctx.destination);
+      } else master.connect(ctx.destination);
       (parts ?? [[0.5,0.12,1.8],[1.0,0.35,1.0],[1.19,0.25,0.7],
         [1.56,0.20,0.55],[2.0,0.18,0.4],[2.75,0.10,0.3],[3.36,0.06,0.22]]
       ).forEach(([r,a,dm]) => {
@@ -150,15 +179,101 @@ function playBell(freq=440, dur=3.0, vol=0.5, parts) {
         g.gain.setValueAtTime(0, t);
         g.gain.linearRampToValueAtTime(a, t + 0.004);
         g.gain.exponentialRampToValueAtTime(0.0001, t + dur * dm);
-        osc.start(t); osc.stop(t + dur * dm + 0.05);
+        osc.start(t); osc.stop(t + (end ? Math.min(end, dur * dm) : dur * dm) + 0.05);
       });
     };
     ctx.state === 'running' ? go() : ctx.resume().then(go).catch(() => {});
   } catch {}
 }
 const playDampBell = () => playBell(440, 0.7, 0.28);
-const playOTBell   = () => playBell(220, 4.0, 0.55);
+// The bell: low (247 Hz, a B) and the loudest sound here, louder than the
+// theater bells, as a low note needs to be to carry; compressed so it
+// doesn't clip. It rings as a 4 s bell would, full and slow to decay, but
+// stops at 2 s with a half-second fade: loud for most of it, then over.
+const playOTBell   = () => playBell(247, 4.0, 1.0, undefined, 1.6, 2.0);
 const playPing     = () => playBell(1047, 1.2, 0.35);
+
+// Three rings of a theater bell, from a long press on the pad's Bell: the
+// electric bell that calls the audience back in. Made here like the bell,
+// with Web Audio, not a recording. A small bell with a crystal tone (pure
+// sine partials, high, spaced as glass rings rather than metal) is struck
+// by a hammer about 18 times a second: each strike brings the sound up and
+// it starts to die away before the next, which is the bell's "brrring". A
+// faint, very high tick marks each strike. Three rings of 0.8 s in a small
+// bright room: a short reverb whose room is made here too (decaying noise,
+// fed to a convolver), kept low so the tone stays clear. Each ring, and its echo in the hall, dies away completely, and a
+// moment of silence follows before the next. Loud: a compressor lets it sit
+// near full volume without clipping. About 6.7 s: rings 2.4 s apart (0.8
+// ringing, 1.6 apart), the last one's fade and room taking 1.1 s more.
+function playCallBells(vol = 0.9) {
+  try {
+    const ctx = getCtx();
+    const go = () => {
+      const t0 = ctx.currentTime, f = 2093, RING = 0.8, HZ = 18, TAIL = 0.4, RT = 0.7, QUIET = 0.5;
+      // From the end of one ring's strikes to the next ring: the bell fading,
+      // then the hall, then silence.
+      const GAP = TAIL + RT + QUIET;
+      const squash = ctx.createDynamicsCompressor(), makeup = ctx.createGain(), soft = ctx.createBiquadFilter();
+      squash.threshold.value = -18; squash.ratio.value = 6; squash.attack.value = 0.003; squash.release.value = 0.15;
+      soft.type = 'lowpass'; soft.frequency.value = 14000; // only the click's top
+      makeup.gain.value = 1.05; // headroom: pure sines line up into sharp peaks, too quick for the compressor
+      // The room: RT seconds of stereo noise dying away, a little darker as it goes
+      // (each sample averaged with the last, more so later), as a room's
+      // echoes are. The dry bell and the hall are mixed, then compressed.
+      const len = Math.ceil(ctx.sampleRate * RT), room = ctx.createBuffer(2, len, ctx.sampleRate);
+      for (let ch = 0; ch < 2; ch++) {
+        const d = room.getChannelData(ch); let last = 0;
+        for (let i = 0; i < len; i++) {
+          const x = i / len, smooth = 0.1 + 0.3 * x; // bright: a small room of hard surfaces
+          last = last * smooth + (Math.random() * 2 - 1) * (1 - smooth);
+          d[i] = last * Math.pow(1 - x, 2.5);
+        }
+      }
+      const hall = ctx.createConvolver(), dry = ctx.createGain(), wet = ctx.createGain();
+      hall.buffer = room; dry.gain.value = 1; wet.gain.value = 0.3;
+      soft.connect(dry); soft.connect(hall); hall.connect(wet);
+      dry.connect(squash); wet.connect(squash);
+      squash.connect(makeup); makeup.connect(ctx.destination);
+      for (let r = 0; r < 3; r++) {
+        const t = t0 + r * (RING + GAP), stop = t + RING + TAIL;
+        const strikes = ctx.createGain();
+        strikes.connect(soft);
+        strikes.gain.setValueAtTime(0.0001, t);
+        // The hammer: up at once at each strike, then dying away until the next.
+        for (let k = 0; k < Math.round(RING * HZ); k++) {
+          const s = t + k / HZ;
+          strikes.gain.setValueAtTime(vol, s);
+          strikes.gain.exponentialRampToValueAtTime(vol * 0.2, s + 1 / HZ - 0.002);
+        }
+        // The hammer's click: bright noise, a few milliseconds at each strike.
+        const clickBuf = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * RING), ctx.sampleRate), cd = clickBuf.getChannelData(0);
+        for (let i = 0; i < cd.length; i++) cd[i] = Math.random() * 2 - 1;
+        const click = ctx.createBufferSource(), bright = ctx.createBiquadFilter(), tick = ctx.createGain();
+        click.buffer = clickBuf; bright.type = 'highpass'; bright.frequency.value = 8000;
+        click.connect(bright); bright.connect(tick); tick.connect(soft);
+        tick.gain.setValueAtTime(0, t);
+        for (let k = 0; k < Math.round(RING * HZ); k++) {
+          const s = t + k / HZ;
+          tick.gain.setValueAtTime(vol * 0.06, s);
+          tick.gain.exponentialRampToValueAtTime(0.0001, s + 0.004);
+        }
+        click.start(t); click.stop(t + RING);
+        // After the last strike the bell rings on, fading.
+        strikes.gain.setValueAtTime(vol * 0.6, t + RING);
+        strikes.gain.exponentialRampToValueAtTime(0.0001, stop);
+        // The bell: a glass's partials (a free plate's, not a note's
+        // harmonics), as pure sines; a twin a hair off the first gives it
+        // the shimmer of crystal.
+        for (const [ratio, level] of [[1, 0.4], [1.003, 0.22], [2.32, 0.14], [4.25, 0.06], [6.63, 0.03]]) {
+          const osc = ctx.createOscillator(), g = ctx.createGain();
+          osc.type = 'sine'; osc.frequency.value = f * ratio; g.gain.value = level;
+          osc.connect(g); g.connect(strikes); osc.start(t); osc.stop(stop + 0.05);
+        }
+      }
+    };
+    ctx.state === 'running' ? go() : ctx.resume().then(go).catch(() => {});
+  } catch {}
+}
 
 // ── Utilities ─────────────────────────────────────────
 const COLON_RE = /:/g;
@@ -171,6 +286,7 @@ const stateFor = rem => rem < 0 ? 'ot' : (warnSecs2 > 0 && rem <= warnSecs2) ? '
 // ── UI state machine ──────────────────────────────────
 function applyState(s, transientMs) {
   uiState = s;
+  renderTbButtons();
   // In clock mode the face belongs to the clock; toggleWatchMode() applies
   // the recorded state when it hands the face back.
   if (watchMode) return;
@@ -186,7 +302,8 @@ function applyState(s, transientMs) {
       case 'run':  case 'warn': case 'warn2': labelEl.textContent = ''; break;
       case 'pause': labelEl.textContent = 'PAUSED'; break;
       case 'ot':    labelEl.textContent = 'OVERTIME'; break;
-      case 'next':  labelEl.textContent = `\u25B6 NEXT: ${fmt(totalSecs)}`; labelSub.textContent = startHint(); break;
+      // Not the length: the time under it, not yet started, already shows it.
+      case 'next':  labelEl.textContent = '\u25B6 NEXT'; labelSub.textContent = startHint(); break;
       case 'until': labelEl.textContent = untilLabel; labelSub.textContent = startHint(); break;
       case 'watch': labelEl.textContent = ''; break;
     }
@@ -214,18 +331,25 @@ function renderSessionQueue() {
     });
     block.addEventListener('click', e => { e.stopPropagation(); openNextModal(); });
     sessionQueue.appendChild(block);
-    btnNextLbl.textContent = 'queue: ' + nextQueue.map(entryTime).join(' ');
-  } else {
-    btnNextLbl.textContent = 'queue: \u2014';
   }
-  btnNext.classList.toggle('next-set', nextQueue.length > 0);
+  // Just "queue": the screen already lists what is in it.
+  renderTbButtons();
 }
 
-function renderUntilBtn() {
-  const on = !!untilTarget;
-  btnUntilAct.style.display  = on ? '' : 'none';
-  btnUntilOpen.style.display = on ? 'none' : '';
-  if (on) btnUntilAct.querySelector('.lbl').textContent = 'target: ' + untilLabel.replace(/^\u25B6\s*/, ''); // the icon is the triangle
+// The menu's start, prev and next follow the timer: start says what a press
+// will do, pause is greyed out in overtime (the count past the end must go
+// on), and prev and next are greyed out when there is nowhere to go.
+function renderTbButtons() {
+  btnStart.querySelector('.ico').className = 'ico ' + (running ? 'ico-pause' : 'ico-play');
+  btnStart.querySelector('.lbl').textContent = running ? 'pause' : 'start';
+  // Green for start, the pause orange for pause, as on the remote pad.
+  btnStart.classList.toggle('go', !running);
+  btnStart.classList.toggle('hold', running);
+  // In clock mode the timer isn't on screen: reset and start wait for it.
+  btnStart.disabled = watchMode || (running && uiState === 'ot');
+  $('btn-reset').disabled = watchMode;
+  $('btn-q-prev').disabled = !prevSessions.length;
+  $('btn-q-next').disabled = !nextQueue.length;
 }
 
 function renderPresets() {
@@ -297,35 +421,52 @@ let lastSessionSec = -1, lastWallSec = -1, lastWatchMin = '', lastColonBit = -1;
     display.style.color = 'var(--c-watch)'; display.style.opacity = '';
   }
 
-  if (running) {
-    const rem = untilTarget ? Math.round((untilTarget - Date.now())/1000) : resumeVal - (now - resumeAbsSec);
-    if (rem !== lastRenderedSec) {
-      lastRenderedSec = rem; remaining = rem;
-      const st = stateFor(rem); if (st !== uiState) {
-        applyState(st);
-        // On first OT transition, auto-advance to next queued session
-        if (st === 'ot' && nextQueue.length) {
-          // loadNextTimer() stops the clock, so startTimer() starts the new
-          // slot from now. Keep scheduling: returning here once stopped the
-          // loop, and with it every redraw, for good.
-          loadNextTimer(); startTimer();
-          requestAnimationFrame(loop); return;
-        }
-      }
-      // No renderSessionQueue() here: the queue doesn't change with the
-      // second, and rebuilding it every tick swapped rows out from under a
-      // click, which then fell through to the stage and paused the timer.
-      checkAutoSound(); renderDigits(rem);
-      if (watchMode) { requestAnimationFrame(loop); return; }
-      // Sync flash to countdown second — toggled on each tick so perfectly aligned
-      const bit = Math.abs(rem) % 2;
-      if (uiState === 'ot')    { labelWrap.classList.toggle('flash-off',  bit === 1); }
-      if (uiState === 'warn2') { display.classList.toggle('flash-dim2', bit === 1); }
-      if (uiState === 'warn')  { display.classList.toggle('flash-dim',  bit === 1); }
-    }
-  }
+  stepCount(now);
   requestAnimationFrame(loop);
 })();
+
+// The count, worked out from the clock rather than kept by the frames.
+const liveRemaining = () => !running ? remaining
+  : untilTarget ? Math.round((untilTarget - Date.now())/1000) : resumeVal - (absSec() - resumeAbsSec);
+// One step of the count: called by every frame, and by a timer as well. A
+// browser stops a hidden tab's frames, and a kiosk in a tab behind another
+// (or under another window) then stood still: its state told the remote pads
+// the same second again and again, so their count jumped back to it each
+// time, and the queue didn't hand over until the tab was shown.
+function stepCount(now) {
+  if (!running) return;
+  const rem = untilTarget ? Math.round((untilTarget - Date.now())/1000) : resumeVal - (now - resumeAbsSec);
+  if (rem === lastRenderedSec) return;
+  lastRenderedSec = rem; remaining = rem;
+  const st = stateFor(rem); if (st !== uiState) {
+    applyState(st);
+    // On first OT transition, auto-advance to next queued session.
+    // loadNextTimer() stops the clock, so startTimer() starts the new slot from now.
+    if (st === 'ot' && nextQueue.length) { loadNextTimer(); startTimer(); return; }
+  }
+  // No renderSessionQueue() here: the queue doesn't change with the
+  // second, and rebuilding it every tick swapped rows out from under a
+  // click, which then fell through to the stage and paused the timer.
+  checkAutoSound(); renderDigits(rem);
+  if (watchMode) return;
+  // Sync flash to countdown second — toggled on each tick so perfectly aligned
+  const bit = Math.abs(rem) % 2;
+  if (uiState === 'ot')    { labelWrap.classList.toggle('flash-off',  bit === 1); }
+  if (uiState === 'warn2') { display.classList.toggle('flash-dim2', bit === 1); }
+  if (uiState === 'warn')  { display.classList.toggle('flash-dim',  bit === 1); }
+}
+setInterval(() => stepCount(absSec()), 1000);
+// The same tick from a worker, which a long-hidden tab doesn't slow down; it
+// also sends the remote heartbeat when the tab's own timer is late.
+let lastBeatAt = 0;
+try {
+  new Worker('js/clock-worker.js').onmessage = () => {
+    stepCount(absSec());
+    if (remoteTransport && role === 'host' && Date.now() - lastBeatAt >= HEARTBEAT_MS) heartbeat();
+    // A read-only kiosk's pings and its watch for a lost host, likewise.
+    if (role === 'mirror') { mirrorLink?.tick?.(); mirrorCheck?.(); }
+  };
+} catch {}
 
 let renderDigits = rem => {
   if (watchMode) return;
@@ -352,7 +493,7 @@ function startTimer() {
   applyState(stateFor(remaining)); renderSessionQueue(); renderDigits(remaining); hideToolbar();
 }
 function pauseTimer() {
-  if (!running) return; running = false;
+  if (!running) return; running = false; preWatchRunning = false;
   if (!untilTarget) { remaining = resumeVal - (absSec() - resumeAbsSec); resumeVal = remaining; }
   lastRenderedSec = null;
   applyState('pause'); renderDigits(remaining); renderSessionQueue();
@@ -394,6 +535,7 @@ const currentSession = () => ({label: customLabel, mins: toMins(totalSecs / 60)}
 
 function loadNextTimer(silent) {
   if (!nextQueue.length) return false;
+  preWatchRunning = false; // another session: leaving clock mode mustn't start it
   if (!untilTarget && currentSession().mins) prevSessions = [...prevSessions, currentSession()].slice(-PREV_MAX);
   // A loaded slot waits in 'next' until started; callers that want it running
   // call startTimer(), which would be a no-op if the old timer still ran.
@@ -418,6 +560,7 @@ function loadNextTimer(silent) {
 // current session goes back to the front of the queue, so Next undoes Prev.
 function loadPrevTimer() {
   if (!prevSessions.length) return false;
+  preWatchRunning = false;
   const entry = prevSessions.at(-1);
   prevSessions = prevSessions.slice(0, -1);
   if (!untilTarget && currentSession().mins) nextQueue = [currentSession(), ...nextQueue];
@@ -430,7 +573,7 @@ function loadPrevTimer() {
 }
 
 function fullReset(mins) {
-  running = false; lastRenderedSec = null;
+  running = false; lastRenderedSec = null; preWatchRunning = false;
   exitUntilMode();
   totalSecs = (mins||DEFAULT_MINS)*60; remaining = resumeVal = totalSecs;
   resumeAbsSec = 0; bellRecord = null; // the label is the user's; Enter/End/reset keep it
@@ -458,7 +601,6 @@ function adjustLength(delta) {
   if (!isFull()) return;
   totalSecs = Math.min(999, Math.max(1, Math.round(totalSecs/60) + delta)) * 60;
   remaining = resumeVal = totalSecs; lastRenderedSec = null; bellRecord = null;
-  if (uiState === 'next') applyState('next'); // its label names the length
   renderDigits(remaining); showHint((delta>0?'+':'')+delta+' min');
 }
 // Started: a session is under way (running, paused, or counting to a time).
@@ -468,20 +610,30 @@ const isStarted = () => running || T0_ABSSEC !== null || !!untilTarget;
 function enterUntilMode(targetMs, label) {
   untilTarget = targetMs; untilLabel = label; running = false; lastRenderedSec = null;
   remaining = resumeVal = untilLenSecs = Math.round((targetMs - Date.now())/1000); bellRecord = null;
-  applyState('until'); renderUntilBtn(); renderSessionQueue(); renderDigits(remaining); startTimer();
+  applyState('until'); renderSessionQueue(); renderDigits(remaining); startTimer();
 }
 function exitUntilMode() {
-  if (!untilTarget) return; untilTarget = null; untilLabel = ''; renderUntilBtn();
+  if (!untilTarget) return; untilTarget = null; untilLabel = ''; preWatchRunning = false;
 }
 
 // ── Watch mode ────────────────────────────────────────
+// Whether the count ran when clock mode came on, to start it again when
+// clock mode goes off. Anything that loads, resets, pauses or ends the
+// session meanwhile clears it: leaving clock mode then mustn't start a
+// session nobody started.
 let preWatchRunning = false;
 function toggleWatchMode() {
   watchMode = !watchMode;
+  document.body.classList.toggle('watch', watchMode);
   btnCW.classList.toggle('watch-on', watchMode);
-  // The button names where a press goes, with that face's icon: a clock, or a stopwatch.
-  btnCW.querySelector('.lbl').textContent = watchMode ? 'timer' : 'clock';
-  btnCW.querySelector('.ico').className = 'ico ' + (watchMode ? 'ico-timer' : 'ico-clock');
+  // The button names the face on screen, with its icon: a stopwatch for the
+  // timer, a clock for the clock. A press switches to the other.
+  btnCW.querySelector('.lbl').textContent = watchMode ? 'clock' : 'timer';
+  btnCW.querySelector('.ico').className = 'ico ' + (watchMode ? 'ico-clock' : 'ico-timer');
+  renderTbButtons();
+  // The clock is the whole face: no session name under it (a name like
+  // "10 min" read as a length there). applyState() puts it back after.
+  sessionLabelEl.textContent = watchMode ? '' : customLabel;
   if (watchMode) {
     preWatchRunning = running;
     display.style.color = 'var(--c-watch)'; display.className = 's-watch';
@@ -533,8 +685,8 @@ function startLabelEdit() {
 }
 function endLabelEdit() {
   if (!editingLabel) return; editingLabel = false; labelWrap.classList.remove('editing');
-  labelEl.contentEditable = 'false'; customLabel = labelEl.textContent.trim(); setPrefOwn('customLabel');
-  sessionLabelEl.textContent = customLabel;
+  labelEl.contentEditable = 'false'; customLabel = labelEl.textContent.trim().slice(0, 32); setPrefOwn('customLabel');
+  sessionLabelEl.textContent = watchMode ? '' : customLabel; // no name under the clock
   savePrefs(); applyState(uiState);
 }
 
@@ -548,8 +700,12 @@ function kbPushDigit(d) {
 }
 function kbCommit() {
   const mins = parseInt(keyBuf, 10); clearKeyBuf(); if (isNaN(mins)||mins<=0) return;
+  setLength(Math.min(999, mins));
+}
+// A new length: the count starts over from it, running if it was.
+function setLength(mins) {
   const was = running; if (running) pauseTimer(); exitUntilMode();
-  totalSecs = mins*60; remaining = resumeVal = totalSecs; bellRecord = null;
+  totalSecs = mins*60; remaining = resumeVal = totalSecs; bellRecord = null; lastRenderedSec = null;
   renderDigits(remaining); if (was) startTimer();
 }
 
@@ -575,200 +731,43 @@ function shareTimer() {
 }
 
 // ── Modals ────────────────────────────────────────────
-// ── Queue modal ───────────────────────────────────────
-let queueEditRows = []; // working copy during modal session
-let dragSrcIdx = null;
-
-function buildQueueRow(entry, idx) {
-  const row = document.createElement('div');
-  row.className = 'qr-row';
-  row.draggable = true;
-  row.dataset.idx = idx;
-
-  const handle = document.createElement('span');
-  handle.className = 'qr-handle'; handle.textContent = '⠿';
-
-  const labelInp = document.createElement('input');
-  labelInp.type = 'text'; labelInp.className = 'modal-input qr-label';
-  labelInp.placeholder = 'Label'; labelInp.maxLength = 32;
-  labelInp.value = entry.label;
-
-  const minsInp = document.createElement('input');
-  // Minutes, or "[HH:MM]" for a countdown to a time of day.
-  minsInp.type = 'text'; minsInp.className = 'modal-input qr-mins';
-  minsInp.placeholder = 'min'; minsInp.title = 'Minutes, or [HH:MM] for a time of day';
-  minsInp.autocomplete = 'off'; minsInp.spellcheck = false;
-  minsInp.value = entry.mins || entry.at ? lengthStr(entry) : '';
-
-  const del = document.createElement('button');
-  del.className = 'qr-del'; del.textContent = '×';
-  del.addEventListener('click', e => {
-    e.stopPropagation();
-    queueEditRows = collectQueueRows(); // keep edits typed into other rows
-    queueEditRows.splice(idx, 1);
-    rebuildQueueList();
-  });
-
-  // Drag events
-  row.addEventListener('dragstart', e => {
-    dragSrcIdx = idx;
-    row.classList.add('dragging');
-    e.dataTransfer.effectAllowed = 'move';
-  });
-  row.addEventListener('dragend', () => row.classList.remove('dragging'));
-  row.addEventListener('dragover', e => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; row.classList.add('drag-over'); });
-  row.addEventListener('dragleave', () => row.classList.remove('drag-over'));
-  row.addEventListener('drop', e => {
-    e.preventDefault(); row.classList.remove('drag-over');
-    if (dragSrcIdx === null || dragSrcIdx === idx) return;
-    queueEditRows = collectQueueRows();
-    const moved = queueEditRows.splice(dragSrcIdx, 1)[0];
-    queueEditRows.splice(idx, 0, moved);
-    dragSrcIdx = null;
-    rebuildQueueList();
-  });
-
-  // Touch drag (pointer events)
-  let ptSrcY = 0, ptDragTid = null, ptActive = false;
-  row.addEventListener('pointerdown', e => {
-    if (e.target === del || e.target === labelInp || e.target === minsInp) return;
-    ptSrcY = e.clientY; ptActive = false;
-    ptDragTid = setTimeout(() => { ptActive = true; row.classList.add('dragging'); dragSrcIdx = idx; }, 300);
-  }, {passive:true});
-  row.addEventListener('pointermove', e => {
-    if (!ptActive) return;
-    const list = $('queue-list');
-    const rows = [...list.querySelectorAll('.qr-row')];
-    rows.forEach(r => r.classList.remove('drag-over'));
-    const target = rows.find(r => {
-      const b = r.getBoundingClientRect();
-      return e.clientY >= b.top && e.clientY <= b.bottom;
-    });
-    if (target) target.classList.add('drag-over');
-  });
-  row.addEventListener('pointerup', e => {
-    clearTimeout(ptDragTid);
-    if (!ptActive) { row.classList.remove('dragging'); return; }
-    ptActive = false; row.classList.remove('dragging');
-    const list = $('queue-list');
-    const rows = [...list.querySelectorAll('.qr-row')];
-    rows.forEach(r => r.classList.remove('drag-over'));
-    const target = rows.find(r => {
-      const b = r.getBoundingClientRect();
-      return e.clientY >= b.top && e.clientY <= b.bottom;
-    });
-    if (target && dragSrcIdx !== null) {
-      const destIdx = +target.dataset.idx;
-      if (destIdx !== dragSrcIdx) {
-        queueEditRows = collectQueueRows();
-        const moved = queueEditRows.splice(dragSrcIdx, 1)[0];
-        queueEditRows.splice(destIdx, 0, moved);
-      }
-    }
-    dragSrcIdx = null;
-    rebuildQueueList();
-  });
-
-  row.append(handle, labelInp, minsInp, del);
-  return row;
-}
-
-function rebuildQueueList() {
-  const list = $('queue-list');
-  list.innerHTML = '';
-  queueEditRows.forEach((entry, i) => list.appendChild(buildQueueRow(entry, i)));
-}
-
-function collectQueueRows() {
-  return [...$('queue-list').querySelectorAll('.qr-row')].map(row => {
-    const label = row.querySelector('.qr-label').value.trim().slice(0, 32);
-    const v = row.querySelector('.qr-mins').value.trim();
-    // As in a written queue: "[14:30]" is a time of day, "5" or "5:00" a length.
-    const len = parseLength(v);
-    return len ? {label, ...len} : {label, mins: Math.min(999, Math.max(1, parseInt(v, 10) || 1))};
-  });
-}
-
+// ── Queue window ──────────────────────────────────────
+// The current session and the queue, in one window (queuewin.js). A length
+// written as "[14:30]" on the current session counts down to that time: this
+// is what was the target window.
+const curLenStr = () => untilTarget ? `[${untilLabel.replace(/^\u25B6\s*/, '')}]` : String(toMins(totalSecs / 60) || '');
 const openNextModal = () => {
   if (readOnly()) return;
-  $('queue-current-label').value = customLabel;
-  queueEditRows = nextQueue.map(e => ({...e}));
-  rebuildQueueList();
-  openModal('next-modal');
-  $('queue-current-label').focus();
-};
-const closeNextModal = () => closeModal('next-modal');
-
-function nextCommit() {
-  customLabel = $('queue-current-label').value.trim();
-  nextQueue = collectQueueRows().filter(e => e.mins > 0 || e.at);
-  setPrefOwn('customLabel', 'nextQueue');
-  closeNextModal(); savePrefs(); renderSessionQueue(); applyState(uiState);
-  showHint(customLabel || (nextQueue.length ? `next: ${nextQueue.map(e=>e.label||entryTime(e)).join(', ')}` : 'queue set'));
-}
-
-wireBtn('queue-add', () => {
-  queueEditRows = collectQueueRows();
-  queueEditRows.push({label:'', mins:10});
-  rebuildQueueList();
-  // Focus the new row's label input
-  const rows = $('queue-list').querySelectorAll('.qr-label');
-  rows[rows.length-1]?.focus();
-});
-wireBtn('next-set', nextCommit);
-wireBtn('next-cancel', closeNextModal);
-$('queue-current-label').addEventListener('keydown', e => {
-  if (e.key === 'Enter') { e.preventDefault(); nextCommit(); }
-  if (e.key === 'Escape') { e.preventDefault(); closeNextModal(); }
-});
-backdropClose('next-modal', closeNextModal);
-
-// ── Until modal ───────────────────────────────────────
-const untilHour = $('until-hour'), untilMin = $('until-min');
-function getUntilHM() {
-  const h = parseInt(untilHour.value, 10), m = parseInt(untilMin.value, 10);
-  return (isNaN(h)||isNaN(m)) ? null : [Math.min(23,Math.max(0,h)), Math.min(59,Math.max(0,m))];
-}
-function updateUntilPreview() {
-  const el = $('until-preview'), hm = getUntilHM();
-  if (!hm) { el.textContent = '\u2014'; el.classList.add('dim'); return; }
-  const [h,m] = hm;
-  // Only the time left: the target itself is in the boxes right below.
-  el.textContent = fmt(Math.round((nextUntilMs(h,m)-Date.now())/1000));
-  el.classList.remove('dim');
-}
-function openUntilModal() {
-  let h, m;
-  if (untilTarget) {
-    const d = new Date(untilTarget); h = d.getHours(); m = d.getMinutes();
-  } else {
-    // Default to next solid half-hour (:00 or :30)
-    const now = new Date();
-    const totalMins = now.getHours() * 60 + now.getMinutes() + 1; // +1 so current :00/:30 counts as past
-    const nextHalf = Math.ceil(totalMins / 30) * 30;
-    h = Math.floor(nextHalf / 60) % 24; m = nextHalf % 60;
-  }
-  untilHour.value = h; untilMin.value = m;
-  updateUntilPreview(); openModal('until-modal'); untilHour.focus(); untilHour.select();
-}
-const closeUntilModal = () => closeModal('until-modal');
-function untilCommit() {
-  const hm = getUntilHM(); if (!hm) { closeUntilModal(); return; }
-  const [h,m] = hm; closeUntilModal();
-  enterUntilMode(nextUntilMs(h,m), `\u25B6 ${pad(h)}:${pad(m)}`);
-}
-const untilClear = () => { closeUntilModal(); exitUntilMode(); running=false; applyState('idle'); showHint('until cleared'); };
-[untilHour, untilMin].forEach(inp => {
-  inp.addEventListener('input', updateUntilPreview);
-  inp.addEventListener('keydown', e => {
-    if (e.key === 'Enter')  { e.preventDefault(); untilCommit(); }
-    if (e.key === 'Escape') { e.preventDefault(); closeUntilModal(); }
+  openQueueWindow({label: customLabel, len: curLenStr()}, nextQueue, ({label, len, queue}) => {
+    // Only what was edited: the timer may have moved on while it was open.
+    setCurrent(label, len);
+    if (queue) nextQueue = queue;
+    // Only an edited field becomes the user's own: a share link's name and
+    // queue, left alone, aren't saved over the ones stored on this device.
+    if (label !== null) setPrefOwn('customLabel');
+    if (queue) setPrefOwn('nextQueue');
+    savePrefs(); renderSessionQueue(); applyState(uiState);
+    showHint(customLabel || (nextQueue.length ? `next: ${nextQueue.map(e=>e.label||entryTime(e)).join(', ')}` : 'queue set'));
   });
-});
-// Tab from hour → min
-untilHour.addEventListener('keydown', e => { if (e.key === 'Tab' && !e.shiftKey) { e.preventDefault(); untilMin.focus(); untilMin.select(); } });
-wireBtn('until-set', untilCommit); wireBtn('until-cancel', closeUntilModal); wireBtn('until-clear', untilClear);
-backdropClose('until-modal', closeUntilModal);
+};
+// The current session's name, and its length if one was given (null: as it
+// is). A time of day starts a countdown to it; minutes set the length, and a
+// running count carries on from the new one; an empty box ends a countdown to
+// a time, back to the length it had before.
+function setCurrent(label, len) {
+  if (typeof label === 'string') customLabel = label.slice(0, 32); // null: as it is
+  if (len === null || len === undefined) return;
+  const L = String(len).trim() ? parseLength(String(len)) : null;
+  if (L?.at) {
+    const [h, m] = L.at.split(':').map(Number);
+    enterUntilMode(nextUntilMs(h, m), '\u25B6 ' + L.at);
+  } else if (L?.mins) {
+    setLength(L.mins);
+  } else if (untilTarget && !String(len).trim()) { // a length that can't be read changes nothing
+    exitUntilMode(); running = false; remaining = resumeVal = totalSecs; lastRenderedSec = null;
+    applyState('idle'); renderDigits(remaining);
+  }
+}
 
 // ── Preset modal ──────────────────────────────────────
 let presetEditIdx = -1;
@@ -842,7 +841,7 @@ const toggleKiosk = () => kioskMode ? exitKiosk() : enterKiosk();
 const toggleFullscreen = () => fsEl() ? fsLeave() : (!isIOS && fsEnter(document.documentElement));
 
 // ── Theme & Sound ─────────────────────────────────────
-const toggleTheme = () => { document.body.classList.toggle('light'); setPrefOwn('theme'); savePrefs(); showHint(document.body.classList.contains('light') ? 'light' : 'dark'); };
+const toggleTheme = () => { document.body.classList.toggle('light'); setPrefOwn('theme'); savePrefs(); showHint(document.body.classList.contains('light') ? 'light' : 'dark'); renderBlackBtn(); broadcastState(); };
 
 // The bell icon carries the state: struck through when off.
 const updateSoundBtn = () => {
@@ -948,17 +947,22 @@ document.addEventListener('keydown', e => {
     return;
   }
   if (/^[nN]$/.test(e.key)&&!e.altKey) { e.preventDefault(); openNextModal();  return; }
-  if (/^[uU]$/.test(e.key)&&!e.altKey) { e.preventDefault(); openUntilModal(); return; }
   if (/^[wW]$/.test(e.key)&&!e.altKey) { e.preventDefault(); openWarnModal();  return; }
   if (/^[0-9]$/.test(e.key)&&!e.altKey){ e.preventDefault(); kbPushDigit(e.key); return; }
   switch(e.key) {
     case 'Enter':     e.preventDefault(); keyBuf ? kbCommit() : (fullReset(DEFAULT_MINS),startTimer()); break;
     case ' ':         e.preventDefault(); clearKeyBuf(); remaining<0 ? (nextQueue.length ? loadNextTimer() : fullReset(DEFAULT_MINS), startTimer()) : running ? pauseTimer() : startTimer(); break;
     case 'Escape':    clearKeyBuf();
-      // A blackout lifts first, so a kiosk can't be left covered if its remote is gone.
-      if (blackout) { liftBlackout(); break; }
+      // The menu closes first, as the manual says.
       if (toolbar.classList.contains('visible')) { hideToolbar(); break; }
-      untilTarget ? (exitUntilMode(),running=false,applyState('idle')) : watchMode ? exitWatchMode() : kioskMode ? exitKiosk() : fsEl()&&fsLeave(); break;
+      // Then a blackout lifts, so a kiosk can't be left covered if its remote is gone.
+      if (blackout) { liftBlackout(); break; }
+      // So does a message: a pad that is gone can't hide it.
+      if (opMsgText && !readOnly()) { showOpMsg(''); remoteTransport?.send({type:'show', text:''}); broadcastState(); break; }
+      // A countdown to a time stops, back to the session's length, as an
+      // emptied length in the queue window does.
+      if (untilTarget) { setCurrent(null, ''); broadcastState(); break; }
+      watchMode ? exitWatchMode() : kioskMode ? exitKiosk() : fsEl()&&fsLeave(); break;
     case 'ArrowUp':   e.preventDefault(); adjustMinutes(10);  break;
     case 'ArrowDown': e.preventDefault(); adjustMinutes(-5);  break;
     case 'ArrowLeft': e.preventDefault(); adjustMinutes(1);   break;
@@ -990,12 +994,14 @@ function tbBtn(id, fn, longFn) {
 }
 
 tbBtn('btn-next',         openNextModal);
-tbBtn('btn-until-open',   openUntilModal);
-tbBtn('btn-until-active', openUntilModal);
+tbBtn('btn-start',        () => running ? pauseTimer() : doMainAction());
+tbBtn('btn-q-prev',       () => loadPrevTimer());
+tbBtn('btn-q-next',       () => { if (nextQueue.length) { running = false; loadNextTimer(); } });
 tbBtn('btn-reset',        ()=>fullReset(), ()=>{ showHint('full reset'); setTimeout(hardReset,600); });
 tbBtn('btn-share',        shareTimer);
 tbBtn('btn-fullscreen',   toggleKiosk);
 tbBtn('btn-theme',        toggleTheme);
+tbBtn('btn-black',        () => { setBlackout(!blackout, true); broadcastState(); });
 tbBtn('btn-warn',         openWarnModal);
 tbBtn('btn-sound',        cycleSoundMode);
 tbBtn('btn-clock-watch',  toggleWatchMode);
@@ -1004,8 +1010,10 @@ tbBtn('btn-clock-watch',  toggleWatchMode);
 app.addEventListener('dblclick', e => { if (!isUIChrome(e.target)) readOnly() ? toggleFullscreen() : toggleKiosk(); });
 
 ;(()=>{
+  // Held for a second: the theater bells, as from the pad's Bell; the
+  // setting is left as it was.
   const el=$('btn-sound'); let tid=null, fired=false;
-  const start  = ()=>{fired=false;tid=setTimeout(()=>{tid=null;fired=true;playOTBell();},600);};
+  const start  = ()=>{fired=false;tid=setTimeout(()=>{tid=null;fired=true;playCallBells();},1000);};
   const cancel = ()=>{clearTimeout(tid);tid=null;};
   el.addEventListener('touchstart',start,{passive:true}); el.addEventListener('mousedown',start);
   el.addEventListener('touchend',cancel,{passive:true});  el.addEventListener('mouseup',cancel);
@@ -1057,9 +1065,11 @@ backdropClose('warn-modal', () => closeModal('warn-modal'));
 let installPrompt = null;
 const btnInstall = $('btn-install');
 const isInstalled = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-btnInstall.hidden = isInstalled();
+// Its group goes with it: an empty box would be left otherwise.
+const hideInstall = () => { btnInstall.hidden = $('tb-install').hidden = true; };
+if (isInstalled()) hideInstall();
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installPrompt = e; });
-window.addEventListener('appinstalled', () => { installPrompt = null; btnInstall.hidden = true; });
+window.addEventListener('appinstalled', () => { installPrompt = null; hideInstall(); });
 function installApp() {
   if (installPrompt) { installPrompt.prompt(); installPrompt = null; return; }
   showHint(isIOS ? 'Share → Add to Home Screen' : 'Install from the browser menu');
@@ -1091,9 +1101,10 @@ let everRemote = false;
 
 // ── State snapshot sent host→clients ──────────────────────────────
 function stateSnap() {
-  return { type:'state', hid: HID, since: hostSince, uiState, remaining, totalSecs, customLabel, running, nextQueue: nextQueue.slice(),
+  return { type:'state', hid: HID, since: hostSince, uiState, remaining: liveRemaining(), totalSecs, customLabel, running, nextQueue: nextQueue.slice(),
     untilTarget, untilLabel, untilLen: untilLenSecs, fresh: awaitingRestore, prevCount: prevSessions.length,
-    warn1: firstWarnSecs(), warn2: warnSecs2, black: blackout, watch: watchMode,
+    warn1: firstWarnSecs(), warn2: warnSecs2, black: blackout, watch: watchMode, msg: opMsgText,
+    theme: document.body.classList.contains('light') ? 'light' : 'dark',
     started: isStarted(), full: isFull(), remotes: countRole('pad'), kiosks: 1 + countRole('mirror'),
     elapsed: T0_ABSSEC === null ? null : absSec() - T0_ABSSEC };
 }
@@ -1122,7 +1133,7 @@ function openRemoteModal() {
   showRemoteView('share');
   if (role !== 'host') { rcHostCode = makeCode(); startHosting(false); }
   const url = remoteUrl(rcHostCode);
-  $('remote-code-display').textContent = rcHostCode;
+  $('remote-code-display').value = rcHostCode; $('remote-code-display').classList.remove('bad');
   // Too long for a code (it can't be, at this length): the link as text.
   const svg = qrSvg(url);
   $('remote-qr').replaceChildren(...(svg ? [svg] : []));
@@ -1146,7 +1157,7 @@ function startHosting(fresh) {
   // gone, which it can't learn any other way over BroadcastChannel.
   bc.send({type:'hostHello'});
   clearInterval(rcHeartbeat);
-  rcHeartbeat = setInterval(() => { pruneClients(); broadcastState(); }, HEARTBEAT_MS);
+  rcHeartbeat = setInterval(heartbeat, HEARTBEAT_MS);
 
   // WebRTC — other devices; joins the BroadcastChannel once the broker answers.
   peerTransport(code, false,
@@ -1169,8 +1180,10 @@ function startHosting(fresh) {
   renderRemoteStatus();
 }
 
+function heartbeat() { lastBeatAt = Date.now(); pruneClients(); broadcastState(); }
 function stopHosting() {
   rcGeneration++; clearInterval(rcHeartbeat);
+  showOpMsg(''); // a message from a pad goes with the session: no pad is left to hide it
   remoteTransport?.close(); remoteTransport = null;
   clients.clear(); everRemote = false;
   if (role === 'host') role = 'solo';
@@ -1237,6 +1250,7 @@ function handleHostMessage(msg) {
     const text = typeof msg.text === 'string' ? msg.text.slice(0, 40) : '';
     showOpMsg(text);
     remoteTransport?.send({type:'show', text}); // to the read-only kiosks
+    broadcastState();
   }
 }
 
@@ -1245,10 +1259,27 @@ function handleHostMessage(msg) {
 // kiosk taking over. Checked like any other input from a pad.
 function applySync(snap) {
   if (!snap || typeof snap !== 'object') return;
-  awaitingRestore = false;
+  const fresh = awaitingRestore; awaitingRestore = false;
+  // Clock mode and the theme, as a pad set them on its copy while this kiosk
+  // was out of reach. The theme is set quietly (no hint, no state sent half
+  // way through). A kiosk taking over shows the old one's theme without
+  // saving it, as a read-only kiosk does; one that was only out of reach
+  // takes it as the pad's change, and saves it.
+  if (typeof snap.watch === 'boolean' && snap.watch !== watchMode) toggleWatchMode();
+  // Only a theme that differs: a sync that merely carries the one on screen
+  // (a link's, or one adopted from a host) mustn't make it the device's own.
+  if ((snap.theme === 'light' || snap.theme === 'dark') && (snap.theme === 'light') !== document.body.classList.contains('light')) {
+    document.body.classList.toggle('light', snap.theme === 'light');
+    if (fresh) fromUrl.theme = true; else setPrefOwn('theme');
+  }
+  // The message only to a kiosk taking over: a pad can't change it while it
+  // is out of reach, so its copy may be one another pad has since hidden.
   if (Array.isArray(snap.nextQueue)) nextQueue = snap.nextQueue.map(toEntry).filter(Boolean);
   if (typeof snap.customLabel === 'string') customLabel = snap.customLabel.slice(0, 32);
-  if (typeof snap.black === 'boolean') setBlackout(snap.black);
+  // A cover put on from this kiosk's menu stays this kiosk's (menu above it)
+  // when a sync only carries it over unchanged.
+  if (typeof snap.black === 'boolean') setBlackout(snap.black, snap.black === blackout && document.body.classList.contains('black-local'));
+  if (fresh && typeof snap.msg === 'string') showOpMsg(snap.msg.slice(0, 40));
   // The session's elapsed time carries over too (a new kiosk counts on from it).
   if (Number.isFinite(snap.elapsed) && snap.elapsed >= 0) { T0_ABSSEC = absSec() - Math.floor(snap.elapsed); lastSessionSec = -1; }
   if (typeof snap.untilTarget === 'number' && snap.untilTarget > Date.now()) {
@@ -1261,6 +1292,8 @@ function applySync(snap) {
     if (snap.running) startTimer();
     else { applyState(remaining === totalSecs ? 'idle' : 'pause'); renderDigits(remaining); }
   }
+  preWatchRunning = false; // the pad's timer, running or not, as it is
+  renderBlackBtn(); // after any change of theme above
   savePrefs(); renderSessionQueue(); applyState(uiState);
 }
 
@@ -1270,7 +1303,22 @@ function execRemoteCmd(cmd) {
   if (cmd === 'pause') { if (running) pauseTimer(); return; }
   if (cmd === 'reset') { fullReset(); return; }
   if (cmd === 'bell')  { playOTBell(); remoteTransport?.send({type:'ring'}); return; }
+  if (cmd === 'callbells') { playCallBells(); remoteTransport?.send({type:'callbells'}); return; }
   if (cmd === 'black') { setBlackout(!blackout); return; }
+  if (cmd === 'watch') { toggleWatchMode(); return; }
+  if (cmd === 'theme') { toggleTheme(); return; }
+  // The current session, from a pad's queue window: {label, len}, len null
+  // for "as it is". Checked like any other input from a pad.
+  if (cmd.startsWith('setCurrent:')) {
+    let c = null; try { c = JSON.parse(cmd.slice(11)); } catch {}
+    if (!c || typeof c !== 'object') return;
+    setCurrent(typeof c.label === 'string' ? c.label : null, typeof c.len === 'string' ? c.len.slice(0, 12) : null);
+    // Only a name the pad changed becomes the device's own: a link's, left
+    // alone, isn't saved over the stored one.
+    if (typeof c.label === 'string') setPrefOwn('customLabel');
+    savePrefs(); renderSessionQueue(); applyState(uiState);
+    return;
+  }
   if (cmd === 'next')  { if (nextQueue.length) { running=false; loadNextTimer(); } return; }
   if (cmd === 'prev')  { loadPrevTimer(); return; }
   if (cmd.startsWith('adj:')) {
@@ -1294,7 +1342,7 @@ function execRemoteCmd(cmd) {
 // the host — with the timer it was showing, or, if it never heard one, with
 // whatever a remote pad hands it.
 const joinedByCode = !!codeParam('kiosk');
-let mirrorLink = null, mirrorTid = null, mirrorHeardAt = 0, mirrorSince = 0, mirrorPatience = 0;
+let mirrorCheck = null, mirrorLink = null, mirrorTid = null, mirrorHeardAt = 0, mirrorSince = 0, mirrorPatience = 0;
 let ownWarn = null, mirrorTicks = 0;
 const FIRST_WAIT_MS = 600; // long enough for a kiosk in this browser to answer
 function startMirror(code, peerTaken) {
@@ -1314,10 +1362,17 @@ function startMirror(code, peerTaken) {
   mirrorPatience = peerTaken ? LOST_MS : FIRST_WAIT_MS;
   mirrorLink = clientLink(code, 'mirror', msg => {
     if (msg.type === 'state') adoptSnap(msg);
-    if (msg.type === 'show')  showOpMsg(typeof msg.text === 'string' ? msg.text.slice(0, 40) : '');
+    if (msg.type === 'show') {
+      showOpMsg(typeof msg.text === 'string' ? msg.text.slice(0, 40) : '');
+      // A host from before 0.4.2 sends no msg in its state, and takes a
+      // message down after 6 s by itself, telling nobody: follow it.
+      clearTimeout(oldHostMsgTid);
+      if (msg.text && !hostSendsMsg) oldHostMsgTid = setTimeout(() => showOpMsg(''), 6000);
+    }
     if (msg.type === 'ring')  playOTBell();
+    if (msg.type === 'callbells') playCallBells();
   });
-  mirrorTid = setInterval(() => {
+  mirrorCheck = () => {
     const quiet = Date.now() - (mirrorHeardAt || mirrorSince);
     if (quiet < mirrorPatience) {
       // Quiet for a while: dial the host again, now and then.
@@ -1329,29 +1384,39 @@ function startMirror(code, peerTaken) {
     kioskByRemote = true; rcHostCode = code;
     startHosting(!heard);
     applyState(uiState);
-  }, 500);
+  };
+  mirrorTid = setInterval(mirrorCheck, 500);
 }
 // keep: stay a kiosk (it is about to host, or to follow again). Otherwise the
 // page goes back to being an ordinary timer, with what it was showing.
 function leaveMirror(keep) {
   if (role !== 'mirror') return;
-  clearInterval(mirrorTid); mirrorLink?.close(); mirrorLink = null;
+  clearInterval(mirrorTid); mirrorCheck = null; mirrorLink?.close(); mirrorLink = null;
   role = 'solo';
   document.body.classList.remove('mirror');
   if (keep) return;
-  rcHostCode = ''; setBlackout(false); renderUntilBtn();
+  rcHostCode = ''; showOpMsg('');
+  document.body.classList.toggle('light', (URL_THEME || loadPrefs().theme) === 'light'); // its own theme again
+  setBlackout(false); // after the theme, so the menu's button names its own colour
   if (ownWarn) { [warnSecs1, warnSecs2] = ownWarn; ownWarn = null; }
   history.replaceState(null, '', location.pathname);
   exitKiosk(); applyState(uiState); renderRemoteStatus();
 }
 
+let hostSendsMsg = true, oldHostMsgTid = null;
 function adoptSnap(s) {
   if (role !== 'mirror') return;
+  hostSendsMsg = 'msg' in s;
   mirrorHeardAt = Date.now();
   mirrorPatience = LOST_MS + Math.random() * 2000;
   if (Array.isArray(s.nextQueue)) nextQueue = s.nextQueue.map(toEntry).filter(Boolean);
   if (typeof s.customLabel === 'string') customLabel = s.customLabel.slice(0, 32);
   setBlackout(!!s.black);
+  // The host's theme, for this visit only: not saved over this screen's own.
+  // Marked like a link's theme, so that if this kiosk takes over and saves,
+  // it keeps the device's own theme in storage rather than the host's.
+  if (s.theme === 'light' || s.theme === 'dark') { document.body.classList.toggle('light', s.theme === 'light'); fromUrl.theme = true; renderBlackBtn(); }
+  if (typeof s.msg === 'string') showOpMsg(s.msg.slice(0, 40)); // for a kiosk that joined after it went up
   if (Number.isFinite(s.warn1)) warnSecs1 = s.warn1;
   if (Number.isFinite(s.warn2)) warnSecs2 = s.warn2;
   const total = toMins(s.totalSecs / 60); if (total) totalSecs = total * 60;
@@ -1385,16 +1450,16 @@ function adoptSnap(s) {
 }
 
 // ── Operator message ───────────────────────────────────────────────
-let opMsgTid = null;
-const OP_MSG_MS = 6000;
+// It stays up until a pad clears it: a speaker who looked away mustn't miss it.
+let opMsgText = '';
 function showOpMsg(text) {
-  clearTimeout(opMsgTid);
+  if (text === opMsgText) return; // the same one again, from a state update: no new flash
+  opMsgText = text;
   document.body.classList.remove('op-msg-on');
   if (!text) return;
   $('op-msg').textContent = text;
   void document.body.offsetWidth; // restart the arrival flash for a new message
   document.body.classList.add('op-msg-on');
-  opMsgTid = setTimeout(() => document.body.classList.remove('op-msg-on'), OP_MSG_MS);
 }
 
 // ── The remote window's buttons ────────────────────────────────────
@@ -1417,11 +1482,37 @@ wireBtn('remote-to-join', () => {
   showRemoteView('join'); $('remote-join-code').focus();
 });
 wireBtn('remote-to-share', () => openRemoteModal());
-wireBtn('remote-join-close', () => closeModal('remote-modal'));
 $('remote-join-code').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); joinAs(remoteUrl); } });
 wireBtn('remote-stop',        stopRemote);
 wireBtn('remote-modal-close', () => closeModal('remote-modal'));
 wireBtn('remote-open-tab',    () => window.open(remoteUrl(rcHostCode), '_blank'));
+// Copy: the remote's link; the status line says so for a moment.
+let copiedTid = null;
+wireBtn('remote-copy', () => {
+  if (!rcHostCode) return;
+  copyText(remoteUrl(rcHostCode));
+  const el = $('remote-status');
+  el.textContent = '✓ link copied'; el.className = 'connected';
+  clearTimeout(copiedTid); copiedTid = setTimeout(renderRemoteStatus, 1500);
+});
+// The code box: another code and Enter make this screen a kiosk for it, by
+// its link, as Join, Kiosk would. Its own code back leaves it as it is.
+const codeBox = $('remote-code-display');
+codeBox.addEventListener('input', () => {
+  codeBox.value = codeBox.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  codeBox.classList.toggle('bad', codeBox.value.length === 6 && !CODE_RE.test(codeBox.value));
+});
+// An edit not confirmed with Enter goes back to this timer's code, so the
+// window never shows a code that its QR code, Copy and Open don't use.
+codeBox.addEventListener('blur', () => { codeBox.value = rcHostCode; codeBox.classList.remove('bad'); });
+codeBox.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { e.preventDefault(); closeModal('remote-modal'); return; }
+  if (e.key !== 'Enter') return;
+  e.preventDefault();
+  const code = codeBox.value.trim().toUpperCase();
+  if (!CODE_RE.test(code)) { codeBox.classList.add('bad'); return; }
+  if (code !== rcHostCode) { stopRemote(); go(kioskUrl(code)); }
+});
 backdropClose('remote-modal', () => closeModal('remote-modal'));
 
 // Wrap renderDigits to broadcast state on each tick (throttled ~2/s)
@@ -1435,9 +1526,43 @@ renderDigits = rem => {
 
 $('blackout').addEventListener('dblclick', () => readOnly() ? toggleFullscreen() : liftBlackout());
 
+// ── Updating to a new version ──────────────────────────────────────
+// main.js reloads into a new version only when this says it's a good moment:
+// nothing under way that a reload would end. Not while a session is running,
+// paused or counting to a time; nor in clock mode, kiosk mode or under Black;
+// nor with a window, the menu or the manual open, or something being typed;
+// nor during a remote session of any kind.
+export const canUpdate = () => !isStarted() && !watchMode && !kioskMode && !blackout && role === 'solo'
+  && !isAnyModalOpen() && !isManualOpen() && !editingLabel && !keyBuf && !toolbar.classList.contains('visible');
+// What a reload would otherwise lose, kept for the reloaded page in this tab:
+// the length on screen (not saved anywhere), and the name, queue, theme and
+// sound as they are (a link's own, in the address, would come back instead).
+const RESUME_KEY = 'tick_resume';
+export function beforeUpdate() {
+  try {
+    sessionStorage.setItem(RESUME_KEY, JSON.stringify({
+      mins: toMins(totalSecs / 60), label: customLabel, queue: nextQueue, sound: soundMode,
+      theme: document.body.classList.contains('light') ? 'light' : 'dark', fromUrl: {...fromUrl},
+    }));
+  } catch {}
+}
+function resumeAfterUpdate() {
+  let r = null;
+  try { r = JSON.parse(sessionStorage.getItem(RESUME_KEY) ?? 'null'); sessionStorage.removeItem(RESUME_KEY); } catch {}
+  if (!r || typeof r !== 'object') return;
+  const mins = toMins(r.mins); if (mins) totalSecs = remaining = resumeVal = mins * 60;
+  if (typeof r.label === 'string') customLabel = r.label.slice(0, 32);
+  if (Array.isArray(r.queue)) nextQueue = r.queue.map(toEntry).filter(Boolean);
+  if (r.sound === 0 || r.sound === 1) soundMode = r.sound;
+  if (r.theme === 'light' || r.theme === 'dark') document.body.classList.toggle('light', r.theme === 'light');
+  if (r.fromUrl && typeof r.fromUrl === 'object') for (const k in fromUrl) if (typeof r.fromUrl[k] === 'boolean') fromUrl[k] = r.fromUrl[k];
+  updateSoundBtn(); // drawn before this ran, from the link's sound
+}
+resumeAfterUpdate();
+
 // ── Init ──────────────────────────────────────────────
 sessionQueue.addEventListener('click', e => { e.stopPropagation(); openNextModal(); });
-renderPresets(); renderSessionQueue(); renderUntilBtn(); applyState('idle'); showToolbar(); renderDigits(remaining);
+renderPresets(); renderSessionQueue(); renderBlackBtn(); applyState('idle'); showToolbar(); renderDigits(remaining);
 renderRemoteStatus();
 
 // A kiosk opened for a code: it follows the kiosk that holds it, or holds it.

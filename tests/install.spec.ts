@@ -25,23 +25,23 @@ test('the manifest names the app, starts at its own folder, and its icons are th
 	expect(png.readUInt32BE(20)).toBe(512);
 });
 
-test('Install sits in the menu right after Share, on the left of the last row', async ({ page }) => {
+test('the last row is install in a group of its own, then share, remote and kiosk, only as wide as they need', async ({ page }) => {
 	await open(page);
 	await menu(page);
-	await expect(page.locator('.tb-last .tb-btn')).toHaveText(['share', 'install', 'remote', 'kiosk']);
-	const [row, share, install, remote, kiosk] = await Promise.all(
-		['.tb-last', '#btn-share', '#btn-install', '#btn-remote', '#btn-fullscreen'].map(async (s) => (await page.locator(s).boundingBox())!)
+	await expect(page.locator('.tb-last .tb-btn')).toHaveText(['share', 'remote', 'kiosk']);
+	const [group, last, install, share, kiosk, sound] = await Promise.all(
+		['#tb-install', '.tb-last', '#btn-install', '#btn-share', '#btn-fullscreen', '.tb-group:has(#btn-sound)'].map(async (s) => (await page.locator(s).boundingBox())!)
 	);
-	expect(share.x - row.x).toBeLessThan(12); // share against the row's left edge
-	expect(install.x).toBeGreaterThan(share.x);
-	expect(install.x - (share.x + share.width)).toBeLessThan(12); // install right beside it
-	expect(row.x + row.width - (kiosk.x + kiosk.width)).toBeLessThan(12); // kiosk against the right edge
-	expect(remote.x - (install.x + install.width)).toBeGreaterThan(100); // and the row's width between the pairs
-	// The last row is the menu's widest: nothing in the rows above starts left of Share.
-	const lefts = await page.locator('.tb-group').evaluateAll((gs) => gs.map((g) => g.getBoundingClientRect().left));
-	expect(Math.min(...lefts)).toBe(row.x);
+	expect(Math.abs(group.y - last.y)).toBeLessThan(1); // one line
+	expect(group.y).toBeGreaterThan(sound.y); // below the rows above
+	expect(group.x + group.width).toBeLessThan(last.x); // install apart, on the left
+	expect(install.x).toBeGreaterThanOrEqual(group.x);
+	expect(share.x - last.x).toBeLessThan(12); // share first in its group
+	expect(last.width).toBeLessThan(400); // not stretched across the menu
+	expect(Math.abs(last.x + last.width - (sound.x + sound.width))).toBeLessThan(1); // right edges line up with the row above
+	expect(kiosk.x + kiosk.width).toBeLessThanOrEqual(last.x + last.width);
 	const help = (await page.locator('#btn-tick').boundingBox())!;
-	expect(row.x).toBeGreaterThan(help.x + help.width); // clear of the ? button
+	expect(group.x).toBeGreaterThan(help.x + help.width); // clear of the ? button
 });
 
 test("where the browser has no install window to open, Install says where the browser's own is", async ({ page }) => {
@@ -64,6 +64,7 @@ test('Install opens the browser’s install window when it has offered one', asy
 	expect(await page.evaluate(() => (window as unknown as { prompted?: boolean }).prompted)).toBe(true);
 	await page.evaluate(() => window.dispatchEvent(new Event('appinstalled')));
 	await expect(page.locator('#btn-install')).toBeHidden(); // nothing left to install
+	await expect(page.locator('#tb-install')).toBeHidden(); // nor an empty box for it
 });
 
 test('the service worker lists every file of the app', () => {
@@ -88,7 +89,7 @@ test.describe('with the service worker on', () => {
 			navigator.serviceWorker.addEventListener('controllerchange', () => done(), { once: true });
 		})));
 		const cached = await page.evaluate(async () => (await (await caches.open((await caches.keys())[0])).keys()).length);
-		expect(cached).toBe(15);
+		expect(cached).toBe(17);
 
 		await context.setOffline(true);
 		await visit(page, '/#mins=25&label=Offline');
@@ -102,4 +103,125 @@ test.describe('with the service worker on', () => {
 		await expect(page.locator('#remote-pad')).toBeVisible();
 		await expect(page.locator('#rc-code-input')).toHaveValue('ABCDEF');
 	});
+});
+
+test.describe('a new version', () => {
+	test.use({ serviceWorkers: 'allow' });
+
+	test('waits while the timer is running, and is taken once it is idle, keeping the length on screen', async ({ page, context }) => {
+		await freezeAt(page, '2026-11-14T10:12:00');
+		await visit(page, '/#mins=7');
+		await page.evaluate(() => navigator.serviceWorker.ready.then(() => new Promise<void>((done) => {
+			if (navigator.serviceWorker.controller) return done();
+			navigator.serviceWorker.addEventListener('controllerchange', () => done(), { once: true });
+		})));
+		// Publish a "new version": the test server serves the same worker under
+		// another version number to a context with this cookie.
+		await context.addCookies([{ name: 'sw-version', value: '9.9.9', url: page.url() }]);
+
+		await page.keyboard.press('1');
+		await page.keyboard.press('2');
+		await page.keyboard.press('Enter'); // a length set by hand: 12:00, saved nowhere
+		await page.keyboard.press('Space'); // running
+		await page.evaluate(() => { (window as unknown as { same: boolean }).same = true; });
+		await page.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => r!.update()));
+		await expect.poll(() => page.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => !!r?.waiting))).toBe(true);
+		await page.clock.runFor(5_000);
+		expect(await page.evaluate(() => (window as unknown as { same?: boolean }).same)).toBe(true); // not reloaded mid-session
+		const meta = await page.locator('meta[name="version"]').getAttribute('content');
+		await expect(page.locator('#app-version')).toHaveText(`v${meta} > 9.9.9`); // the top line says one is waiting
+
+		await page.keyboard.press('Space'); // paused: still a session under way
+		await page.clock.runFor(5_000);
+		expect(await page.evaluate(() => (window as unknown as { same?: boolean }).same)).toBe(true);
+
+		await page.keyboard.press('End'); // reset: nothing under way
+		await page.keyboard.press('1');
+		await page.keyboard.press('2');
+		await page.keyboard.press('Enter');
+		await Promise.all([page.waitForEvent('load'), page.clock.runFor(5_000)]);
+		await page.waitForFunction(() => 'ready' in document.documentElement.dataset);
+		expect(await page.evaluate(() => (window as unknown as { same?: boolean }).same)).toBeUndefined(); // reloaded
+		expect(await page.evaluate(() => caches.keys())).toEqual(['tick-9.9.9']);
+		await expect(page.locator('#timer-display')).toHaveText('12:00'); // the length came along
+	});
+
+	// A page with a controller, and a new version waiting for it.
+	async function withUpdateWaiting(page: import('@playwright/test').Page, context: import('@playwright/test').BrowserContext, path: string) {
+		await freezeAt(page, '2026-11-14T10:12:00');
+		await visit(page, path);
+		await page.evaluate(() => navigator.serviceWorker.ready.then(() => new Promise<void>((done) => {
+			if (navigator.serviceWorker.controller) return done();
+			navigator.serviceWorker.addEventListener('controllerchange', () => done(), { once: true });
+		})));
+		await context.addCookies([{ name: 'sw-version', value: '9.9.9', url: page.url() }]);
+		await page.evaluate(() => { (window as unknown as { same: boolean }).same = true; });
+		await page.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => r!.update()));
+		await expect.poll(() => page.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => !!r?.waiting))).toBe(true);
+	}
+	const same = (page: import('@playwright/test').Page) => page.evaluate(() => (window as unknown as { same?: boolean }).same);
+
+	test('waits while a window is open, and during a remote session', async ({ page, context }) => {
+		await withUpdateWaiting(page, context, '/#mins=7');
+		await page.keyboard.press('n'); // the queue window
+		await page.clock.runFor(5_000);
+		expect(await same(page)).toBe(true);
+		await page.locator('#next-cancel').click();
+		await menu(page);
+		await page.locator('#btn-remote').click(); // a remote session starts
+		await page.locator('#remote-modal-close').click();
+		await page.keyboard.press('Escape'); // the menu too
+		await page.clock.runFor(5_000);
+		expect(await same(page)).toBe(true); // a code is out there; a reload would drop it
+	});
+
+	test('the top line pulses ">" while a new version downloads, then names it', async ({ page, context }) => {
+		await freezeAt(page, '2026-11-14T10:12:00');
+		await visit(page, '/#mins=7');
+		await page.evaluate(() => navigator.serviceWorker.ready.then(() => new Promise<void>((done) => {
+			if (navigator.serviceWorker.controller) return done();
+			navigator.serviceWorker.addEventListener('controllerchange', () => done(), { once: true });
+		})));
+		await page.keyboard.press('Space'); // running, so it isn't taken at once
+		await context.addCookies([
+			{ name: 'sw-version', value: '9.9.9', url: page.url() },
+			{ name: 'sw-slow', value: '800', url: page.url() }, // its files come slowly
+		]);
+		const meta = await page.locator('meta[name="version"]').getAttribute('content');
+		await page.evaluate(() => { navigator.serviceWorker.getRegistration().then((r) => r!.update()); });
+		const arrow = page.locator('#app-version .ver-arrow');
+		await expect(arrow).toHaveClass(/loading/); // downloading: the number isn't known yet
+		await expect(page.locator('#app-version')).toHaveText(`v${meta} >`);
+		await expect(arrow).toHaveCSS('animation-name', 'ver-pulse');
+		await expect(page.locator('#app-version')).toHaveText(`v${meta} > 9.9.9`, { timeout: 15_000 }); // downloaded
+		await expect(arrow).not.toHaveClass(/loading/);
+	});
+
+	test('over a version from before 0.4.2, whose pages can\'t ask, a new one takes over at once', async ({ page, context }) => {
+		await freezeAt(page, '2026-11-14T10:12:00');
+		await visit(page, '/#mins=7');
+		await page.evaluate(() => navigator.serviceWorker.ready.then(() => new Promise<void>((done) => {
+			if (navigator.serviceWorker.controller) return done();
+			navigator.serviceWorker.addEventListener('controllerchange', () => done(), { once: true });
+		})));
+		await page.evaluate(() => caches.open('tick-0.4.1')); // as an old version leaves it
+		await context.addCookies([{ name: 'sw-version', value: '9.9.9', url: page.url() }]);
+		await page.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => r!.update()));
+		await expect.poll(() => page.evaluate(() => caches.keys())).toEqual(['tick-9.9.9']); // active, the old copies gone
+		expect(await page.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => !!r?.waiting))).toBe(false);
+	});
+
+	test('a remote pad waiting for a code doesn\'t reload while one is being typed', async ({ page, context }) => {
+		await withUpdateWaiting(page, context, '/#remote');
+		await page.locator('#rc-code-input').fill('AB');
+		await page.clock.runFor(5_000);
+		expect(await same(page)).toBe(true);
+	});
+
+	test('a remote pad with a timer to control waits too', async ({ page, context }) => {
+		await withUpdateWaiting(page, context, '/#remote=ABCDEF');
+		await page.clock.runFor(5_000);
+		expect(await same(page)).toBe(true);
+	});
+
 });

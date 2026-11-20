@@ -6,8 +6,10 @@
 //   15  or  [23:30]             the same with no name
 // The length follows the last ">", so names may hold colons, commas, "@" and
 // ">"; a "|" in a name is written "\|". Lengths are whole minutes: seconds
-// round to the nearest minute. This is the one reader and the one writer:
-// links, the queue window and the remote's queue box all go through them.
+// round to the nearest minute. This is the one reader and the one writer
+// of the written form: links and the remote's queue box go through them.
+// The queue window (queuewin.js) reads a box differently, "14:30" being a
+// time of day there, and turns what it reads into this form.
 import { fmt, nextUntilMs } from './util.js';
 
 // Whole minutes, 1–999, or 0 for "not a duration". Every source of minutes

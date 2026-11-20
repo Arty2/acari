@@ -5,11 +5,20 @@ import { test, expect, open, digits, menu, visit, settle } from './fixtures';
 // "15" and "[23:30]" alone have no name.
 const q = (s: string) => '&next=' + encodeURIComponent(s);
 const rows = (page: import('@playwright/test').Page) => page.locator('.sq-queued');
+// Every session's length, as the queue window shows it (a time of day without
+// brackets there); the list on screen shows only three.
+const lengths = async (page: import('@playwright/test').Page) => {
+	await page.keyboard.press('Escape');
+	await page.keyboard.press('n');
+	const v = await page.locator('#queue-list .qr-row:not(.qr-ghost) .qr-mins').evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value));
+	await page.locator('#next-cancel').click();
+	return v;
+};
 
 test('a pipe-separated queue reads, with commas and colons free in names', async ({ page }) => {
 	await open(page, '#mins=20' + q('Break>5|Q&A, panel>10|Panel>[10:30]|15'), '2026-11-14T10:12:00');
 	await expect(rows(page)).toHaveText(['Break 05:00', 'Q&A, panel 10:00', /^Panel\s\d\d:\d\d\s\[10:30\]$/]); // the list shows three
-	await expect(page.locator('#btn-next')).toHaveText('queue: 05:00 10:00 [10:30] 15:00'); // the queue holds all four
+	expect(await lengths(page)).toEqual(['5', '10', '10:30', '15']); // the queue holds all four
 });
 
 test('a >HH:MM session counts down to that time of day when it loads', async ({ page }) => {
@@ -47,22 +56,25 @@ test('share writes the queue with pipes, and a "|" in a name survives the trip',
 	await expect(rows(other)).toHaveText(['A|B 05:00', /^Panel\s\d\d:\d\d\s\[10:30\]$/]);
 });
 
-test('the queue window takes >HH:MM in the minutes box', async ({ page }) => {
+test('the queue window takes a time of day in the minutes box, written with a colon, brackets optional', async ({ page }) => {
 	await open(page, '#mins=20' + q('Break>5'), '2026-11-14T10:12:00');
 	await page.keyboard.press('n');
 	await page.locator('.qr-label').first().fill('Lunch');
-	await page.locator('.qr-mins').first().fill('[12:30]');
+	await page.locator('.qr-mins').first().fill('12:30');
 	await page.locator('#next-set').click();
 	await expect(rows(page)).toHaveText([/^Lunch\s2:1[78]:\d\d\s\[12:30\]$/]);
 	await page.keyboard.press('n');
-	await expect(page.locator('.qr-mins').first()).toHaveValue('[12:30]');
+	await expect(page.locator('.qr-mins').first()).toHaveValue('12:30'); // shown without brackets
+	await page.locator('.qr-mins').first().fill('[12:45]'); // brackets still read
+	await page.locator('#next-set').click();
+	await expect(rows(page)).toHaveText([/^Lunch\s2:3[23]:\d\d\s\[12:45\]$/]); // the list on screen keeps them
 });
 
 test("the remote's queue box writes and reads the same notation", async ({ page, context }) => {
 	await open(page, '#mins=20' + q('Break>5|Panel>[10:30]'), '2026-11-14T10:12:00');
 	await menu(page);
 	await page.locator('#btn-remote').click();
-	const code = (await page.locator('#remote-code-display').textContent())!.trim();
+	const code = (await page.locator('#remote-code-display').inputValue()).trim();
 	const pad = await context.newPage();
 	await visit(pad, '/#remote=' + code);
 	await pad.clock.runFor(200);
@@ -134,12 +146,12 @@ test('in the list: the name, the icon, the time; a time of day has a triangle wi
 	await page.clock.runFor(60_000);
 	await expect(timed).toHaveText(/^Wrap\s1[67]:\d\d\s\[10:30\]$/);
 	expect(await timed.evaluate((row) => (row as unknown as { mark?: number }).mark)).toBe(1);
-	await expect(page.locator('#btn-next')).toHaveText('queue: 05:00 15:00 [10:30] 07:00');
+	expect(await lengths(page)).toEqual(['5', '15', '10:30', '7']);
 
 	// The pad lists it the same way.
 	await menu(page);
 	await page.locator('#btn-remote').click();
-	const code = (await page.locator('#remote-code-display').textContent())!.trim();
+	const code = (await page.locator('#remote-code-display').inputValue()).trim();
 	const pad = await context.newPage();
 	await visit(pad, '/#remote=' + code);
 	await pad.clock.runFor(200);
@@ -155,7 +167,7 @@ test('in the list: the name, the icon, the time; a time of day has a triangle wi
 test('the length follows the last ">": minutes, minutes:seconds, or a time of day in brackets; names keep colons, "@" and ">"', async ({ page }) => {
 	await open(page, '#mins=20' + q('Q&A: part 2>15|me@example>5:00|a>b>90|Long>7:40|[10:30]|7|12'), '2026-11-14T10:12:00');
 	await expect(rows(page)).toHaveText(['Q&A: part 2 15:00', 'me@example 05:00', 'a>b 90:00']);
-	await expect(page.locator('#btn-next')).toHaveText('queue: 15:00 05:00 90:00 08:00 [10:30] 07:00 12:00');
+	expect(await lengths(page)).toEqual(['15', '5', '90', '8', '10:30', '7', '12']);
 });
 
 test.describe('on a narrow screen', () => {
@@ -180,7 +192,7 @@ test.describe('on a narrow screen', () => {
 		expect(rest.x + rest.width).toBeLessThanOrEqual(320);
 		await menu(page);
 		await page.locator('#btn-remote').click();
-		const code = (await page.locator('#remote-code-display').textContent())!.trim();
+		const code = (await page.locator('#remote-code-display').inputValue()).trim();
 		const pad = await context.newPage();
 		await pad.setViewportSize({ width: 320, height: 568 });
 		await visit(pad, '/#remote=' + code);
@@ -193,4 +205,160 @@ test.describe('on a narrow screen', () => {
 			expect(m.right).toBeLessThanOrEqual(frame.x + frame.width); // inside the frame
 		}
 	});
+});
+
+test('the queue window ends with an empty row; typing in it makes a session and opens another; empty rows are dropped', async ({ page }) => {
+	await open(page, '#mins=20' + q('Break>5'));
+	await page.keyboard.press('n');
+	await expect(page.locator('#queue-add')).toHaveCount(0); // no Add button
+	await expect(page.locator('#next-set')).toHaveText('OK');
+	await expect(page.locator('.qw-head')).toHaveText(['Current session', 'Next sessions']);
+	const ghost = page.locator('#queue-list .qr-ghost');
+	await expect(ghost).toHaveCount(1);
+	await expect(page.locator('#queue-list .qr-row').last()).toHaveClass(/qr-ghost/);
+	await expect(ghost.locator('.qr-del')).toHaveCount(0); // nothing to remove yet
+	await expect(ghost.locator('.qr-label')).toHaveAttribute('placeholder', 'Name');
+
+	await ghost.locator('.qr-label').fill('QA');
+	await expect(page.locator('#queue-list .qr-row')).toHaveCount(3); // Break, QA, and a new empty row
+	await expect(page.locator('#queue-list .qr-row').nth(1)).not.toHaveClass(/qr-ghost/);
+	await expect(page.locator('#queue-list .qr-row').nth(1).locator('.qr-del')).toHaveCount(1);
+	await expect(page.locator('#queue-list .qr-ghost')).toHaveCount(1);
+	await expect(page.locator('#queue-list .qr-row').nth(1).locator('.qr-label')).toBeFocused(); // typing goes on there
+
+	await page.locator('#queue-list .qr-ghost .qr-mins').fill('7');
+	await page.locator('#queue-list .qr-row').nth(2).locator('.qr-mins').fill(''); // emptied again: dropped
+	await page.locator('#next-set').click();
+	await expect(page.locator('.sq-queued')).toHaveText(['Break 05:00', 'QA 10:00']); // a name alone gets 10 minutes
+});
+
+test('the name and length fields span the width of the buttons; handle and × sit in the side padding; the headings start with the fields', async ({ page }) => {
+	await open(page, '#mins=20' + q('Break>5'));
+	await page.keyboard.press('n');
+	const box = async (sel: string) => (await page.locator(sel).first().boundingBox())!;
+	const [curName, curLen, name, len, cancel, ok, handle, del] = await Promise.all(
+		['#queue-current-label', '#queue-current-len', '#queue-list .qr-label', '#queue-list .qr-mins', '#next-cancel', '#next-set', '#queue-list .qr-handle', '#queue-list .qr-del'].map(box)
+	);
+	for (const n of [curName, name]) expect(Math.abs(n.x - cancel.x)).toBeLessThan(1);
+	for (const l of [curLen, len]) expect(Math.abs(l.x + l.width - (ok.x + ok.width))).toBeLessThan(1);
+	expect(handle.x + handle.width).toBeLessThanOrEqual(name.x);
+	expect(del.x).toBeGreaterThanOrEqual(len.x + len.width);
+	const modal = await box('#next-modal .modal-box');
+	expect(handle.x).toBeGreaterThanOrEqual(modal.x);
+	expect(del.x + del.width).toBeLessThanOrEqual(modal.x + modal.width);
+	const heads = await page.locator('.qw-head').evaluateAll((hs) => hs.map((h) => {
+		const r = document.createRange(); r.selectNodeContents(h); return r.getBoundingClientRect().left;
+	}));
+	for (const x of heads) expect(Math.abs(x - name.x)).toBeLessThan(1);
+	await expect(page.locator('#queue-list .qr-row').first()).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+});
+
+for (const [width, height] of [[1280, 720], [390, 640]] as const) {
+	test(`many sessions scroll inside the window, which stays on a ${width}×${height} screen with its buttons in view`, async ({ page }) => {
+		await page.setViewportSize({ width, height });
+		await open(page, '#mins=20' + q(Array.from({ length: 30 }, (_, i) => `S${i}>${i + 1}`).join('|')));
+		await page.keyboard.press('n');
+		const modal = (await page.locator('#next-modal .modal-box').boundingBox())!;
+		expect(modal.y).toBeGreaterThanOrEqual(0);
+		expect(modal.y + modal.height).toBeLessThanOrEqual(height);
+		await expect(page.locator('#next-set')).toBeInViewport();
+		await expect(page.locator('#queue-current-label')).toBeInViewport();
+		const list = page.locator('#queue-list');
+		expect(await list.evaluate((l) => l.scrollHeight > l.clientHeight)).toBe(true); // it scrolls
+		await page.locator('#queue-list .qr-ghost .qr-label').scrollIntoViewIfNeeded();
+		await expect(page.locator('#queue-list .qr-ghost .qr-label')).toBeInViewport(); // the empty row is reachable
+		await expect(page.locator('#next-set')).toBeInViewport(); // and the buttons didn't scroll away
+	});
+}
+test('after a row is emptied, × still removes the row it is on', async ({ page }) => {
+	await open(page, '#mins=20' + q('A>5|B>10|C>15'));
+	await page.keyboard.press('n');
+	const row = (i: number) => page.locator('#queue-list .qr-row').nth(i);
+	await row(0).locator('.qr-label').fill('');
+	await row(0).locator('.qr-mins').fill('');
+	await row(1).locator('.qr-del').click(); // B
+	expect(await page.locator('#queue-list .qr-row:not(.qr-ghost) .qr-label').evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value))).toEqual(['', 'C']);
+	await page.locator('#next-set').click();
+	await expect(page.locator('.sq-queued')).toHaveText(['C 15:00']); // the emptied A is dropped
+});
+
+test('a length that can\'t be read keeps the window open and leaves a countdown to a time running', async ({ page }) => {
+	await open(page, '#mins=20', '2026-11-14T10:12:00');
+	await page.keyboard.press('n');
+	await page.locator('#queue-current-len').fill('10:30');
+	await page.locator('#next-set').click();
+	await expect(page.locator('#timer-display')).toHaveClass(/s-until|s-run/);
+	await page.keyboard.press('n');
+	await page.locator('#queue-current-len').fill('1000'); // a typo: more than 999 minutes
+	await page.locator('#next-set').click();
+	await expect(page.locator('#next-modal')).toHaveClass(/open/); // still open...
+	await expect(page.locator('#queue-current-len')).toHaveClass(/bad/); // ...saying which box
+	await page.locator('#next-cancel').click();
+	await expect(page.locator('#timer-display')).toHaveClass(/s-until|s-run/); // the countdown carries on
+	await page.keyboard.press('n');
+	await page.locator('#queue-current-len').fill('10.45'); // a time written with a dot
+	await page.locator('#next-set').click();
+	await page.keyboard.press('n');
+	await expect(page.locator('#queue-current-len')).toHaveValue('10:45');
+});
+
+test('a row dragged down lands where the line shows: just above the row it is dropped on', async ({ page }) => {
+	await open(page, '#mins=20' + q('A>1|B>2|C>3|D>4'));
+	await page.keyboard.press('n');
+	const row = (i: number) => page.locator('#queue-list .qr-row').nth(i);
+	await row(0).locator('.qr-handle').dragTo(row(2));
+	const names = await page.locator('#queue-list .qr-row:not(.qr-ghost) .qr-label').evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value));
+	expect(names).toEqual(['B', 'A', 'C', 'D']);
+	await row(3).locator('.qr-handle').dragTo(row(0)); // and up: D above B
+	const again = await page.locator('#queue-list .qr-row:not(.qr-ghost) .qr-label').evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value));
+	expect(again).toEqual(['D', 'B', 'A', 'C']);
+});
+
+test('on a touch screen a swipe on a row scrolls the list; only the handle drags', async ({ page }) => {
+	await open(page, '#mins=20' + q('A>1|B>2'));
+	await page.keyboard.press('n');
+	await expect(page.locator('#queue-list .qr-row').first()).toHaveCSS('touch-action', 'auto');
+	await expect(page.locator('#queue-list .qr-handle').first()).toHaveCSS('touch-action', 'none');
+});
+
+test('a session\'s length that can\'t be read is outlined, and OK waits for it; × and dragging keep it as typed', async ({ page }) => {
+	await open(page, '#mins=20' + q('A>1|B>2|C>3'));
+	await page.keyboard.press('n');
+	const len = (i: number) => page.locator('#queue-list .qr-row').nth(i).locator('.qr-mins');
+	await len(1).fill('12:75');
+	await page.locator('#queue-list .qr-row').nth(2).locator('.qr-del').click(); // the list is rebuilt
+	await expect(len(1)).toHaveValue('12:75'); // not turned into 12
+	await page.locator('#next-set').click();
+	await expect(page.locator('#next-modal')).toHaveClass(/open/);
+	await expect(len(1)).toHaveClass(/bad/);
+	await len(1).fill('12');
+	await expect(len(1)).not.toHaveClass(/bad/);
+	await page.locator('#next-set').click();
+	await expect(page.locator('.sq-queued')).toHaveText(['A 01:00', 'B 12:00']);
+});
+
+test('OK with nothing edited doesn\'t save a share link\'s name and queue over the device\'s own', async ({ page }) => {
+	await page.addInitScript(() => { if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); localStorage.setItem('tick_prefs', JSON.stringify({ customLabel: 'Mine', nextQueue: [{ label: 'Own', mins: 3 }] })); } });
+	await open(page, '#mins=20&label=Guest' + q('X>5'));
+	await page.keyboard.press('n');
+	await page.locator('#queue-current-len').fill('30'); // only the length
+	await page.locator('#next-set').click();
+	const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('tick_prefs') ?? '{}'));
+	expect(saved.customLabel).toBe('Mine');
+	expect(saved.nextQueue).toEqual([{ label: 'Own', mins: 3 }]);
+});
+
+test('a name from a link is cut to 32 characters, like any other', async ({ page }) => {
+	await open(page, '#mins=20&label=' + 'N'.repeat(40));
+	expect((await page.locator('#session-label').textContent())!.length).toBe(32);
+});
+
+test('text dragged from one field to another moves no row', async ({ page }) => {
+	await open(page, '#mins=20' + q('A>1|B>2|C>3'));
+	await page.keyboard.press('n');
+	const row = (i: number) => page.locator('#queue-list .qr-row').nth(i);
+	await row(0).locator('.qr-label').dispatchEvent('dragstart'); // a drag starting in a field
+	await row(2).dispatchEvent('drop');
+	const names = await page.locator('#queue-list .qr-row:not(.qr-ghost) .qr-label').evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value));
+	expect(names).toEqual(['A', 'B', 'C']);
 });

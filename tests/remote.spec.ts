@@ -4,7 +4,7 @@ async function hostWithRemote(page: import('@playwright/test').Page, query = '#m
 	await open(page, query);
 	await menu(page);
 	await page.locator('#btn-remote').click();
-	return (await page.locator('#remote-code-display').textContent())!.trim();
+	return (await page.locator('#remote-code-display').inputValue()).trim();
 }
 
 // Same-browser remote control runs over BroadcastChannel and needs no
@@ -14,7 +14,7 @@ test('a remote pad in another tab starts, pauses and adjusts the host', async ({
 	await open(page, '#mins=20');
 	await menu(page);
 	await page.locator('#btn-remote').click();
-	const code = (await page.locator('#remote-code-display').textContent())!.trim();
+	const code = (await page.locator('#remote-code-display').inputValue()).trim();
 	expect(code).toMatch(/^[A-Z2-9]{6}$/);
 
 	const pad = await context.newPage();
@@ -39,7 +39,7 @@ test('a command delivered twice (WebRTC and BroadcastChannel) runs once', async 
 	await open(page, '#mins=20');
 	await menu(page);
 	await page.locator('#btn-remote').click();
-	const code = (await page.locator('#remote-code-display').textContent())!.trim();
+	const code = (await page.locator('#remote-code-display').inputValue()).trim();
 	await page.keyboard.press('Space'); // the modal is open; start from the pad instead
 	const pad = await context.newPage();
 	await visit(pad, '/#remote=' + code);
@@ -136,7 +136,7 @@ test('the first remote to connect turns the timer into a kiosk, which stays afte
 	await expect(page.locator('body')).toHaveClass(/kiosk/);
 });
 
-test('the pad says Connected, shows no state name, and has a red reset', async ({ page, context }) => {
+test('the pad says Connected, shows no state name, and has a purple reset', async ({ page, context }) => {
 	const code = await hostWithRemote(page);
 	const pad = await context.newPage();
 	await visit(pad, '/#remote=' + code);
@@ -144,8 +144,8 @@ test('the pad says Connected, shows no state name, and has a red reset', async (
 	await pad.locator('#rc-toggle').click();
 	await pad.clock.runFor(600);
 	await expect(pad.locator('#remote-status-bar')).toHaveText('Connected');
-	// Reset is red (the overtime colour), not the green it used to share with the reset flash.
-	const [reset, red] = await pad.evaluate(() => [getComputedStyle(document.querySelector('[data-rc="reset"]')!).color, getComputedStyle(document.body).getPropertyValue('--c-ot')]);
+	// Reset is the queue's purple.
+	const [reset, red] = await pad.evaluate(() => [getComputedStyle(document.querySelector('[data-rc="reset"]')!).color, getComputedStyle(document.body).getPropertyValue('--c-next')]);
 	expect(reset).toBe(await pad.evaluate((c) => { const d = document.createElement('div'); d.style.color = c; document.body.append(d); const v = getComputedStyle(d).color; d.remove(); return v; }, red.trim()));
 	await expect(pad.locator('#remote-label-display')).toHaveText('');
 });
@@ -161,8 +161,11 @@ test('an operator message typed on the pad shows on the kiosk, not the pad', asy
 	await expect(page.locator('#op-msg')).toHaveText('Two minutes');
 	await expect(pad.locator('#op-msg')).toBeHidden();
 	await expect(page.locator('#op-msg-input')).toHaveCount(0); // no longer on the timer
-	await pad.locator('#rc-msg-clear').click();
+	await expect(pad.locator('#rc-msg-send')).toHaveText('Hide'); // what the box holds is up
+	await pad.locator('#rc-msg-send').click();
 	await expect(page.locator('#op-msg')).toBeHidden();
+	await expect(pad.locator('#rc-msg-input')).toHaveValue('Two minutes'); // kept, to send again
+	await expect(pad.locator('#rc-msg-send')).toHaveText('Send');
 });
 
 test('a lost kiosk is reported, and a kiosk added from the pad takes over and carries on the timer', async ({ page, context }) => {
@@ -174,7 +177,7 @@ test('a lost kiosk is reported, and a kiosk added from the pad takes over and ca
 	await pad.clock.runFor(3_000); // 19:57 left, and the pad has heard so
 	await page.close();
 	await pad.clock.runFor(7_000); // three heartbeats missed
-	await expect(pad.locator('#remote-status-bar')).toHaveText('\u26A0\uFE0F Kiosk lost');
+	await expect(pad.locator('#remote-status-bar')).toHaveText('\u26A0\uFE0F Disconnected');
 
 	await pad.locator('#rc-new-kiosk').click();
 	await expect(pad.locator('#rc-kiosk-modal')).toHaveClass(/open/);
@@ -221,18 +224,21 @@ for (const width of [320, 390]) {
 	});
 }
 
-test('the pad lays out reset then start, and the message box on its own line over clear then send', async ({ page }) => {
+test('the pad lays out reset then start, and Send on the message box\'s line, in Set\'s column', async ({ page }) => {
 	await visit(page, '/#remote=ABCDEF');
-	const grid = await page.locator('.rc-grid > .rc-btn').evaluateAll((bs) => bs.slice(0, 2).map((b) => [b.textContent, Math.round(b.getBoundingClientRect().top), Math.round(b.getBoundingClientRect().left)]));
-	expect(grid[0][0]).toContain('Reset');
-	expect(grid[1][0]).toContain('Start');
-	expect(grid[0][1]).toBe(grid[1][1]); // same row
+	const grid = await page.locator('.rc-grid > .rc-btn').evaluateAll((bs) => bs.slice(0, 3).map((b) => [b.textContent, Math.round(b.getBoundingClientRect().top), Math.round(b.getBoundingClientRect().left)]));
+	expect(grid.map((g) => g[0])).toEqual(['Reset', 'Timer', 'Start']); // timer (or clock) between them
+	expect(grid[0][1]).toBe(grid[2][1]); // same row
 	expect(grid[0][2]).toBeLessThan(grid[1][2] as number); // reset on the left
+	expect(grid[1][2]).toBeLessThan(grid[2][2] as number);
 	const box = (id: string) => page.locator(id).boundingBox();
-	const [input, clear, send] = [await box('#rc-msg-input'), await box('#rc-msg-clear'), await box('#rc-msg-send')];
-	expect(clear!.y).toBeGreaterThanOrEqual(input!.y + input!.height); // buttons below the box
-	expect(clear!.y).toBe(send!.y);
-	expect(clear!.x).toBeLessThan(send!.x); // clear, then send
+	const [input, send, queue] = [await box('#rc-msg-input'), await box('#rc-msg-send'), await box('#rc-queue-open')];
+	expect(Math.abs(send!.y + send!.height / 2 - (input!.y + input!.height / 2))).toBeLessThan(4);
+	expect(send!.x).toBeGreaterThan(input!.x);
+	expect(Math.abs(send!.x - queue!.x)).toBeLessThan(1); // the last column
+	await expect(page.locator('#rc-msg-clear')).toHaveCount(0); // Send turns into Hide instead
+	await expect(page.locator('#rc-watch .ico')).toHaveCount(0); // Clock is a word, no icon
+	await expect(page.locator('#rc-msg-input')).toHaveAttribute('placeholder', 'Message\u2026');
 });
 
 test('the pad shows the queue with each session’s length and name', async ({ page, context }) => {
@@ -247,7 +253,8 @@ test('the pad shows the queue with each session’s length and name', async ({ p
 	await expect(pad.locator('#rc-prev')).toHaveText('Prev');
 });
 
-test('the pad reads top to bottom: status and kiosk icon, time, queue, controls, queue box and set, prev and next, black and bell', async ({ page }) => {
+test('the pad reads top to bottom: status and kiosk icon, time, queue, controls, queue box with set and queue, prev and next, theme, black and bell', async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 844 }); // a phone: one column
 	await visit(page, '/#remote=ABCDEF');
 	const top = async (sel: string) => (await page.locator(sel).first().boundingBox())!;
 	const order = ['#remote-status-bar', '#remote-state-display', '#remote-label-display', '#rc-queue-display', '#rc-toggle', '[data-rc="adj:10"]', '#rc-queue-input', '#rc-queue-send', '[data-rc="bell"]', '#rc-msg-input', '#rc-msg-send'];
@@ -261,18 +268,22 @@ test('the pad reads top to bottom: status and kiosk icon, time, queue, controls,
 	expect(Math.abs(code.height - icon.height)).toBeLessThan(0.5); // the code box and the kiosk button match
 	expect(Math.abs(code.y - icon.y)).toBeLessThan(0.5);
 	const [input, set, prev, next, bell, reset] = [await top('#rc-queue-input'), await top('#rc-queue-send'), await top('#rc-prev'), await top('#rc-next'), await top('[data-rc="bell"]'), await top('[data-rc="reset"]')];
-	expect(Math.abs(set.y + set.height / 2 - (input.y + input.height / 2))).toBeLessThan(4); // set on the queue's line
-	expect(set.x).toBeGreaterThan(input.x); // to its right
+	// A phone this narrow: the queue box has its row, Set and Queue the next.
 	const plus10 = await top('[data-rc="adj:10"]');
-	expect(Math.abs(set.x - plus10.x)).toBeLessThan(1); // on the grid: the same column as +10m
-	expect(Math.abs(set.width - plus10.width)).toBeLessThan(1);
+	const queue = await top('#rc-queue-open');
+	expect(set.y).toBeGreaterThan(input.y + input.height - 1);
+	expect(Math.abs(queue.y - set.y)).toBeLessThan(1);
+	expect(set.x).toBeLessThan(queue.x); // Set, then Queue
+	expect(Math.abs(queue.x + queue.width - (plus10.x + plus10.width))).toBeLessThan(1);
 	expect(Math.abs(input.x - (await top('[data-rc="adj:-1"]')).x)).toBeLessThan(1);
 	expect(prev.y).toBe(next.y);
 	expect(prev.x).toBeLessThan(next.x); // prev on the left, next on the right
 	expect(prev.y).toBeGreaterThan(set.y);
-	const black = await top('#rc-black');
-	expect(black.y).toBe(bell.y); // Black and Bell share the row below Prev | Next
-	expect(black.x).toBeLessThan(bell.x); // Black on the left
+	const [black, theme] = [await top('#rc-black'), await top('#rc-theme')];
+	expect(black.y).toBe(bell.y); // Theme, Black and Bell share the row below Prev | Next
+	expect(theme.y).toBe(bell.y);
+	expect(theme.x).toBeLessThan(black.x); // Theme on the left of Black
+	expect(black.x).toBeLessThan(bell.x);
 	expect(Math.abs(black.width - bell.width)).toBeLessThan(1);
 	expect(bell.y).toBeGreaterThan(next.y);
 	expect(reset.x).toBeLessThan((await top('#rc-toggle')).x);
@@ -324,7 +335,7 @@ test('the queue box shows the queue itself; its hint appears only when there is 
 	await pad.clock.runFor(200);
 	const box = pad.locator('#rc-queue-input');
 	await expect(box).toHaveValue('');
-	await expect(box).toHaveAttribute('placeholder', /^No queue.*Talk>25\|QA>\[14:30\]/);
+	await expect(box).toHaveAttribute('placeholder', /^\u2026 Talk>25\|QA>\[14:30\]/);
 	await box.fill('Talk>25');
 	await box.press('Enter');
 	await page.clock.runFor(600);
@@ -417,7 +428,7 @@ test('the pad status stays on one line at 320 px, even when the kiosk is lost', 
 	expect(await lines()).toBe(1);
 	await page.close();
 	await pad.clock.runFor(7_000);
-	await expect(pad.locator('#remote-status-bar')).toHaveText('\u26A0\uFE0F Kiosk lost');
+	await expect(pad.locator('#remote-status-bar')).toHaveText('\u26A0\uFE0F Disconnected');
 	expect(await lines()).toBe(1);
 	const clipped = await pad.locator('#remote-status-bar').evaluate((el) => el.scrollWidth > el.clientWidth);
 	expect(clipped).toBe(false); // short enough to need no ellipsis
@@ -445,7 +456,7 @@ test('leaving for the join view stops offering this timer’s code, unless a rem
 	await expect(pad.locator('#remote-status-bar')).toHaveText('\u26A0\uFE0F No connection'); // nobody answers that code now
 	await page.locator('#remote-to-share').click(); // back: a fresh code is offered again
 	await expect(page.locator('#remote-code-display')).toBeVisible();
-	await expect(page.locator('#remote-code-display')).not.toHaveText(code);
+	await expect(page.locator('#remote-code-display')).not.toHaveValue(code);
 });
 
 // ── When the kiosk is lost, the pad keeps the timer ─────────────────────────
@@ -486,9 +497,10 @@ async function padWithFakeKiosk(page: Page, context: import('@playwright/test').
 test('with the kiosk lost, the pad keeps counting, and its buttons work on its own copy', async ({ page, context }) => {
 	const kiosk = await padWithFakeKiosk(page, context);
 	await page.clock.runFor(7_000); // nothing from the kiosk: lost
-	await expect(page.locator('#remote-status-bar')).toHaveText('⚠️ Kiosk lost');
+	await expect(page.locator('#remote-status-bar')).toHaveText('⚠️ Disconnected');
 	await expect(page.locator('#remote-state-display')).toHaveText('09:52'); // still counting
-	await expect(page.locator('#remote-state-display')).toHaveClass(/local/);
+	await expect(page.locator('#rc-preview')).toHaveCSS('border-top-style', 'dashed'); // the pad's own copy
+	await expect(page.locator('#remote-state-display')).toHaveCSS('text-decoration-line', 'none');
 	await kiosk.clear();
 	await page.locator('#rc-toggle').click(); // pause, here
 	await expect(page.locator('#rc-toggle')).toHaveText('Start');
@@ -636,7 +648,7 @@ test.describe('on a touch screen', () => {
 test('reset, start and pause icons are as tall as a capital in their labels, on the same baseline', async ({ page, context }) => {
 	const code = await hostWithRemote(page, '#mins=20');
 	const pad = await context.newPage();
-	await pad.setViewportSize({ width: 390, height: 844 });
+	await pad.setViewportSize({ width: 480, height: 900 }); // narrower phones show the words alone
 	await visit(pad, '/#remote=' + code);
 	await pad.clock.runFor(200);
 	const measure = (sel: string) => pad.locator(sel).evaluate((btn) => {
@@ -684,7 +696,7 @@ test("the pad shows the kiosk's elapsed time on the left and the clock on the ri
 	expect(scroll).toBeLessThanOrEqual(client); // still fits a 390×844 phone
 });
 
-test('the bell is drawn in CSS like the other icons, a capital tall, on the baseline', async ({ page }) => {
+test('the bell is drawn in CSS like the other icons, a little taller than a capital (as an O is), on the baseline', async ({ page }) => {
 	await visit(page, '/#remote=ABCDEF');
 	const bell = page.locator('[data-rc="bell"]');
 	await expect(bell).toHaveText('Bell'); // no emoji left in the label
@@ -699,8 +711,11 @@ test('the bell is drawn in CSS like the other icons, a capital tall, on the base
 		return { h: r.height, bottom: r.bottom, capH: cap.height, capBottom: cap.bottom, mask: getComputedStyle(ico).maskImage };
 	});
 	expect(m.mask).toContain('data:image/svg+xml');
-	expect(Math.abs(m.h - m.capH)).toBeLessThan(0.5);
-	expect(Math.abs(m.bottom - m.capBottom)).toBeLessThan(0.5);
+	expect(m.mask).not.toContain('a2.3'); // no clapper hanging below
+	// A quarter taller than a capital (an O overshoots an H; a narrow dome
+	// needs more), and only upward.
+	expect(Math.abs(m.h - m.capH * 1.25)).toBeLessThan(0.5);
+	expect(Math.abs(m.bottom - m.capBottom)).toBeLessThan(0.5); // on the baseline
 });
 
 test("the session's name sits right under the time, on the pad and on the kiosk", async ({ page, context }) => {
@@ -773,7 +788,7 @@ test('the menu button says whether a session is waiting or connected', async ({ 
 	await menu(page);
 	await expect(page.locator('#btn-remote')).toHaveText('remote');
 	await page.locator('#btn-remote').click();
-	const code = (await page.locator('#remote-code-display').textContent())!.trim();
+	const code = (await page.locator('#remote-code-display').inputValue()).trim();
 	await expect(page.locator('#btn-remote')).toHaveText('remote: waiting');
 	const pad = await padFor(context, code);
 	await expect(page.locator('#btn-remote')).toHaveText('remote: connected');
@@ -992,19 +1007,18 @@ test('the pad frames what the kiosk shows in the ink colour, and its top bar has
 	expect(scroll).toBeLessThanOrEqual(client); // still fits the phone
 });
 
-test('Send and Clear are disabled with nothing to send or clear; Send turns orange with text; the message previews on every pad', async ({ page, context }) => {
+test('one message button: disabled with nothing to do, Send in orange with new text, Hide once the kiosk shows it; the message stays until hidden and previews on every pad', async ({ page, context }) => {
 	const code = await hostWithRemote(page);
 	const pad = await padFor(context, code);
 	const other = await padFor(context, code);
-	const [send, clear, input, preview] = [pad.locator('#rc-msg-send'), pad.locator('#rc-msg-clear'), pad.locator('#rc-msg-input'), pad.locator('#rc-msg-preview')];
+	const [send, input, preview] = [pad.locator('#rc-msg-send'), pad.locator('#rc-msg-input'), pad.locator('#rc-msg-preview')];
 	await expect(send).toBeDisabled();
-	await expect(clear).toBeDisabled();
+	await expect(send).toHaveText('Send');
 	await expect(preview).toBeHidden();
 	await input.fill('   ');
 	await expect(send).toBeDisabled(); // spaces are nothing
 	await input.fill('Two minutes');
 	await expect(send).toBeEnabled();
-	await expect(clear).toBeEnabled();
 	const orange = await pad.evaluate(() => {
 		const d = document.createElement('div'); d.style.color = 'var(--c-warn)'; document.body.append(d);
 		const v = getComputedStyle(d).color; d.remove(); return v;
@@ -1020,20 +1034,210 @@ test('Send and Clear are disabled with nothing to send or clear; Send turns oran
 	const [p, t, f] = [(await preview.boundingBox())!, (await pad.locator('#remote-state-display').boundingBox())!, (await pad.locator('#rc-preview').boundingBox())!];
 	expect(p.y + p.height).toBeLessThanOrEqual(t.y + 1); // above the time
 	expect(p.y).toBeGreaterThan(f.y); // inside the frame
-	await expect(send).toBeDisabled(); // the box is empty again
+	await expect(input).toHaveValue('Two minutes'); // the box keeps it...
+	await expect(send).toHaveText('Hide'); // ...and the button hides it
 	await expect(send).not.toHaveCSS('color', orange);
-	await expect(clear).toBeEnabled(); // a message is up: it can be cleared
-	await clear.click();
-	await expect(page.locator('#op-msg')).toBeHidden();
-	await expect(preview).toBeHidden();
-	await expect(clear).toBeDisabled();
+	await expect(other.locator('#rc-msg-send')).toHaveText('Hide'); // empty box, message up
 
-	await input.fill('Wrap up');
+	await together(pad, 30_000); // it doesn't go by itself
+	await expect(page.locator('#op-msg')).toBeVisible();
+	await expect(preview).toHaveText('Two minutes');
+	const late = await padFor(context, code); // a pad that comes later sees it too
+	await late.clock.runFor(600);
+	await expect(late.locator('#rc-msg-preview')).toHaveText('Two minutes');
+
+	await input.fill('Wrap up'); // something else: Send again
+	await expect(send).toHaveText('Send');
 	await input.press('Enter');
-	await expect(preview).toHaveText('Wrap up');
-	await together(pad, 6_500); // it leaves the pad when it leaves the kiosk
-	await expect(preview).toBeHidden();
+	await expect(page.locator('#op-msg')).toHaveText('Wrap up');
+	await expect(send).toHaveText('Hide');
+	await send.click();
 	await expect(page.locator('#op-msg')).toBeHidden();
+	await expect(preview).toBeHidden();
+	await expect(input).toHaveValue('Wrap up'); // the text stays, to show again
+	await expect(send).toHaveText('Send');
+	await input.fill('');
+	await expect(send).toBeDisabled();
+	await expect(other.locator('#rc-msg-preview')).toBeHidden();
+});
+
+test('the preview says PAUSED and OVERTIME, takes the kiosk theme, and dims under Black (White in the light theme)', async ({ page, context }) => {
+	await page.addInitScript(() => localStorage.setItem('tick_prefs', JSON.stringify({ nextQueue: [] })));
+	const code = await hostWithRemote(page, '#mins=1');
+	const pad = await padFor(context, code);
+	const label = pad.locator('#rc-state-label');
+	const both = async (ms: number) => { await together(page, ms); await together(pad, ms); };
+	await expect(label).toBeHidden();
+	await pad.locator('#rc-toggle').click();
+	await both(2_000);
+	await pad.locator('#rc-toggle').click();
+	await both(600);
+	await expect(label).toHaveText('Paused');
+	await expect(label).toHaveCSS('text-transform', 'uppercase');
+	await pad.locator('#rc-toggle').click();
+	await both(600); // the pad hears that it runs again
+	await page.clock.fastForward(60_000);
+	await pad.clock.fastForward(60_000);
+	await both(1_000);
+	await expect(label).toHaveText('Overtime');
+	// Pausing in overtime would hide how far over it is.
+	await expect(pad.locator('#rc-toggle')).toHaveText('Pause');
+	await expect(pad.locator('#rc-toggle')).toBeDisabled();
+
+	const bg = (loc: import('@playwright/test').Locator) => loc.evaluate((e) => getComputedStyle(e).backgroundColor);
+	const padBg = await bg(pad.locator('#remote-pad'));
+	expect(await bg(pad.locator('#rc-preview'))).toBe(padBg); // both dark
+	await page.keyboard.press('PageDown'); // the kiosk turns light
+	await both(600);
+	expect(await bg(pad.locator('#rc-preview'))).not.toBe(padBg);
+	expect(await bg(pad.locator('#remote-pad'))).toBe(padBg); // the pad keeps its own
+	await expect(pad.locator('#rc-black')).toHaveText('White');
+
+	const dim = () => pad.locator('#rc-preview').evaluate((e) => getComputedStyle(e, '::after').opacity);
+	await pad.locator('#rc-black').click();
+	await both(600);
+	await expect(pad.locator('#rc-preview')).toHaveClass(/\bblack\b/);
+	expect(await dim()).toBe('0.9');
+});
+
+test('on a wide landscape screen the pad puts the preview on the left and the controls on the right', async ({ page, context }) => {
+	await page.setViewportSize({ width: 1280, height: 720 });
+	const code = await hostWithRemote(page);
+	page = await padFor(context, code);
+	const [p, c] = [(await page.locator('#rc-preview').boundingBox())!, (await page.locator('#rc-controls').boundingBox())!];
+	expect(p.x + p.width).toBeLessThanOrEqual(c.x);
+	expect(p.y + p.height).toBeGreaterThan(c.y); // side by side, not stacked
+	expect(p.y + p.height).toBeLessThanOrEqual(720);
+	const disabled = page.locator('#rc-reset'); // nothing to reset yet: no hover
+	await expect(disabled).toBeDisabled();
+	const before = await disabled.evaluate((b) => getComputedStyle(b).backgroundColor);
+	await disabled.hover({ force: true });
+	expect(await disabled.evaluate((b) => getComputedStyle(b).backgroundColor)).toBe(before);
+});
+
+test('Clock on the pad turns the kiosk to its clock and back, as the kiosk button does; neither shows the running time then', async ({ page, context }) => {
+	const code = await hostWithRemote(page, '#mins=20&label=Keynote&next=QA>10');
+	const pad = await padFor(context, code);
+	const both = async (ms: number) => { await together(page, ms); await together(pad, ms); };
+	await pad.locator('#rc-toggle').click();
+	await both(2_000);
+	await pad.locator('#rc-watch').click();
+	await both(600);
+	await expect(page.locator('#timer-display')).toHaveClass(/s-watch/);
+	await expect(page.locator('#session-timer')).toBeHidden(); // the time of day only
+	await expect(pad.locator('#rc-watch')).toHaveText('Clock'); // the face on screen
+	// The timer isn't on screen: reset, start and the minute buttons wait.
+	await expect(pad.locator('#rc-reset')).toBeDisabled();
+	await expect(pad.locator('#rc-toggle')).toBeDisabled();
+	for (const b of await pad.locator('[data-rc^="adj:"]').all()) await expect(b).toBeDisabled();
+	await expect(pad.locator('#remote-state-display')).toHaveText(/^\d\d:\d\d$/);
+	await expect(pad.locator('#rc-preview #session-timer')).toBeHidden();
+	await expect(pad.locator('#remote-label-display')).toHaveText('');
+	await expect(pad.locator('.rc-q-row')).toHaveCount(0);
+	await pad.locator('#rc-watch').click();
+	await both(600);
+	await expect(page.locator('#timer-display')).not.toHaveClass(/s-watch/);
+	await expect(page.locator('#session-timer')).toBeVisible();
+	await expect(pad.locator('#rc-watch')).toHaveText('Timer');
+	await expect(pad.locator('#rc-toggle')).toBeEnabled();
+	await expect(pad.locator('#remote-label-display')).toHaveText('Keynote');
+});
+
+test("the remote window's Copy copies the remote's link; the code is a field, and another code makes this screen its kiosk", async ({ page, context }) => {
+	await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+	const code = await hostWithRemote(page);
+	const box = page.locator('#remote-code-display');
+	await expect(box).toHaveValue(code);
+	await box.click(); // a click only puts the cursor there
+	await expect(page.locator('#remote-status')).toHaveText(/waiting/);
+	await page.locator('#remote-copy').click();
+	await expect(page.locator('#remote-status')).toHaveText(/copied/);
+	expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(new RegExp('#remote=' + code + '$'));
+	await page.clock.runFor(2_000);
+	await expect(page.locator('#remote-status')).toHaveText(/waiting/);
+	await box.fill('abc'); // too short: nothing happens
+	await box.press('Enter');
+	await expect(box).toHaveClass(/bad/);
+	await box.fill('XYZ234');
+	await Promise.all([page.waitForEvent('load'), box.press('Enter')]);
+	expect(new URL(page.url()).hash).toBe('#kiosk=XYZ234');
+});
+
+test('a kiosk whose frames have stopped (a hidden tab) still tells the pad the right time, and still hands over', async ({ page, context }) => {
+	const code = await hostWithRemote(page, '#mins=1&next=Break>5');
+	const pad = await padFor(context, code);
+	await pad.locator('#rc-toggle').click();
+	await together(page, 1_000);
+	// What a browser does to a tab nobody can see: no more animation frames.
+	await page.evaluate(() => { window.requestAnimationFrame = () => 0; });
+	await together(page, 10_000);
+	// The kiosk's state moves on with the clock, not with its frames.
+	const snap = await page.evaluate(() => new Promise((done) => {
+		const bc = new BroadcastChannel('tick-rc-' + (document.getElementById('remote-code-display') as HTMLInputElement).value);
+		bc.onmessage = (e) => { if (e.data?.type === 'state') { bc.close(); done(e.data.remaining); } };
+		bc.postMessage({ type: 'hello', cid: 'probe', role: 'pad' });
+	}));
+	expect(snap).toBeLessThanOrEqual(49);
+	expect(snap).toBeGreaterThanOrEqual(48);
+	await together(page, 50_000); // past the end: Break is loaded and started all the same
+	await expect(page.locator('#session-label')).toHaveText('Break');
+});
+
+test('Theme on the pad switches the kiosk\'s theme; Queue opens the queue window, which sets the current session and the queue', async ({ page, context }) => {
+	const code = await hostWithRemote(page, '#mins=20&label=Keynote&next=Break>5');
+	const pad = await padFor(context, code);
+	await pad.locator('#rc-theme').click();
+	await expect(page.locator('body')).toHaveClass(/\blight\b/);
+	await together(pad, 600);
+	await expect(pad.locator('#rc-black')).toHaveText('White');
+	await expect(pad.locator('#rc-preview')).toHaveClass(/\blight\b/);
+
+	await pad.locator('#rc-queue-open').click();
+	await expect(pad.locator('#next-modal')).toHaveClass(/open/);
+	await expect(pad.locator('#queue-current-label')).toHaveValue('Keynote');
+	await expect(pad.locator('#queue-current-len')).toHaveValue('20');
+	await expect(pad.locator('#queue-list .qr-label').first()).toHaveValue('Break');
+	const [modal, padBox] = [(await pad.locator('#next-modal').boundingBox())!, (await pad.locator('#remote-pad').boundingBox())!];
+	expect(modal.width).toBe(padBox.width); // over the pad, not under it
+	await pad.locator('#queue-current-label').fill('Opening');
+	await pad.locator('#queue-current-len').fill('30');
+	await pad.locator('#queue-list .qr-ghost .qr-label').fill('QA'); // the empty row at the end
+	await pad.locator('#next-set').click();
+	await expect(page.locator('#session-label')).toHaveText('Opening');
+	await expect(page.locator('#timer-display')).toHaveText('30:00');
+	await expect(page.locator('.sq-queued')).toHaveText(['Break 05:00', 'QA 10:00']);
+	await together(pad, 600);
+	await expect(pad.locator('#rc-queue-input')).toHaveValue('Break>5|QA>10');
+});
+
+test('the message on the band is in the theme\'s background colour, on the kiosk and on the pad', async ({ page, context }) => {
+	const code = await hostWithRemote(page);
+	const pad = await padFor(context, code);
+	await page.keyboard.press('Escape');
+	await page.keyboard.press('PageDown'); // light
+	await pad.locator('#rc-msg-input').fill('Hello');
+	await pad.locator('#rc-msg-send').click();
+	await together(pad, 600);
+	const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+	await expect(page.locator('#op-msg')).toHaveCSS('color', bg);
+	await expect(pad.locator('#rc-msg-preview')).toHaveCSS('color', bg);
+});
+
+test('the QR code in the pad\'s bar is light on dark; the large one in its window stays dark on light', async ({ page }) => {
+	await visit(page, '/#remote=ABCDEF');
+	await expect(page.locator('#rc-new-kiosk svg')).toHaveCSS('filter', 'invert(1)');
+	await page.locator('#rc-new-kiosk').click();
+	await expect(page.locator('#rc-kiosk-qr svg')).toHaveCSS('filter', 'none');
+});
+
+test('on a wide screen the status bar spans the preview: connection over its left edge, code and QR over its right', async ({ page }) => {
+	await page.setViewportSize({ width: 1280, height: 720 });
+	await visit(page, '/#remote=ABCDEF');
+	const box = async (sel: string) => (await page.locator(sel).boundingBox())!;
+	const [p, status, qr] = [await box('#rc-preview'), await box('#remote-status-bar'), await box('#rc-new-kiosk')];
+	expect(Math.abs(status.x - p.x)).toBeLessThan(2);
+	expect(Math.abs(qr.x + qr.width - (p.x + p.width))).toBeLessThan(2);
+	expect(qr.y + qr.height).toBeLessThanOrEqual(p.y);
 });
 
 test('the count of other remotes sits right after the status; the add-a-kiosk button is a small QR code', async ({ page, context }) => {
@@ -1089,3 +1293,329 @@ test('Prev and Next carry the queue triangle, drawn in CSS and level with their 
 		expect(Math.abs(m.h - m.capH), sel).toBeLessThan(0.5);
 	}
 });
+
+test('on a wider phone the queue box, Set and Queue share one row, on the grid', async ({ page }) => {
+	await page.setViewportSize({ width: 480, height: 900 });
+	await visit(page, '/#remote=ABCDEF');
+	const top = async (sel: string) => (await page.locator(sel).boundingBox())!;
+	const [input, set, queue, m5, p10] = [await top('#rc-queue-input'), await top('#rc-queue-send'), await top('#rc-queue-open'), await top('[data-rc="adj:-5"]'), await top('[data-rc="adj:10"]')];
+	expect(Math.abs(set.y - input.y)).toBeLessThan(1);
+	expect(Math.abs(queue.y - input.y)).toBeLessThan(1);
+	expect(Math.abs(set.x - m5.x)).toBeLessThan(1);
+	expect(Math.abs(queue.x - p10.x)).toBeLessThan(1);
+});
+
+test('Bell held for a second on the pad rings three theater bells on the kiosk, and doesn\'t ring the bell too', async ({ page, context }) => {
+	await page.addInitScript(() => {
+		const w = window as unknown as { sounds: string[] };
+		w.sounds = [];
+		const start = OscillatorNode.prototype.start;
+		OscillatorNode.prototype.start = function (when?: number) {
+			// Both are sines: the bell's tones are all under 750 Hz, the
+			// theater bells' crystal partials all over 2 kHz.
+			w.sounds.push(this.type === 'sine' && this.frequency.value > 1500 ? 'crystal' : this.type);
+			return start.call(this, when);
+		};
+	});
+	const code = await hostWithRemote(page);
+	const pad = await padFor(context, code);
+	const sounds = async () => {
+		await page.clock.runFor(100);
+		return page.evaluate(() => { const w = window as unknown as { sounds: string[] }; const s = [...new Set(w.sounds)]; w.sounds = []; return s; });
+	};
+	const bell = pad.locator('[data-rc="bell"]');
+	await bell.click(); // a press: the bell
+	expect(await sounds()).toEqual(['sine']);
+
+	const box = (await bell.boundingBox())!;
+	await pad.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+	await pad.mouse.down();
+	await pad.clock.runFor(500); // not long enough yet
+	expect(await sounds()).toEqual([]);
+	await pad.clock.runFor(600);
+	await pad.mouse.up();
+	const call = await sounds();
+	expect(call).toEqual(['crystal']); // the theater bells, and no bell after them
+
+	await bell.click(); // and the next press is a bell again
+	expect(await sounds()).toEqual(['sine']);
+});
+
+// ── Found in review ────────────────────────────────────────────────
+
+test('a message goes with the remote session: Reset in the remote window takes it down', async ({ page, context }) => {
+	const code = await hostWithRemote(page);
+	const pad = await padFor(context, code);
+	await pad.locator('#rc-msg-input').fill('Wrap up');
+	await pad.locator('#rc-msg-send').click();
+	await expect(page.locator('#op-msg')).toBeVisible();
+	await page.keyboard.press('PageUp'); // out of kiosk mode (Escape would hide the message itself)
+	await menu(page);
+	await page.locator('#btn-remote').click();
+	await page.locator('#remote-stop').click();
+	await expect(page.locator('#op-msg')).toBeHidden(); // no pad is left to hide it
+});
+
+test('a pad\'s hand-over brings clock mode and the theme it set while the kiosk was away, but not an old message', async ({ page }) => {
+	await open(page, '#mins=20');
+	await menu(page);
+	await page.locator('#btn-remote').click();
+	const code = (await page.locator('#remote-code-display').inputValue()).trim();
+	await page.keyboard.press('Escape');
+	await page.evaluate((code) => new BroadcastChannel('tick-rc-' + code).postMessage({
+		type: 'sync', snap: { remaining: 900, totalSecs: 1200, running: false, customLabel: 'Talk', nextQueue: [], watch: true, theme: 'light', msg: 'Old news' }
+	}), code);
+	await page.clock.runFor(100);
+	await expect(page.locator('#timer-display')).toHaveClass(/s-watch/);
+	await expect(page.locator('body')).toHaveClass(/\blight\b/);
+	await expect(page.locator('#op-msg')).toBeHidden(); // a pad out of reach can't have sent it; it may be stale
+	// The pad's change, made while this kiosk was away, is kept as its own.
+	expect(await page.evaluate(() => JSON.parse(localStorage.getItem('tick_prefs') ?? '{}').theme)).toBe('light');
+});
+
+test('with the kiosk lost, emptying the length in the pad\'s queue window ends a countdown to a time, as the kiosk would', async ({ page, context }) => {
+	await open(page, '#remote=ABCDEF');
+	const kiosk = await fakeKiosk(context, 'ABCDEF');
+	await page.clock.runFor(200);
+	const target = await page.evaluate(() => Date.now() + 30 * 60_000);
+	await kiosk.send(kioskState({ uiState: 'until', untilTarget: target, untilLabel: '▶ 10:42', totalSecs: 600, remaining: 1800, theme: 'dark' })); // a current kiosk
+	await page.clock.runFor(1_000);
+	await page.clock.runFor(7_000); // lost
+	await expect(page.locator('#remote-status-bar')).toHaveText('⚠️ Disconnected');
+	await page.locator('#rc-queue-open').click();
+	await page.locator('#queue-current-len').fill('');
+	await page.locator('#next-set').click();
+	await page.clock.runFor(500);
+	await expect(page.locator('#remote-state-display')).toHaveText('10:00'); // the length it had
+	await expect(page.locator('#rc-toggle')).toHaveText('Start');
+});
+
+test('the pad\'s queue window sends only what was edited, so a kiosk that moved on isn\'t put back', async ({ page, context }) => {
+	const code = await hostWithRemote(page, '#mins=20&label=Talk&next=QA>10');
+	const pad = await padFor(context, code);
+	await pad.locator('#rc-queue-open').click();
+	await page.keyboard.press('Escape');
+	await page.keyboard.press('Control+Enter'); // meanwhile the kiosk loads QA
+	await expect(page.locator('#session-label')).toHaveText('QA');
+	await pad.locator('#next-set').click(); // OK with nothing changed
+	await together(pad, 600);
+	await expect(page.locator('#session-label')).toHaveText('QA'); // not renamed back to Talk
+	await expect(page.locator('.sq-queued')).toHaveCount(0); // and QA not queued again
+});
+
+test('Bell held until the theater bells, then slid off before letting go, doesn\'t eat the next press', async ({ page, context }) => {
+	await page.addInitScript(() => {
+		const w = window as unknown as { tones: number };
+		w.tones = 0;
+		const start = OscillatorNode.prototype.start;
+		// The bell's tones only (sines under 1500 Hz), not the theater bells'.
+		OscillatorNode.prototype.start = function (when?: number) { if (this.type === 'sine' && this.frequency.value >= 20 && this.frequency.value < 1500) w.tones++; return start.call(this, when); };
+	});
+	const code = await hostWithRemote(page);
+	const pad = await padFor(context, code);
+	const bell = pad.locator('[data-rc="bell"]');
+	const box = (await bell.boundingBox())!;
+	await pad.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+	await pad.mouse.down();
+	await pad.clock.runFor(1_100); // the theater bells
+	await pad.mouse.move(box.x + box.width / 2, box.y - 200); // off the button
+	await pad.mouse.up();
+	await pad.clock.runFor(2_000);
+	await bell.focus();
+	await pad.keyboard.press('Enter'); // a press from the keyboard
+	await page.clock.runFor(100);
+	expect(await page.evaluate(() => (window as unknown as { tones: number }).tones)).toBeGreaterThan(0); // the bell rang
+});
+
+test('a read-only kiosk that takes over keeps its own saved theme, not the one it followed', async ({ page, context }) => {
+	await page.addInitScript(() => { if (!localStorage.getItem('tick_prefs')) localStorage.setItem('tick_prefs', JSON.stringify({ theme: 'dark' })); });
+	await open(page, '#mins=20');
+	await page.keyboard.press('PageDown'); // the host goes light (on its own storage, shared here: put it back below)
+	await menu(page);
+	await page.locator('#btn-remote').click();
+	const code = (await page.locator('#remote-code-display').inputValue()).trim();
+	await page.evaluate(() => localStorage.setItem('tick_prefs', JSON.stringify({ theme: 'dark' })));
+	const mirror = await kioskFor(context, code);
+	await together(mirror, 2_500);
+	await expect(mirror.locator('body')).toHaveClass(/\blight\b/); // follows the host
+	await page.close();
+	await together(mirror, 8_000); // the host is gone: it takes over
+	const pad = await padFor(context, code);
+	await pad.locator('#rc-queue-input').fill('QA>5');
+	await pad.locator('#rc-queue-send').click(); // the new host saves
+	await together(mirror, 600);
+	const saved = await mirror.evaluate(() => JSON.parse(localStorage.getItem('tick_prefs') ?? '{}'));
+	expect(saved.nextQueue).toEqual([{ label: 'QA', mins: 5 }]);
+	expect(saved.theme).toBe('dark');
+});
+
+test('Escape on the kiosk hides a message, for when no pad is left to hide it', async ({ page, context }) => {
+	const code = await hostWithRemote(page);
+	const pad = await padFor(context, code);
+	await pad.locator('#rc-msg-input').fill('Wrap up');
+	await pad.locator('#rc-msg-send').click();
+	await expect(page.locator('#op-msg')).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(page.locator('#op-msg')).toBeHidden();
+	await expect(page.locator('body')).toHaveClass(/kiosk/); // that Escape didn't also leave kiosk mode
+	await together(pad, 600);
+	await expect(pad.locator('#rc-msg-preview')).toBeHidden(); // the pads hear of it
+});
+
+test('an edit to the remote window\'s code that isn\'t confirmed goes back to this timer\'s code', async ({ page }) => {
+	const code = await hostWithRemote(page);
+	const box = page.locator('#remote-code-display');
+	await box.fill('XY');
+	await page.locator('#remote-status').click(); // elsewhere
+	await expect(box).toHaveValue(code);
+});
+
+test('Escape closes the pad\'s queue window from a session\'s row', async ({ page }) => {
+	await open(page, '#remote=ABCDEF');
+	const kiosk = await fakeKiosk(page.context(), 'ABCDEF');
+	await page.clock.runFor(200);
+	await kiosk.send(kioskState());
+	await page.clock.runFor(500);
+	await page.locator('#rc-queue-open').click();
+	await page.locator('#queue-list .qr-label').first().click();
+	await page.keyboard.press('Escape');
+	await expect(page.locator('#next-modal')).not.toHaveClass(/open/);
+});
+
+test('with a kiosk from before 0.4.2, the pad takes the message down after 6 s, as that kiosk does', async ({ page, context }) => {
+	await open(page, '#remote=ABCDEF');
+	const kiosk = await fakeKiosk(context, 'ABCDEF');
+	await page.clock.runFor(200);
+	await kiosk.send(kioskState()); // no msg field: an older kiosk
+	await page.clock.runFor(500);
+	await kiosk.send({ type: 'show', text: 'Two minutes' });
+	await page.clock.runFor(100);
+	await expect(page.locator('#rc-msg-preview')).toHaveText('Two minutes');
+	await kiosk.send(kioskState());
+	await page.clock.runFor(6_000);
+	await expect(page.locator('#rc-msg-preview')).toBeHidden();
+});
+
+test('a pad that changes only the length doesn\'t save a link\'s session name as the device\'s own', async ({ page, context }) => {
+	await page.addInitScript(() => { if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); localStorage.setItem('tick_prefs', JSON.stringify({ customLabel: 'Mine' })); } });
+	const code = await hostWithRemote(page, '#mins=20&label=Guest');
+	const pad = await padFor(context, code);
+	await pad.locator('#rc-queue-open').click();
+	await pad.locator('#queue-current-len').fill('30');
+	await pad.locator('#next-set').click();
+	await expect(page.locator('#timer-display')).toHaveText('30:00');
+	expect(await page.evaluate(() => JSON.parse(localStorage.getItem('tick_prefs') ?? '{}').customLabel)).toBe('Mine');
+});
+
+test('a hand-over that carries the theme already on screen doesn\'t save it as the device\'s own', async ({ page }) => {
+	await page.addInitScript(() => { if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); localStorage.setItem('tick_prefs', JSON.stringify({ theme: 'dark' })); } });
+	await open(page, '#mins=20&theme=light'); // a link's theme, for this visit
+	await menu(page);
+	await page.locator('#btn-remote').click();
+	const code = (await page.locator('#remote-code-display').inputValue()).trim();
+	await page.evaluate((code) => new BroadcastChannel('tick-rc-' + code).postMessage({
+		type: 'sync', snap: { remaining: 900, totalSecs: 1200, running: false, customLabel: '', nextQueue: [], theme: 'light' }
+	}), code);
+	await page.clock.runFor(100);
+	expect(await page.evaluate(() => JSON.parse(localStorage.getItem('tick_prefs') ?? '{}').theme)).toBe('dark');
+});
+
+test('a read-only kiosk following a kiosk from before 0.4.2 takes a message down after 6 s, as that kiosk does', async ({ page, context }) => {
+	const host = await fakeKiosk(context, 'ABCDEF');
+	await visit(page, '/#kiosk=ABCDEF');
+	await host.send(kioskState()); // no msg: an older kiosk
+	await together(page, 500);
+	await expect(page.locator('body')).toHaveClass(/mirror/);
+	await host.send({ type: 'show', text: 'Two minutes' });
+	await together(page, 200);
+	await expect(page.locator('#op-msg')).toHaveText('Two minutes');
+	for (let i = 0; i < 7; i++) { await host.send(kioskState()); await together(page, 1_000); }
+	await expect(page.locator('#op-msg')).toBeHidden();
+});
+
+test('Escape closes the menu before it hides a message', async ({ page, context }) => {
+	const code = await hostWithRemote(page);
+	const pad = await padFor(context, code);
+	await pad.locator('#rc-msg-input').fill('Wrap up');
+	await pad.locator('#rc-msg-send').click();
+	await expect(page.locator('#op-msg')).toBeVisible();
+	await page.keyboard.press('PageUp'); // out of kiosk mode, for the menu
+	await page.keyboard.press('Tab'); // the menu
+	await expect(page.locator('#toolbar')).toHaveClass(/visible/);
+	await page.keyboard.press('Escape');
+	await expect(page.locator('#toolbar')).not.toHaveClass(/visible/);
+	await expect(page.locator('#op-msg')).toBeVisible(); // still up
+});
+
+test('the kiosk counts and sends its state from a worker too, so a long-hidden tab keeps time', async ({ page }) => {
+	const workers: string[] = [];
+	page.on('worker', (w) => workers.push(w.url()));
+	await open(page);
+	await expect.poll(() => workers.some((u) => u.endsWith('/js/clock-worker.js'))).toBe(true);
+});
+
+test('a pad facing a kiosk from before 0.4.2 greys out Timer and Theme, rings the plain bell when Bell is held, and keeps the current session fixed', async ({ page, context }) => {
+	await open(page, '#remote=ABCDEF');
+	const kiosk = await fakeKiosk(context, 'ABCDEF');
+	await page.clock.runFor(200);
+	await kiosk.send(kioskState()); // no theme in its state: an old kiosk
+	await page.clock.runFor(500);
+	await expect(page.locator('#rc-watch')).toBeDisabled();
+	await expect(page.locator('#rc-theme')).toBeDisabled();
+	await kiosk.clear();
+	const bell = page.locator('[data-rc="bell"]');
+	const box = (await bell.boundingBox())!;
+	await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+	await page.mouse.down();
+	await page.clock.runFor(1_100);
+	await page.mouse.up();
+	const cmds = (await kiosk.got()).filter((m) => m.type === 'cmd').map((m) => (m as unknown as { cmd: string }).cmd);
+	expect(cmds).toEqual(['bell']);
+	await page.locator('#rc-queue-open').click();
+	await expect(page.locator('#queue-current-len')).toHaveJSProperty('readOnly', true);
+	await page.keyboard.press('Escape');
+	await kiosk.send(kioskState({ theme: 'dark' })); // updated
+	await page.clock.runFor(500);
+	await expect(page.locator('#rc-theme')).toBeEnabled();
+});
+
+test('a length a pad sends that can\'t be read leaves a countdown to a time running', async ({ page, context }) => {
+	await open(page, '#mins=20', '2026-11-14T10:12:00');
+	await page.keyboard.press('n');
+	await page.locator('#queue-current-len').fill('10:30');
+	await page.locator('#queue-current-len').press('Enter');
+	await menu(page);
+	await page.locator('#btn-remote').click();
+	const code = (await page.locator('#remote-code-display').inputValue()).trim();
+	await page.evaluate((code) => new BroadcastChannel('tick-rc-' + code).postMessage({ type: 'cmd', cmd: 'setCurrent:' + JSON.stringify({ label: null, len: 'abc' }), id: 'x1' }), code);
+	await page.clock.runFor(200);
+	await expect(page.locator('#timer-display')).toHaveClass(/s-until|s-run/);
+	void context;
+});
+
+test('in the preview, PAUSED and a message sit right above the time, as on the kiosk', async ({ page, context }) => {
+	const code = await hostWithRemote(page);
+	const pad = await padFor(context, code);
+	const both = async (ms: number) => { await together(page, ms); await together(pad, ms); };
+	await pad.locator('#rc-toggle').click();
+	await both(1_000);
+	await pad.locator('#rc-toggle').click(); // paused
+	await pad.locator('#rc-msg-input').fill('Two minutes');
+	await pad.locator('#rc-msg-send').click();
+	await both(600);
+	const box = async (sel: string) => (await pad.locator(sel).boundingBox())!;
+	const [word, msg, time, top] = [await box('#rc-state-label'), await box('#rc-msg-preview'), await box('#remote-state-display'), await box('#rc-preview #top-bar')];
+	expect(word.y + word.height).toBeLessThanOrEqual(msg.y + 1);
+	expect(msg.y + msg.height).toBeLessThanOrEqual(time.y + 1);
+	expect(time.y - (word.y + word.height)).toBeLessThan(msg.height + 30); // together, not apart
+	expect(word.y - (top.y + top.height)).toBeGreaterThan(10); // not pinned under the top line
+});
+
+for (const [width, height] of [[390, 844], [667, 375]] as const) {
+	test(`on a ${width}×${height} phone the gap under the pad's top bar matches the gap above it`, async ({ page }) => {
+		await page.setViewportSize({ width, height });
+		await visit(page, '/#remote=ABCDEF');
+		const [code, prev] = [(await page.locator('#rc-code-input').boundingBox())!, (await page.locator('#rc-preview').boundingBox())!];
+		expect(Math.abs(prev.y - (code.y + code.height) - code.y)).toBeLessThan(1);
+	});
+}

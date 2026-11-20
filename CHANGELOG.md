@@ -6,14 +6,14 @@ heading to the new number and adds its lines there, never a section of its own.
 Features only — not fixes, not why, not how; that is the README's. Three lines
 to a release, six at the very most. Plain text and `code` spans only.
 
-## 0.4.1 — 2026-11-16
+## 0.4.5 — 2026-11-21
 
 - Renamed Acari, the successor to /tick. Installs as an app, and opens offline once visited.
 - Several remotes and several kiosks on one timer; extra kiosks are read only, and one takes over if the first is lost.
-- QR codes drawn by the app itself, offline. PeerJS ships with it instead of coming from a CDN.
+- QR codes and menu icons drawn by the app itself, offline; PeerJS ships with it. Share opens the share window.
 - Link settings follow `#`, so they are never sent to the server. Queues are written `Talk>25|Wrap>[14:30]`.
-- Remote pad: a framed preview of the kiosk and its message, a green Start, a count of other remotes; it stays awake.
-- Menu icons drawn in CSS; sound is one switch; Share opens the device's share window; `remote: waiting` or `connected`.
+- Remote pad: a framed preview of the kiosk in its theme, beside the buttons on wide screens; Timer, Theme and Queue.
+- A target time is the current session's length, `14:30`, in the queue window. Messages stay until hidden.
 
 ## 0.3.6 — 2026-11-14
 

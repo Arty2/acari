@@ -96,7 +96,12 @@ export function clientLink(code, role, onMessage, onPeerFail = () => {}) {
   };
   bc.onmessage = receive;
   const helloTid = setTimeout(hello, 100);
-  const pingTid = setInterval(() => link.send({type:'ping', role, cid}), HEARTBEAT_MS);
+  let lastPingAt = 0;
+  const ping = () => { lastPingAt = Date.now(); link.send({type:'ping', role, cid}); };
+  const pingTid = setInterval(ping, HEARTBEAT_MS);
+  // Called by a page with a steadier clock (a worker's) than its own timers,
+  // which a hidden tab has slowed: a ping, if one is due.
+  link.tick = () => { if (!closed && Date.now() - lastPingAt >= HEARTBEAT_MS) ping(); };
   peerTransport(code, true,
     t => { if (closed) { t.close(); return; } peer = t; t.onmessage = receive; },
     onPeerFail);

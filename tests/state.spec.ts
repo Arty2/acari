@@ -129,8 +129,9 @@ test('deleting a queue row keeps what was typed into the others', async ({ page 
 	await page.keyboard.press('n');
 	await page.locator('.qr-label').first().fill('Keynote');
 	await page.locator('.qr-del').nth(1).click();
-	await expect(page.locator('.qr-label')).toHaveCount(1);
-	await expect(page.locator('.qr-label')).toHaveValue('Keynote');
+	const sessions = page.locator('#queue-list .qr-row:not(.qr-ghost) .qr-label');
+	await expect(sessions).toHaveCount(1);
+	await expect(sessions).toHaveValue('Keynote');
 });
 
 test('minutes typed past 999 are kept at 999, not lost on reload', async ({ page }) => {
@@ -232,4 +233,13 @@ test('with sound on, the bell rings once when the time runs out, and not again e
 	await page.clock.fastForward(185_000); // three more minutes of overtime
 	await page.clock.runFor(200);
 	expect(await rings()).toBe(atEnd);
+});
+
+test('after an update\'s reload, the sound button shows the sound as it was kept', async ({ page }) => {
+	await open(page, '#mins=7&sound=0');
+	await page.evaluate(() => sessionStorage.setItem('tick_resume', JSON.stringify({ mins: 12, label: '', queue: [], sound: 1, theme: 'dark', fromUrl: {} })));
+	await page.reload();
+	await page.waitForFunction(() => 'ready' in document.documentElement.dataset);
+	await expect(page.locator('#timer-display')).toHaveText('12:00');
+	await expect(page.locator('#btn-sound')).toHaveAttribute('aria-pressed', 'true');
 });

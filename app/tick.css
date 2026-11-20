@@ -1,15 +1,18 @@
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 
-:root{
+/* The themes. The pad's preview takes the kiosk's, whatever the pad's own. */
+:root,#rc-preview.dark{
   --bg:#0a0a0a;--fg:#e8e8e8;--dim:#484848;--panel:rgba(14,14,14,0.98);
-  --c-idle:#484848;--c-run:#e8e8e8;--c-warn:#e06a10;--c-pause:#d48f00;
+  /* Paused takes the warning's orange (the message band's too): one orange,
+     not two. Paused still reads apart, dimmed and labelled PAUSED. */
+  --c-idle:#484848;--c-run:#e8e8e8;--c-warn:#e06a10;--c-pause:var(--c-warn);
   --c-ot:#d63030;--c-reset:#28924a;--c-next:#7a52c8;--c-until:#3a7fbf;--c-watch:#3a9a7a;
   --btn-bg:rgba(10,10,10,0.82);
   --font:ui-monospace,'Cascadia Code','SF Mono','Segoe UI Mono',Menlo,Consolas,monospace;
 }
-body.light{
+body.light,#rc-preview.light{
   --bg:#f2efe9;--fg:#111;--dim:#aaa;--panel:rgba(228,225,218,0.98);
-  --c-idle:#aaa;--c-run:#111;--c-warn:#c85800;--c-pause:#b87800;
+  --c-idle:#aaa;--c-run:#111;--c-warn:#c85800;--c-pause:var(--c-warn);
   --c-ot:#c02828;--c-reset:#1e7a3c;--c-next:#6040b0;--c-until:#2a6aaa;--c-watch:#1a7a5a;
   --btn-bg:rgba(242,239,233,0.82);
 }
@@ -33,8 +36,10 @@ html,body{
 #label-text{
   outline:none;background:transparent;border:none;color:inherit;font:inherit;
   text-align:center;min-width:2em;caret-color:var(--fg);
-  user-select:text;-webkit-user-select:text;
 }
+/* PAUSED and the like are words on a screen, not text to select; only a
+   session name being typed is. */
+#label-text[contenteditable="true"]{user-select:text;-webkit-user-select:text}
 #label-wrap.s-idle {color:var(--c-idle)} #label-wrap.s-run  {color:var(--c-idle)}
 #label-wrap.s-warn {color:var(--c-warn)} #label-wrap.s-warn2{color:var(--c-warn)}
 #label-wrap.s-pause{color:var(--c-pause)}#label-wrap.s-ot   {color:var(--c-ot)}
@@ -50,7 +55,7 @@ html,body{
 
 /* The session's name and the queue rows under it read as one list: same
    size and spacing (--list-fs), on the kiosk and, larger, on the pad. */
-:root{--list-fs:12px}
+:root{--list-fs:clamp(13px,min(1.8vw,2.6vh),24px)}
 #session-label{
   font-size:var(--list-fs);font-weight:500;letter-spacing:0.12em;
   text-transform:uppercase;text-align:center;margin-top:0.3em;
@@ -112,6 +117,11 @@ html,body{
 /* Centred on the screen, not between its neighbours, whose widths differ. */
 #app-version{position:absolute;left:50%;transform:translateX(-50%);font-size:12px;letter-spacing:0.12em;color:var(--dim)}
 body.kiosk #app-version{display:none}
+/* "v0.4.1 >": a new version on its way, the ">" pulsing gently while it
+   downloads; still for those who'd rather have less motion. */
+#app-version .ver-arrow.loading{animation:ver-pulse 1.6s ease-in-out infinite}
+@keyframes ver-pulse{0%,100%{opacity:0.25}50%{opacity:1}}
+@media (prefers-reduced-motion: reduce){#app-version .ver-arrow.loading{animation:none;opacity:0.6}}
 /* A kiosk that follows another one says so, where the version was. */
 #kiosk-tag{display:none;position:absolute;left:50%;transform:translateX(-50%);font-size:12px;letter-spacing:0.12em;color:var(--dim);text-transform:uppercase}
 body.mirror #kiosk-tag{display:block}
@@ -129,6 +139,8 @@ body.mirror #app{cursor:default}
   font-size:clamp(36px,7vw,70px);pointer-events:none;z-index:50;opacity:0;transition:opacity 0.15s;
 }
 #swipe-hint.show{opacity:0.88}
+/* The hands in black and white, like the rest of the page. */
+#swipe-hint,.mono-emoji{filter:grayscale(1)}
 
 /* Corner buttons */
 .corner-btn{
@@ -161,6 +173,9 @@ body.kiosk #btn-tick,body.kiosk #btn-menu,body.kiosk #manual-close-float{display
 /* Wall clock — always shown top-right */
 #top-bar.in-pad{position:static;height:auto;padding:0;align-self:stretch;z-index:auto}
 #top-bar.in-pad #app-version{display:none}
+/* In clock mode the time of day is the screen: the session's running time
+   goes, on the kiosk and in the pad's picture of it. */
+body.watch #session-timer,#rc-preview.watch #session-timer{visibility:hidden}
 #top-bar.in-pad #session-timer,#top-bar.in-pad #wall-clock{font-size:clamp(13px,3.4vw,16px)}
 #wall-clock{
   font-size:12px;letter-spacing:0.12em;color:var(--dim);text-transform:uppercase;
@@ -195,19 +210,37 @@ body.kiosk #top-bar{pointer-events:none}
   transition:border-color 0.12s,background 0.12s,color 0.12s;
   -webkit-tap-highlight-color:transparent;touch-action:manipulation;
 }
-.tb-btn:hover{border-color:var(--dim);background:rgba(128,128,128,0.12)}
-.tb-btn:active{background:rgba(128,128,128,0.22)}
+.tb-btn:not(:disabled):hover{border-color:var(--dim);background:rgba(128,128,128,0.12)}
+.tb-btn:not(:disabled):active{background:rgba(128,128,128,0.22)}
+.tb-btn:disabled{opacity:0.35;cursor:default}
 .tb-btn.dim{color:var(--dim)} .tb-btn.dim:hover{color:var(--fg)}
-/* Sound on: the pause amber, label and bell alike. */
+/* Sound on: the pause orange, label and bell alike. */
+/* Black, lit while the screen is covered: reversed, as the pad's is. */
+.tb-btn.lit,.tb-btn.lit:not(:disabled):hover{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+/* Covered from the kiosk's own menu: the menu button and the menu stay
+   above the cover, so it can be taken off the same way. */
+body.black-local #menu-backdrop{z-index:605}
+body.black-local #toolbar{z-index:610}
+body.black-local #btn-menu{z-index:620}
+/* ...and what the menu opens: its windows and the manual, and the menu
+   button even in kiosk mode, so a cover set here can always be taken off. */
+body.black-local .modal-overlay{z-index:630}
+body.black-local #manual{z-index:640}
+body.black-local #manual-close-float{z-index:650}
+body.black-local.kiosk #btn-menu{display:flex}
 .tb-btn.sound-on{color:var(--c-pause);border-color:var(--c-pause)}
-.tb-btn.next-set{color:var(--c-next);border-color:var(--c-next)}
-.tb-btn.until-set{color:var(--c-until);border-color:var(--c-until)}
+/* The menu's own colours, as on the remote pad: reset in the queue's purple
+   (it loads the session again), start green, pause orange. The queue button
+   is plain: the list under the timer already shows the queue. */
+#btn-reset{color:var(--c-next)}
+.tb-btn.go{color:var(--c-reset)}
+.tb-btn.hold{color:var(--c-pause)}
 .tb-btn.watch-on,.tb-btn.remote-on{color:var(--c-watch);border-color:var(--c-watch)}
 .tb-btn[hidden]{display:none}
-/* The last group is a row of its own, as wide as the menu: share and install
-   sit on its left edge, remote and kiosk on its right. */
-.tb-last{flex-basis:100%}
-.tb-last #btn-remote{margin-left:auto}
+/* The last row is a line of its own, pushed right like the rest: install in
+   a group apart, then share, remote and kiosk. */
+.tb-row{flex-basis:100%;display:flex;justify-content:flex-end;gap:0.4rem}
+.tb-group[hidden]{display:none}
 /* The queue button's triangle: tight against its label. */
 .tb-btn .ico{margin-right:0.4em}
 .tb-btn.preset-btn{color:var(--dim)} .tb-btn.preset-btn.filled{color:var(--fg)}
@@ -261,23 +294,50 @@ body.kiosk #swipe-hint{display:none}
 .sq-next-header{color:var(--dim);opacity:0.5;font-size:var(--list-fs);letter-spacing:0.12em;cursor:pointer}
 .sq-current-label{font-size:clamp(10px,1.3vw,13px);letter-spacing:0.24em;text-transform:uppercase;color:inherit;opacity:0.7;cursor:pointer;white-space:nowrap}
 
-/* Queue modal rows */
-#queue-list{display:flex;flex-direction:column;gap:0.3rem;max-height:240px;overflow-y:auto;padding:0.05rem 0}
-.qr-row{
-  display:flex;align-items:center;gap:0.35rem;padding:0.3rem 0.4rem;
-  border:1px solid transparent;background:rgba(128,128,128,0.06);
-  transition:border-color 0.1s;touch-action:none;
+/* Queue window. The name and length fields together are exactly as wide
+   as the Cancel and OK row under them; each row's drag handle and × hang out
+   into the window's side padding (--qw-pad). */
+#next-modal .modal-box{
+  --qw-pad:2rem;padding-left:var(--qw-pad);padding-right:var(--qw-pad);
+  /* The list scrolls, not the window: the title, the current session and
+     the buttons stay in view however many sessions there are. */
+  overflow:hidden;
 }
-.qr-row.drag-over{border-color:var(--fg)!important}
+.qw-next{display:flex;flex-direction:column;flex:1 1 auto;min-height:0}
+/* The scroll area reaches out into the side padding, where the handles and
+   ×s are: anything outside a scrolling box is cut off. */
+#queue-list{
+  display:flex;flex-direction:column;gap:0.3rem;flex:1 1 auto;min-height:0;overflow-y:auto;
+  margin:0 calc(-1 * var(--qw-pad));padding:0.15rem var(--qw-pad);
+}
+.qr-row{display:flex;align-items:center;gap:0.35rem;position:relative}
+/* Where a dragged row will land: a line over the row. */
+.qr-row.drag-over{box-shadow:0 -2px 0 var(--fg)}
 .qr-row.dragging{opacity:0.25}
-.qr-handle{color:var(--dim);cursor:grab;padding:0 0.15rem;user-select:none;font-size:14px;flex-shrink:0;line-height:1}
+.qr-handle{
+  position:absolute;right:100%;top:50%;transform:translateY(-50%);width:calc(var(--qw-pad) - 0.2rem);
+  color:var(--dim);cursor:grab;text-align:center;user-select:none;font-size:14px;line-height:1;
+  /* A swipe on a row scrolls the list; on the handle, it drags the row. */
+  touch-action:none;padding:0.6rem 0;
+}
 .qr-label{flex:1;min-width:0}
 .qr-mins{width:76px!important;flex-shrink:0;text-align:center}
-.qr-del{background:none;border:none;color:var(--dim);cursor:pointer;font-size:16px;
-        padding:0 0.25rem;line-height:1;flex-shrink:0;font-family:var(--font);transition:color 0.1s}
+.qr-del{
+  position:absolute;left:100%;top:50%;transform:translateY(-50%);width:var(--qw-pad);height:100%;
+  background:none;border:none;color:var(--dim);cursor:pointer;font-size:16px;
+  padding:0;line-height:1;font-family:var(--font);transition:color 0.1s;
+}
 .qr-del:hover{color:var(--c-ot)}
 .qr-row .modal-input{font-size:13px;padding:0.35rem 0.5rem}
-#queue-add{margin-top:0.3rem;align-self:flex-start}
+.qw-head{font-size:10px;letter-spacing:0.22em;color:var(--dim);text-transform:uppercase;display:block;margin-bottom:0.3rem}
+.qw-current{cursor:default}
+.qw-current .qw-name{flex:1;min-width:0}
+.qw-current .qw-len{width:76px;flex-shrink:0;text-align:center}
+/* The empty row at the end, to type a new session into: dimmed, its fields
+   dashed, until used. */
+.qr-ghost .qr-handle{visibility:hidden}
+.qr-ghost .modal-input{opacity:0.6;border-style:dashed}
+.qr-ghost .modal-input:focus{opacity:1}
 
 @media(max-width:600px){
   /* Above the corner buttons: full width here, so the ? button sat on it. */
@@ -290,6 +350,11 @@ body.kiosk #swipe-hint{display:none}
   .tb-group:not(.tb-last) > :first-child{margin-left:auto}
   .tb-group::-webkit-scrollbar{display:none}
   .tb-group:last-child{border-bottom:none}
+  /* On a phone the last row is one full-width strip: install on its left
+     edge, share, remote and kiosk on its right. */
+  .tb-row{gap:0}
+  .tb-row > .tb-group{border-bottom:none;width:auto}
+  .tb-row > .tb-last{flex:1;justify-content:flex-end}
   .tb-btn{flex-shrink:0}
   .corner-btn{bottom:1rem}
   #btn-tick,#manual-close-float{left:1rem}
@@ -308,13 +373,6 @@ body.light .modal-overlay{background:rgba(0,0,0,0.42)}
   width:min(360px,calc(100vw - 3rem));display:flex;flex-direction:column;gap:1.1rem;position:relative;
 }
 .modal-title{font-size:11px;letter-spacing:0.3em;text-transform:uppercase;color:var(--dim)}
-.modal-preview{
-  font-size:clamp(36px,10vw,64px);font-weight:900;letter-spacing:-0.03em;
-  text-align:center;font-variant-numeric:tabular-nums;min-height:1em;transition:color 0.15s;
-}
-.modal-preview.next-col{color:var(--c-next)}
-.modal-preview.until-col{color:var(--c-until);font-size:clamp(28px,7vw,52px);letter-spacing:0.04em}
-.modal-preview.dim{color:var(--dim)}
 
 .digit-pad{display:grid;grid-template-columns:repeat(3,1fr);gap:0.5rem}
 .digit-btn{
@@ -334,6 +392,7 @@ body.light .modal-overlay{background:rgba(0,0,0,0.42)}
   user-select:text;-webkit-user-select:text;
 }
 .modal-input:focus{border-color:var(--fg)}
+.modal-input.bad{border-color:var(--c-ot)}
 input[type=time].modal-input{font-size:20px;text-align:center;cursor:pointer}
 input[type=time].modal-input::-webkit-calendar-picker-indicator{filter:invert(0.7);cursor:pointer}
 .modal-row{display:flex;gap:1rem}
@@ -347,8 +406,15 @@ input[type=time].modal-input::-webkit-calendar-picker-indicator{filter:invert(0.
 }
 .modal-btn:hover{background:rgba(128,128,128,0.12)} .modal-btn:active{background:rgba(128,128,128,0.26)}
 .modal-btn.primary-next{color:var(--c-next);border-color:var(--c-next)}
-.modal-btn.primary-until{color:var(--c-until);border-color:var(--c-until)}
 .modal-btn.danger{color:var(--c-ot);border-color:var(--c-ot)}
+/* Close, as an X in the window's top right corner. */
+.modal-x{
+  /* In the corner of the window's padding, clear of the title under it. */
+  position:absolute;top:0.2rem;right:0.2rem;width:1.6rem;height:1.6rem;padding:0;
+  background:none;border:none;color:var(--dim);font-family:var(--font);font-size:16px;line-height:1;
+  cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;
+}
+.modal-x:hover{color:var(--fg)}
 .modal-kb-trap{position:absolute;opacity:0;pointer-events:none;width:1px;height:1px;top:50%;left:50%}
 
 #manual{display:none;position:fixed;inset:0;background:rgba(0,0,0,0.85);z-index:400;overflow-y:auto;padding:0 1rem 5rem;cursor:default;touch-action:auto}
@@ -362,15 +428,21 @@ body.light #manual{background:rgba(170,165,158,0.92)}
   position:sticky;top:0;height:3rem;z-index:415;display:flex;align-items:center;
   margin:0 -1rem;padding:0 1rem;pointer-events:none;border-bottom:1px solid var(--dim);background:rgba(0,0,0,0.96);
 }
-#manual-h1-fixed h1{width:100%;max-width:620px;margin:0 auto}
+/* The title and the X share one line, as wide as the text below: the X's
+   right edge meets the text's, and both are centred on the line. */
+#manual-h1-fixed .manual-bar{width:100%;max-width:620px;margin:0 auto;display:flex;align-items:center;justify-content:space-between}
+#manual-h1-fixed h1{margin:0;line-height:1}
 body.light #manual-h1-fixed{background:rgba(150,145,138,0.98)}
 #manual-h1-fixed h1{font-size:1.1em;letter-spacing:0.3em;text-transform:uppercase;color:var(--fg)}
 
 #manual-close{
-  position:fixed;top:0;right:1.5rem;height:3rem;display:flex;align-items:center;
-  background:none;border:none;border-left:1px solid var(--dim);padding:0 0.8rem;
-  color:var(--fg);font-family:var(--font);font-size:11px;letter-spacing:0.12em;
-  cursor:pointer;text-transform:uppercase;z-index:420;-webkit-tap-highlight-color:transparent;
+  /* In the title bar, which takes no clicks itself. No line beside it. A
+     larger target than the glyph: padded, and pulled back by as much, so
+     the glyph's right edge stays on the text's. */
+  pointer-events:auto;display:flex;align-items:center;justify-content:center;
+  background:none;border:none;padding:0.6rem;margin:-0.6rem;line-height:1;
+  color:var(--fg);font-family:var(--font);font-size:16px;
+  cursor:pointer;-webkit-tap-highlight-color:transparent;
 }
 #manual-close:hover{opacity:0.7}
 
@@ -396,10 +468,16 @@ kbd{background:var(--fg);color:var(--bg);padding:0.08em 0.4em;font-family:var(--
 .rm-note{font-size:13px;line-height:1.5;color:var(--fg)}
 #remote-modal .modal-btn{white-space:nowrap}
 #remote-code-display{
+  /* A field, but read first as the code: no box until it is pointed at. */
+  width:100%;background:none;border:1px solid transparent;outline:none;font-family:var(--font);
+  text-transform:uppercase;user-select:text;-webkit-user-select:text;
   font-size:clamp(32px,9vw,56px);font-weight:900;letter-spacing:0.18em;
   text-align:center;font-variant-numeric:tabular-nums;color:var(--c-next);
   padding:0.4rem 0;
 }
+#remote-code-display:hover{border-color:var(--dim)}
+#remote-code-display:focus{border-color:var(--fg)}
+#remote-code-display.bad{border-color:var(--c-ot)}
 #remote-qr{display:flex;justify-content:center;margin:0.2rem 0}
 /* Twice the old 160px, so a phone across the room can scan it; never wider
    than the window it sits in. */
@@ -417,37 +495,44 @@ kbd{background:var(--fg);color:var(--bg);padding:0.08em 0.4em;font-family:var(--
    while it shows so that both fit. */
 #blackout{position:fixed;inset:0;z-index:600;background:var(--bg);cursor:none}
 #blackout[hidden]{display:none}
-.rc-btn.on{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+/* Lit, and staying lit under the pointer. */
+.rc-btn.on,.rc-btn.on:not(:disabled):hover{background:var(--fg);color:var(--bg);border-color:var(--fg)}
 /* Stop, play and pause drawn in CSS rather than taken from the font: the
    font's symbols came in three different sizes and sat at different heights.
    Each is exactly as tall as a capital in its label (1cap) and sits on the
    label's baseline (an empty inline-block's bottom edge is its baseline). */
 .ico{display:inline-block;height:0.7em;height:1cap;background:currentColor;vertical-align:baseline;margin-right:0.5em}
+.ico.ico-after{margin-right:0;margin-left:0.5em}
 .ico-stop{aspect-ratio:1}
+/* Theme: a disc, half filled — dark and light. */
+.ico-theme{aspect-ratio:1;border-radius:50%;box-sizing:border-box;border:0.1em solid currentColor;background:linear-gradient(to right,currentColor 50%,transparent 50%)}
 /* Reset: back to the start — two triangles pointing left, tip to base. */
 .ico-rewind{aspect-ratio:1.5;clip-path:polygon(50% 0,0 50%,50% 100%,50% 50%,100% 100%,100% 0,50% 50%)}
 /* Target: the queue's triangle, running into a bar at its tip. */
 .ico-target{aspect-ratio:1;clip-path:polygon(0 0,76% 50%,76% 0,100% 0,100% 100%,76% 100%,76% 50%,0 100%)}
-/* Clock and stopwatch: the same disc, with the hands cut out of it. The clock
-   has an hour and a minute hand. The stopwatch has one hand, and two buttons
-   on its rim at 45 degrees left and right of the top; its disc is a little
-   smaller so that, buttons included, it is the same height. */
-.ico-clock{aspect-ratio:1;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M12 0a12 12 0 1 0 0 24a12 12 0 1 0 0-24zM10.5 4h3v6.5H18v3h-7.5z'/%3E%3C/svg%3E") center/contain no-repeat}
-.ico-timer{aspect-ratio:1.05;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='1 3 22 21'%3E%3Cpath fill-rule='evenodd' d='M12 4a10 10 0 1 0 0 20a10 10 0 1 0 0-20zM10.5 7h3v8.5h-3z'/%3E%3Crect x='-2.6' y='-1.6' width='5.2' height='3.2' transform='translate(20 6) rotate(45)'/%3E%3Crect x='-2.6' y='-1.6' width='5.2' height='3.2' transform='translate(4 6) rotate(-45)'/%3E%3C/svg%3E") center/contain no-repeat}
+/* Clock and timer, the same size. The clock is an outline, a ring with an
+   hour and a minute hand inside. The timer is a filled disc with one hand
+   cut out of it. */
+.ico-clock{aspect-ratio:1;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M12 0a12 12 0 1 0 0 24a12 12 0 1 0 0-24zM12 3a9 9 0 1 1 0 18a9 9 0 1 1 0-18zM10.5 5.5h3v5H17v3h-6.5z'/%3E%3C/svg%3E") center/contain no-repeat}
+.ico-timer{aspect-ratio:1;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M12 0a12 12 0 1 0 0 24a12 12 0 1 0 0-24zM10.5 4h3v9h-3z'/%3E%3C/svg%3E") center/contain no-repeat}
 /* Prev: the same triangle, pointing back. */
 .ico-prev{aspect-ratio:0.85;clip-path:polygon(100% 0,0 50%,100% 100%)}
 .ico-play{aspect-ratio:0.85;clip-path:polygon(0 0,100% 50%,0 100%)}
 .ico-pause{aspect-ratio:0.8;background:linear-gradient(to right,currentColor 0 36%,transparent 36% 64%,currentColor 64%)}
-/* The bell: a silhouette used as a mask, so it takes the text colour like the
-   others. The SVG is a data: URL in the stylesheet (no request; img-src
-   already allows data:). Its viewBox is cropped to the bell, so 1cap is the
-   bell's own height. */
-.ico-bell{aspect-ratio:0.82;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='4 2 16 19.7'%3E%3Cpath d='M12 2a1.5 1.5 0 0 1 1.5 1.5v.6A6 6 0 0 1 18 10v4.5l2 2.5v1H4v-1l2-2.5V10a6 6 0 0 1 4.5-5.9v-.6A1.5 1.5 0 0 1 12 2zm-2.3 17.4h4.6a2.3 2.3 0 0 1-4.6 0z'/%3E%3C/svg%3E") center/contain no-repeat}
-/* Off: the same bell with a stroke through it, and a gap either side as wide as the
-   stroke itself (1.5 of 4.5 units cut away), so it reads at any size. */
-.ico-bell-off{aspect-ratio:0.82;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='4 2 16 19.7'%3E%3Cmask id='m'%3E%3Crect x='0' y='0' width='24' height='24' fill='%23fff'/%3E%3Cpath d='M4.6 21L19.4 2.7' stroke='%23000' stroke-width='4.5'/%3E%3C/mask%3E%3Cpath mask='url(%23m)' d='M12 2a1.5 1.5 0 0 1 1.5 1.5v.6A6 6 0 0 1 18 10v4.5l2 2.5v1H4v-1l2-2.5V10a6 6 0 0 1 4.5-5.9v-.6A1.5 1.5 0 0 1 12 2zm-2.3 17.4h4.6a2.3 2.3 0 0 1-4.6 0z'/%3E%3Cpath d='M4.9 20.8L19.1 2.9' stroke='%23000' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E") center/contain no-repeat}
+/* The bell: a solid dome on a flared rim, used as a mask so it takes the text
+   colour like the others. No clapper hanging below: the bell alone fills the
+   capital's height, so it carries the same weight as the triangles and the
+   square. The SVG is a data: URL in the stylesheet (no request; img-src
+   already allows data:). */
+/* A round shape looks smaller than a square one of the same height, as an
+   O beside an H, and the bell's narrow dome more so: it overshoots the
+   capital's height by a quarter, upward, its rim staying on the baseline. */
+.ico-bell{height:calc(1cap * 1.25);aspect-ratio:1;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 1 20 18'%3E%3Cpath d='M10 1C5.6 1 4 4.6 4 8v4.5L1 17v2h18v-2l-3-4.5V8c0-3.4-1.6-7-6-7z'/%3E%3C/svg%3E") center/contain no-repeat}
+/* Off: a single slash, no bell under it. */
+.ico-bell-off{height:calc(1cap * 1.25);aspect-ratio:1;/* the bell's box, so the button doesn't change width */clip-path:polygon(0 80%,80% 0,100% 20%,20% 100%)}
 #op-msg{
-  display:none;background:var(--c-warn);color:#111;
+  /* The letters in the page's own colour, cut out of the orange band. */
+  display:none;background:var(--c-warn);color:var(--bg);
   font-size:clamp(22px,min(6.5vw,9vh),72px);font-weight:700;line-height:1.15;
   letter-spacing:0.04em;text-transform:uppercase;text-align:center;
   padding:0.25em 0.7em;margin-bottom:0.4em;max-width:92vw;overflow-wrap:anywhere;
@@ -486,7 +571,8 @@ body.op-msg-on #timer-display:has(.disp-h){font-size:clamp(32px,min(15vw,26vh),2
    the screen being controlled. */
 #rc-preview{
   flex:0 0 auto;align-self:center;display:flex;flex-direction:column;align-items:center;gap:0.4rem;
-  border:1px solid var(--fg);padding:0.5rem 0.7rem 0.6rem;min-width:0;overflow:hidden;
+  position:relative;background:var(--bg);color:var(--fg);
+  border:1px solid var(--rc-frame);padding:0.5rem 0.7rem 0.6rem;min-width:0;overflow:hidden;
   /* A screen's shape, 4:3. Wider than the buttons — half their distance from
      the screen's edge — but never wider than they grow, nor taller than
      most of a short screen. */
@@ -497,6 +583,13 @@ body.op-msg-on #timer-display:has(.disp-h){font-size:clamp(32px,min(15vw,26vh),2
   container-type:size;--rc-list-fs:clamp(10px,5cqh,22px);
 }
 #rc-preview #remote-state-display{font-size:clamp(36px,30cqh,240px)}
+/* PAUSED or OVERTIME, heavy, as on the kiosk; the time makes room for it. */
+#rc-state-label{font-size:clamp(12px,8cqh,48px);font-weight:800;letter-spacing:0.06em;text-transform:uppercase;line-height:1}
+#rc-state-label:empty{display:none}
+#rc-preview:has(#rc-state-label:not(:empty)) #remote-state-display{font-size:clamp(30px,24cqh,200px)}
+#rc-preview:has(#rc-state-label:not(:empty)):has(#rc-msg-preview:not([hidden])) #remote-state-display{font-size:clamp(26px,18cqh,150px)}
+/* While the kiosk is covered (Black), the picture is dimmed by the same colour. */
+#rc-preview.black::after{content:'';position:absolute;inset:0;background:var(--bg);opacity:0.9;pointer-events:none}
 /* As on the kiosk, the time gives way while a message shows. */
 #rc-preview:has(#rc-msg-preview:not([hidden])) #remote-state-display{font-size:clamp(30px,22cqh,180px)}
 #rc-preview #top-bar.in-pad :is(#session-timer,#wall-clock){font-size:clamp(10px,4.4cqh,16px)}
@@ -504,7 +597,7 @@ body.op-msg-on #timer-display:has(.disp-h){font-size:clamp(32px,min(15vw,26vh),2
 #rc-preview > *{max-width:100%}
 /* The message on the kiosk, as it shows there: the orange band above the time. */
 #rc-msg-preview{
-  background:var(--c-warn);color:#111;font-weight:700;text-transform:uppercase;text-align:center;
+  background:var(--c-warn);color:var(--bg);font-weight:700;text-transform:uppercase;text-align:center;
   font-size:clamp(14px,3.6vw,18px);letter-spacing:0.04em;line-height:1.2;padding:0.25em 0.6em;overflow-wrap:anywhere;
 }
 #rc-msg-preview[hidden]{display:none}
@@ -521,6 +614,9 @@ body.op-msg-on #timer-display:has(.disp-h){font-size:clamp(32px,min(15vw,26vh),2
 .rc-icon-btn:disabled{opacity:0.35;cursor:default}
 /* The add-a-kiosk button is its QR code, edge to edge. */
 .rc-icon-btn svg{display:block;width:100%;height:100%}
+/* The small one in the bar is light on dark, like the bar around it; the
+   large one in its window stays dark on white, for scanning. */
+#rc-new-kiosk svg{filter:invert(1)}
 /* Other remotes on this timer, as "+1": a count, not a control. */
 #rc-others{display:inline-block;margin-left:0.2rem;font-size:clamp(13px,3.2vw,16px);letter-spacing:0.06em;color:var(--c-watch);border:1px solid var(--c-watch);padding:0.15rem 0.4rem;line-height:1.2}
 #rc-others[hidden]{display:none}
@@ -535,9 +631,10 @@ body.op-msg-on #timer-display:has(.disp-h){font-size:clamp(32px,min(15vw,26vh),2
   font-variant-numeric:tabular-nums;color:var(--c-idle);transition:color 0.25s;
   line-height:1;
 }
-#rc-time{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0.5rem}
-/* While the kiosk is lost the pad's time is its own copy: dotted underline. */
-#remote-state-display.local{text-decoration:underline dotted;text-decoration-thickness:0.04em;text-underline-offset:0.12em}
+#rc-time{flex:1 1 auto;min-width:0;max-width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0.5rem}
+#rc-time > *{max-width:100%}
+/* While the kiosk is lost the pad's time is its own copy: the frame is dashed. */
+#rc-preview.lost{border-style:dashed}
 #remote-label-display{
   font-size:var(--rc-list-fs);letter-spacing:0.1em;text-transform:uppercase;
   color:var(--dim);min-height:1.2em;text-align:center;
@@ -553,26 +650,35 @@ body.op-msg-on #timer-display:has(.disp-h){font-size:clamp(32px,min(15vw,26vh),2
 }
 #remote-status-bar.conn{color:var(--c-watch)}
 /* Beside the code box and kiosk button a phone leaves little room: tighter
-   spacing keeps the longest message ("⚠️ Kiosk lost") whole at 320 px. */
+   spacing keeps the longest message ("⚠️ Disconnected") whole at 320 px. */
 @media(max-width:420px){#remote-status-bar{letter-spacing:0.06em}}
 #remote-status-bar.err {color:var(--c-ot)}
 /* The pad is used at arm's length, often one-handed: buttons, fields and its
    window are twice the size of the rest of the app's. */
 .rc-grid{
-  display:grid;grid-template-columns:repeat(4,1fr);gap:0.5rem;
+  /* minmax(0,1fr): a label too long for its column shows up as overflowing
+     (and fails a test), rather than quietly widening the column. */
+  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0.5rem;
   width:100%;max-width:640px;
 }
 .rc-row{display:flex;gap:0.5rem;width:100%;max-width:640px}
 .rc-row .rc-btn{flex-shrink:0;padding-left:0.8rem;padding-right:0.8rem}
 .rc-row-btns .rc-btn{flex:1}
 .rc-input.span3{grid-column:span 3}
+.rc-input.span2{grid-column:span 2}
+/* A quarter of a narrow phone is too little for "Queue": there the queue
+   box takes the whole row, and Set and Queue share the next. */
+@media(max-width:419px){
+  #rc-queue-input{grid-column:span 4}
+  #rc-queue-send,#rc-queue-open{grid-column:span 2}
+}
 .rc-btn:disabled{opacity:0.35;cursor:default}
 #rc-queue-display .rc-q-head{color:var(--dim);font-size:0.85em}
 #rc-queue-display .rc-q-row{color:var(--c-next)}
 /* Fields are as tall as the buttons (--rc-h, from the button's own font
    size, padding and border) but on the page's colour, so they read as
    places to type rather than things to press. */
-#remote-pad{--rc-fs:clamp(22px,5vw,32px);--rc-h:calc(1.15 * var(--rc-fs) + 1.6rem + 2px);--rc-list-fs:clamp(16px,4vw,22px)}
+#remote-pad{--rc-frame:var(--fg);--rc-fs:clamp(22px,5vw,32px);--rc-h:calc(1.15 * var(--rc-fs) + 1.6rem + 2px);--rc-list-fs:clamp(16px,4vw,22px)}
 .rc-input{
   box-sizing:border-box;height:var(--rc-h);
   flex:1;min-width:0;background:var(--bg);border:1px solid var(--dim);color:var(--fg);
@@ -582,7 +688,9 @@ body.op-msg-on #timer-display:has(.disp-h){font-size:clamp(32px,min(15vw,26vh),2
 .rc-input:focus{border-color:var(--fg)}
 #rc-queue-display{font-size:var(--rc-list-fs);letter-spacing:0.1em;text-transform:uppercase;line-height:1.45;align-self:stretch}
 #remote-pad .modal-box{width:min(560px,calc(100vw - 2rem));padding:1.4rem}
-#remote-pad .modal-title{font-size:22px}
+#remote-pad #next-modal .modal-box{padding:1.4rem var(--qw-pad)} /* room at the sides for the handles and ×s */
+#remote-pad .modal-title{font-size:22px;padding-right:2.6rem}
+#remote-pad .modal-x{font-size:26px;width:2.8rem;height:2.8rem;top:0.3rem;right:0.3rem}
 #remote-pad .modal-btn{font-size:clamp(18px,4.5vw,24px);padding:0.7rem 0.3rem;white-space:nowrap}
 #remote-pad .rc-note{font-size:clamp(16px,4vw,20px);line-height:1.4;color:var(--fg)}
 #rc-kiosk-qr{display:flex;justify-content:center}
@@ -597,15 +705,59 @@ body.op-msg-on #timer-display:has(.disp-h){font-size:clamp(32px,min(15vw,26vh),2
   text-transform:uppercase;transition:background 0.1s,border-color 0.1s,color 0.1s;
   touch-action:manipulation;-webkit-tap-highlight-color:transparent;
 }
-.rc-btn:hover {border-color:var(--fg);background:rgba(128,128,128,0.18)}
-.rc-btn:active{background:rgba(128,128,128,0.35)}
+.rc-btn:not(:disabled):hover {border-color:var(--fg);background:rgba(128,128,128,0.18)}
+/* A coloured button keeps its colour's border under the pointer (and on a
+   phone, where the last tap leaves it "hovered"). */
+.rc-btn[class*="hi-"]:not(:disabled):hover{border-color:currentColor}
+.rc-btn:not(:disabled):active{background:rgba(128,128,128,0.35)}
 .rc-btn.wide{grid-column:span 2}
 .rc-btn.full{grid-column:span 4}
 /* Green for go: the reset flash's green, which the pad uses nowhere else. */
 .rc-btn.hi-start{color:var(--c-reset);border-color:var(--c-reset)}
 .rc-btn.hi-pause{color:var(--c-pause);border-color:var(--c-pause)}
-/* Red, not the green of the kiosk's reset flash: on the pad it's the button
-   that throws the current count away. */
-.rc-btn.hi-reset{color:var(--c-ot);border-color:var(--c-ot)}
+/* The queue's purple: reset loads the session's length again, ready to start. */
+.rc-btn.hi-reset{color:var(--c-next);border-color:var(--c-next)}
 .rc-btn.hi-ot   {color:var(--c-ot);border-color:var(--c-ot)}
 .rc-btn.hi-warn {color:var(--c-warn);border-color:var(--c-warn)}
+.rc-btn.hi-watch{color:var(--c-watch);border-color:var(--c-watch)}
+/* Rows of three buttons. On a phone their icons go, so each word still fits
+   on its line. */
+.rc-grid-3{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(max-width:419px){.rc-grid-3 .ico{display:none}}
+
+/* The preview and the controls: stacked on a phone, side by side on a wider
+   screen held landscape (a desktop, a tablet, a phone on its side), the
+   preview on the left as large as the height allows. */
+#rc-body,#rc-controls{display:flex;flex-direction:column;align-items:center;gap:0.9rem;width:100%}
+#rc-screen{display:contents}
+/* A phone (or tablet) held upright: the status bar and the preview stay
+   put at the top, and the buttons scroll up under them. Not held sideways:
+   there the preview would leave the buttons too little room. */
+@media (orientation:portrait){
+  /* No gap under the status bar: its own padding, the same above and
+     below it, is the space between it and the preview. */
+  #rc-screen{
+    display:flex;flex-direction:column;align-items:center;gap:0;align-self:stretch;
+    position:sticky;top:0;z-index:2;background:var(--bg);
+    margin:0 -1.5rem;padding:0 1.5rem 0.9rem;
+  }
+  #rc-top{position:static}
+  #rc-body{gap:0} /* the gap is the fixed part's own padding, under the preview */
+}
+/* A narrow phone held sideways: the same, the column's gap taken back. */
+@media (orientation:landscape) and (max-width:699px){
+  #rc-preview{margin-top:-0.9rem}
+}
+@media (orientation:landscape) and (min-width:700px){
+  #remote-pad{padding-top:1rem}
+  /* Centred in the window; the top row of buttons level with the top of
+     the preview (under the status bar: its height and the gap after it). */
+  #rc-body{flex-direction:row;align-items:flex-start;gap:1.5rem;flex:0 0 auto;margin:auto 0}
+  #rc-controls{padding-top:calc(2.4rem + 0.5rem)}
+  /* The status bar sits on the preview, as wide as it: the connection over
+     its left edge, the code and the QR code over its right. */
+  #rc-screen{display:flex;flex-direction:column;gap:0.5rem;flex:1 1 0;min-width:0;max-width:calc((100vh - 6.5rem) * 4 / 3)}
+  #rc-top{position:static;margin:0;padding:0}
+  #rc-preview{width:100%;margin:0}
+  #rc-controls{flex:0 1 560px;min-width:0}
+}
