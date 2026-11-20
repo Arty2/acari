@@ -89,16 +89,14 @@
     <div>
       <label class="qw-head" for="queue-current-label">Current session</label>
       <!-- Its name, and its length: minutes, or HH:MM to count down to a time
-           of day. Laid out as a queue row, with blanks where the handle and
-           the × are, so its fields line up with the ones below. -->
+           of day. Laid out as a queue row, so its fields line up with the
+           ones below. -->
       <div class="qr-row qw-current">
-        <span class="qr-handle" aria-hidden="true"></span>
-        <input type="text" id="queue-current-label" class="modal-input" placeholder="Name" maxlength="32" aria-label="Current session's name">
-        <input type="text" id="queue-current-len" class="modal-input" placeholder="min" autocomplete="off" spellcheck="false" title="Minutes, or HH:MM for a time of day" aria-label="Current session's length">
-        <span class="qr-del-space"></span>
+        <input type="text" id="queue-current-label" class="modal-input qw-name" placeholder="Name" maxlength="32" aria-label="Current session's name">
+        <input type="text" id="queue-current-len" class="modal-input qw-len" placeholder="min" autocomplete="off" spellcheck="false" title="Minutes, or HH:MM for a time of day" aria-label="Current session's length">
       </div>
     </div>
-    <div>
+    <div class="qw-next">
       <label class="qw-head">Next sessions</label>
       <div id="queue-list"></div>
     </div>

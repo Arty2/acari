@@ -232,21 +232,44 @@ test('the queue window ends with an empty row; typing in it makes a session and 
 	await expect(page.locator('.sq-queued')).toHaveText(['Break 05:00', 'QA 10:00']); // a name alone gets 10 minutes
 });
 
-test('the current session\'s fields line up with the rows below, and the headings with the name fields', async ({ page }) => {
+test('the name and length fields span the width of the buttons; handle and × sit in the side padding; the headings start with the fields', async ({ page }) => {
 	await open(page, '#mins=20' + q('Break>5'));
 	await page.keyboard.press('n');
 	const box = async (sel: string) => (await page.locator(sel).first().boundingBox())!;
-	const [curName, curLen, name, len] = [await box('#queue-current-label'), await box('#queue-current-len'), await box('#queue-list .qr-label'), await box('#queue-list .qr-mins')];
-	expect(Math.abs(curName.x - name.x)).toBeLessThan(1);
-	expect(Math.abs(curName.width - name.width)).toBeLessThan(1);
-	expect(Math.abs(curLen.x - len.x)).toBeLessThan(1);
-	expect(Math.abs(curLen.width - len.width)).toBeLessThan(1);
+	const [curName, curLen, name, len, cancel, ok, handle, del] = await Promise.all(
+		['#queue-current-label', '#queue-current-len', '#queue-list .qr-label', '#queue-list .qr-mins', '#next-cancel', '#next-set', '#queue-list .qr-handle', '#queue-list .qr-del'].map(box)
+	);
+	for (const n of [curName, name]) expect(Math.abs(n.x - cancel.x)).toBeLessThan(1);
+	for (const l of [curLen, len]) expect(Math.abs(l.x + l.width - (ok.x + ok.width))).toBeLessThan(1);
+	expect(handle.x + handle.width).toBeLessThanOrEqual(name.x);
+	expect(del.x).toBeGreaterThanOrEqual(len.x + len.width);
+	const modal = await box('#next-modal .modal-box');
+	expect(handle.x).toBeGreaterThanOrEqual(modal.x);
+	expect(del.x + del.width).toBeLessThanOrEqual(modal.x + modal.width);
 	const heads = await page.locator('.qw-head').evaluateAll((hs) => hs.map((h) => {
 		const r = document.createRange(); r.selectNodeContents(h); return r.getBoundingClientRect().left;
 	}));
 	for (const x of heads) expect(Math.abs(x - name.x)).toBeLessThan(1);
+	await expect(page.locator('#queue-list .qr-row').first()).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
 });
 
+for (const [width, height] of [[1280, 720], [390, 640]] as const) {
+	test(`many sessions scroll inside the window, which stays on a ${width}×${height} screen with its buttons in view`, async ({ page }) => {
+		await page.setViewportSize({ width, height });
+		await open(page, '#mins=20' + q(Array.from({ length: 30 }, (_, i) => `S${i}>${i + 1}`).join('|')));
+		await page.keyboard.press('n');
+		const modal = (await page.locator('#next-modal .modal-box').boundingBox())!;
+		expect(modal.y).toBeGreaterThanOrEqual(0);
+		expect(modal.y + modal.height).toBeLessThanOrEqual(height);
+		await expect(page.locator('#next-set')).toBeInViewport();
+		await expect(page.locator('#queue-current-label')).toBeInViewport();
+		const list = page.locator('#queue-list');
+		expect(await list.evaluate((l) => l.scrollHeight > l.clientHeight)).toBe(true); // it scrolls
+		await page.locator('#queue-list .qr-ghost .qr-label').scrollIntoViewIfNeeded();
+		await expect(page.locator('#queue-list .qr-ghost .qr-label')).toBeInViewport(); // the empty row is reachable
+		await expect(page.locator('#next-set')).toBeInViewport(); // and the buttons didn't scroll away
+	});
+}
 test('after a row is emptied, × still removes the row it is on', async ({ page }) => {
 	await open(page, '#mins=20' + q('A>5|B>10|C>15'));
 	await page.keyboard.press('n');

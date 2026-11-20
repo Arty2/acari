@@ -54,16 +54,15 @@ function buildRow(entry, idx, ghost = false) {
   const minsInp = lengthInput('', shown(entry));
   minsInp.setAttribute('aria-label', 'Length');
 
-  // The empty row has no × until it is a session: a space keeps the columns.
+  // The empty row has no × until it is a session. (The handle and the × sit
+  // outside the fields, in the window's side padding.)
   const del = document.createElement('button');
   del.className = 'qr-del'; del.textContent = '×'; del.setAttribute('aria-label', 'Remove');
-  const delSpace = document.createElement('span');
-  delSpace.className = 'qr-del-space';
   if (ghost) {
     const wake = () => {
       if (!labelInp.value.trim() && !minsInp.value.trim()) return;
       row.classList.remove('qr-ghost'); row.draggable = true;
-      delSpace.replaceWith(del);
+      row.append(del);
       labelInp.removeEventListener('input', wake); minsInp.removeEventListener('input', wake);
       $('queue-list').append(buildRow({label: ''}, idx + 1, true));
     };
@@ -114,7 +113,8 @@ function buildRow(entry, idx, ghost = false) {
     if (target) move(+target.dataset.idx); else { dragSrc = null; rebuild(); }
   });
 
-  row.append(handle, labelInp, minsInp, ghost ? delSpace : del);
+  row.append(handle, labelInp, minsInp);
+  if (!ghost) row.append(del);
   return row;
 }
 
