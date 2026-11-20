@@ -175,7 +175,7 @@
       <li><kbd>`</kbd> rings the bell. <kbd>Insert</kbd> turns the bell at the end on or off.</li>
       <li><kbd>Page Up</kbd> turns kiosk mode on or off. <kbd>Page Down</kbd> changes the theme.</li>
       <li><kbd>End</kbd> resets. <kbd>Home</kbd> opens this manual. <kbd>Tab</kbd> opens the menu.</li>
-      <li><kbd>Esc</kbd> closes the menu or a window. If none is open, it leaves a countdown to a time of day, clock mode or kiosk mode.</li>
+      <li><kbd>Esc</kbd> closes the menu or a window. If none is open, it lifts <strong>Black</strong>, then hides a message from a remote, and otherwise leaves a countdown to a time of day, clock mode or kiosk mode.</li>
     </ul>
     <h2>Colours</h2>
     <ul>
@@ -212,7 +212,7 @@
     <h2>Queue</h2>
     <ul>
       <li>The queue is a list of sessions that run one after another. Open it with <strong>queue</strong>, the list under the timer, or <kbd>N</kbd>. Its first row is the current session: its name, and its length in minutes or as a time of day. In the menu, <strong>start</strong> starts or pauses, and <strong>prev</strong> and <strong>next</strong> load the session before or after.</li>
-      <li>Each session has a name and a length in minutes, or a time of day such as <code>14:30</code> to count down to it (in the window the colon is enough; as text it is <code>[14:30]</code>). The list shows the next three sessions (<strong>&#x2026;</strong> means there are more): each one's name, a triangle and its length; a session with a time of day shows a triangle with a bar, the time left until then, and that time in brackets. Typing into the empty row at the end adds a session (a name alone gets 10 minutes), <strong>&#xD7;</strong> removes one, dragging a row changes the order, and <strong>OK</strong> saves.</li>
+      <li>Each session has a name and a length in minutes, or a time of day such as <code>14:30</code> to count down to it (in the window the colon is enough; as text it is <code>[14:30]</code>). The list shows the next three sessions (<strong>&#x2026;</strong> means there are more): each one's name, a triangle and its length; a session with a time of day shows a triangle with a bar, the time left until then, and that time in brackets. Typing into the empty row at the end adds a session (a name alone gets 10 minutes), <strong>&#xD7;</strong> removes one, dragging a row changes the order (by touch, hold its handle), and <strong>OK</strong> saves. A length that can't be read is outlined in red.</li>
       <li>As text (in a link or the remote's queue box), sessions are separated by <code>|</code>: <code>Talk&gt;25|Break&gt;5|Panel&gt;[14:30]</code>. A <code>|</code> in a name is written <code>\|</code>.</li>
       <li>When a session ends, the next one starts by itself. <kbd>Ctrl+Enter</kbd> loads it sooner.</li>
     </ul>

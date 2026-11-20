@@ -325,3 +325,27 @@ test('the menu has start (pause while running, greyed out in overtime), and prev
 	await expect(page.locator('#btn-start')).toHaveText('pause');
 	await expect(page.locator('#btn-start')).toBeDisabled();
 });
+
+test('leaving clock mode doesn\'t start a session that was loaded, reset or paused while the clock showed', async ({ page }) => {
+	await open(page, '#mins=20&next=B>5');
+	await page.keyboard.press('Space');
+	await page.clock.runFor(2_000);
+	await menu(page);
+	await page.locator('#btn-clock-watch').click(); // clock on, count running
+	await page.locator('#btn-q-next').click(); // B loads, waiting to start
+	await page.locator('#btn-clock-watch').click(); // clock off
+	await page.clock.runFor(3_000);
+	await expect(digits(page)).toHaveText('05:00');
+	await expect(digits(page)).toHaveClass(/s-next/);
+
+	await page.keyboard.press('Space'); // B runs
+	await page.clock.runFor(1_000);
+	await menu(page);
+	await page.locator('#btn-clock-watch').click();
+	await page.keyboard.press('Escape'); // close the menu
+	await page.keyboard.press('Space'); // pause, behind the clock
+	await menu(page);
+	await page.locator('#btn-clock-watch').click();
+	await page.clock.runFor(3_000);
+	await expect(digits(page)).toHaveClass(/s-pause/); // still paused
+});

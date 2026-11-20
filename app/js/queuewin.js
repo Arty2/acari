@@ -15,7 +15,7 @@ import { $, openModal, closeModal, wireBtn, backdropClose } from './util.js';
 import { parseLength } from './queue.js';
 
 // A length as the window shows it, and back to the queue's form.
-const shown = e => e.at ? e.at : e.mins ? String(e.mins) : '';
+const shown = e => e.raw ?? (e.at ? e.at : e.mins ? String(e.mins) : '');
 const unbracket = v => String(v).trim().replace(/^\[\s*(.*?)\s*\]$/, '$1');
 // A time may be written with a dot too, as many write it ("14.30"): read as a
 // number that would be fourteen minutes, which is surely not what was meant.
@@ -75,10 +75,14 @@ function buildRow(entry, idx, ghost = false) {
     rebuild();
   });
 
+  // The marker is a line over the row dropped on: the dragged row goes in
+  // just above it. Moving down, taking the row out first shifts the target
+  // up by one, so it goes in one place earlier.
   const move = to => {
     if (dragSrc === null || dragSrc === to) { dragSrc = null; return; }
     rows = collect();
-    rows.splice(to, 0, rows.splice(dragSrc, 1)[0]);
+    const moved = rows.splice(dragSrc, 1)[0];
+    rows.splice(dragSrc < to ? to - 1 : to, 0, moved);
     dragSrc = null; rebuild();
   };
   // Dragging with a mouse.
@@ -88,27 +92,36 @@ function buildRow(entry, idx, ghost = false) {
   row.addEventListener('dragleave', () => row.classList.remove('drag-over'));
   row.addEventListener('drop', e => { e.preventDefault(); row.classList.remove('drag-over'); move(idx); });
 
-  // Dragging by touch: hold a row, then move it.
+  // Dragging by touch: hold the handle, then move it. Only the handle, so a
+  // swipe anywhere else on a row scrolls the list; and only by touch or pen,
+  // as a mouse drags the row the browser's own way, above.
   let holdTid = null, active = false;
   const rowAt = y => [...$('queue-list').querySelectorAll('.qr-row')].find(r => {
     const b = r.getBoundingClientRect(); return y >= b.top && y <= b.bottom;
   });
-  row.addEventListener('pointerdown', e => {
-    if (row.classList.contains('qr-ghost') || e.target === del || e.target === labelInp || e.target === minsInp) return;
+  const endHold = () => {
+    clearTimeout(holdTid); holdTid = null; active = false;
+    row.classList.remove('dragging');
+    $('queue-list').querySelectorAll('.qr-row').forEach(r => r.classList.remove('drag-over'));
+  };
+  handle.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'mouse' || row.classList.contains('qr-ghost')) return;
     active = false;
     holdTid = setTimeout(() => { active = true; row.classList.add('dragging'); dragSrc = idx; }, 300);
   }, {passive: true});
+  // The browser took the pointer over (a scroll): no hold. A mouse drag
+  // cancels the pointer too, as the browser's own drag begins; that drag
+  // has just set dragSrc, so only a touch hold's is forgotten here.
+  row.addEventListener('pointercancel', () => { if (active || holdTid) dragSrc = null; endHold(); });
   row.addEventListener('pointermove', e => {
     if (!active) return;
     $('queue-list').querySelectorAll('.qr-row').forEach(r => r.classList.remove('drag-over'));
     rowAt(e.clientY)?.classList.add('drag-over');
   });
   row.addEventListener('pointerup', e => {
-    clearTimeout(holdTid);
-    row.classList.remove('dragging');
-    if (!active) return;
-    active = false;
-    $('queue-list').querySelectorAll('.qr-row').forEach(r => r.classList.remove('drag-over'));
+    const was = active;
+    endHold();
+    if (!was) return;
     const target = rowAt(e.clientY);
     if (target) move(+target.dataset.idx); else { dragSrc = null; rebuild(); }
   });
@@ -133,7 +146,9 @@ function collect() {
     if (!label && !v) return {label: '', empty: true};
     // "14:30" (or "[14:30]") is a time of day, "5" a length in minutes.
     const len = readLength(v);
-    return len ? {label, ...len} : {label, mins: v ? Math.min(999, Math.max(1, parseInt(v, 10) || 1)) : 10};
+    // Unreadable: kept as typed (OK refuses it), so a rebuild after × or a
+    // drag doesn't quietly turn it into some number of minutes.
+    return len ? {label, ...len} : v ? {label, raw: v} : {label, mins: 10};
   });
 }
 const sessions = () => collect().filter(e => !e.empty);
@@ -146,7 +161,8 @@ export function openQueueWindow(current, queue, done) {
   $('queue-current-label').value = current.label;
   $('queue-current-len').value = startLen = unbracket(current.len);
   $('queue-current-len').classList.remove('bad');
-  startLabel = current.label.trim(); startQueue = JSON.stringify(queue);
+  // Cut as OK cuts it, so a long name left alone doesn't count as edited.
+  startLabel = current.label.trim().slice(0, 32); startQueue = JSON.stringify(queue);
   rows = queue.map(e => ({...e}));
   rebuild();
   openModal('next-modal');
@@ -158,6 +174,13 @@ const close = () => closeModal('next-modal');
 // on while the window was open isn't put back as it was: a session that
 // loaded meanwhile isn't renamed, nor the queue it came from restored.
 function commit() {
+  // A session's length that can't be read: outlined, and the window stays
+  // open, as for the current session's below. (It used to become a number
+  // of minutes, whatever it was.)
+  const bad = [...$('queue-list').querySelectorAll('.qr-row:not(.qr-ghost) .qr-mins')]
+    .filter(inp => inp.value.trim() && !readLength(inp.value));
+  for (const inp of bad) inp.classList.add('bad');
+  if (bad.length) { bad[0].focus(); bad[0].select(); return; }
   const lenBox = $('queue-current-len'), len = lenBox.value.trim();
   // A length that can't be read is a typo, not "no length": an empty box
   // ends a countdown to a time, so a typo must not. Say so, and stay open.
@@ -179,7 +202,10 @@ wireBtn('next-cancel', close);
 for (const id of ['queue-current-label', 'queue-current-len']) {
   $(id).addEventListener('keydown', e => {
     if (e.key === 'Enter') { e.preventDefault(); commit(); }
-    if (e.key === 'Escape') { e.preventDefault(); close(); }
   });
 }
+// Escape closes the window from any field in it, on the pad as on the kiosk.
+$('next-modal').addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); close(); } });
+// Typing into a length outlined as unreadable takes the outline off.
+$('next-modal').addEventListener('input', e => e.target.classList?.remove('bad'));
 backdropClose('next-modal', close);

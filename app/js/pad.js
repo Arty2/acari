@@ -59,7 +59,7 @@ function rcApplyState(snap) {
   preview.classList.toggle('dark', snap.theme === 'dark');
   preview.classList.toggle('black', !!snap.black);
   preview.classList.toggle('watch', watch);
-  // The button names where a press goes, as the kiosk's own does.
+  // The button names the face on screen, as the kiosk's own does.
   const wb = $('rc-watch');
   wb.textContent = watch ? 'Clock' : 'Timer'; // the face on screen; a press switches
   wb.classList.toggle('hi-watch', watch);
@@ -79,7 +79,6 @@ function rcApplyState(snap) {
   // link uses), unless it is being edited.
   if (!rcQueueDirty && document.activeElement !== rcQueueInput && Array.isArray(snap.nextQueue))
     rcQueueInput.value = queueStr(snap.nextQueue);
-  // Black is lit while the kiosk is covered.
   // Black is lit while the kiosk is covered. It covers in the kiosk's
   // background colour, so in the light theme it is White.
   $('rc-black').classList.toggle('on', !!snap.black);
@@ -379,9 +378,16 @@ function rcOnState(msg) {
 // This pad's own connection. Offline, it says so; whatever it does then is
 // overruled by the kiosk once both can talk again.
 window.addEventListener('offline', () => { padWasOffline = true; rcSetStatus('err', '⚠️ Offline'); });
+let oldKioskMsgTid = null;
 function rcOnMessage(msg) {
   if (msg.type === 'state') rcOnState(msg);
-  if (msg.type === 'show') previewMsg(typeof msg.text === 'string' ? msg.text.slice(0, 40) : '');
+  if (msg.type === 'show') {
+    previewMsg(typeof msg.text === 'string' ? msg.text.slice(0, 40) : '');
+    // A kiosk from before 0.4.2 (an old copy cached on that screen) sends no
+    // msg in its state and takes a message down after 6 s by itself: follow it.
+    clearTimeout(oldKioskMsgTid);
+    if (msg.text && model && !('msg' in model)) oldKioskMsgTid = setTimeout(() => previewMsg(''), 6000);
+  }
   if (msg.type === '_peerOpen') { lastHeardAt = Date.now(); rcHeard = true; rcSetStatus('conn', 'Connected'); }
 }
 setInterval(() => {

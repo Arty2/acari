@@ -301,3 +301,54 @@ test('a length that can\'t be read keeps the window open and leaves a countdown 
 	await page.keyboard.press('n');
 	await expect(page.locator('#queue-current-len')).toHaveValue('10:45');
 });
+
+test('a row dragged down lands where the line shows: just above the row it is dropped on', async ({ page }) => {
+	await open(page, '#mins=20' + q('A>1|B>2|C>3|D>4'));
+	await page.keyboard.press('n');
+	const row = (i: number) => page.locator('#queue-list .qr-row').nth(i);
+	await row(0).locator('.qr-handle').dragTo(row(2));
+	const names = await page.locator('#queue-list .qr-row:not(.qr-ghost) .qr-label').evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value));
+	expect(names).toEqual(['B', 'A', 'C', 'D']);
+	await row(3).locator('.qr-handle').dragTo(row(0)); // and up: D above B
+	const again = await page.locator('#queue-list .qr-row:not(.qr-ghost) .qr-label').evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value));
+	expect(again).toEqual(['D', 'B', 'A', 'C']);
+});
+
+test('on a touch screen a swipe on a row scrolls the list; only the handle drags', async ({ page }) => {
+	await open(page, '#mins=20' + q('A>1|B>2'));
+	await page.keyboard.press('n');
+	await expect(page.locator('#queue-list .qr-row').first()).toHaveCSS('touch-action', 'auto');
+	await expect(page.locator('#queue-list .qr-handle').first()).toHaveCSS('touch-action', 'none');
+});
+
+test('a session\'s length that can\'t be read is outlined, and OK waits for it; × and dragging keep it as typed', async ({ page }) => {
+	await open(page, '#mins=20' + q('A>1|B>2|C>3'));
+	await page.keyboard.press('n');
+	const len = (i: number) => page.locator('#queue-list .qr-row').nth(i).locator('.qr-mins');
+	await len(1).fill('12:75');
+	await page.locator('#queue-list .qr-row').nth(2).locator('.qr-del').click(); // the list is rebuilt
+	await expect(len(1)).toHaveValue('12:75'); // not turned into 12
+	await page.locator('#next-set').click();
+	await expect(page.locator('#next-modal')).toHaveClass(/open/);
+	await expect(len(1)).toHaveClass(/bad/);
+	await len(1).fill('12');
+	await expect(len(1)).not.toHaveClass(/bad/);
+	await page.locator('#next-set').click();
+	await expect(page.locator('.sq-queued')).toHaveText(['A 01:00', 'B 12:00']);
+});
+
+test('OK with nothing edited doesn\'t save a share link\'s name and queue over the device\'s own', async ({ page }) => {
+	await page.addInitScript(() => { if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); localStorage.setItem('tick_prefs', JSON.stringify({ customLabel: 'Mine', nextQueue: [{ label: 'Own', mins: 3 }] })); } });
+	await open(page, '#mins=20&label=Guest' + q('X>5'));
+	await page.keyboard.press('n');
+	await page.locator('#queue-current-len').fill('30'); // only the length
+	await page.locator('#next-set').click();
+	const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('tick_prefs') ?? '{}'));
+	expect(saved.customLabel).toBe('Mine');
+	expect(saved.nextQueue).toEqual([{ label: 'Own', mins: 3 }]);
+});
+
+test('a name from a link is cut to 32 characters, like any other', async ({ page }) => {
+	await open(page, '#mins=20&label=' + 'N'.repeat(40));
+	expect((await page.locator('#session-label').textContent())!.length).toBe(32);
+});

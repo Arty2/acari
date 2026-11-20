@@ -285,13 +285,15 @@ body.kiosk #swipe-hint{display:none}
   display:flex;flex-direction:column;gap:0.3rem;flex:1 1 auto;min-height:0;overflow-y:auto;
   margin:0 calc(-1 * var(--qw-pad));padding:0.15rem var(--qw-pad);
 }
-.qr-row{display:flex;align-items:center;gap:0.35rem;position:relative;touch-action:none}
+.qr-row{display:flex;align-items:center;gap:0.35rem;position:relative}
 /* Where a dragged row will land: a line over the row. */
 .qr-row.drag-over{box-shadow:0 -2px 0 var(--fg)}
 .qr-row.dragging{opacity:0.25}
 .qr-handle{
   position:absolute;right:100%;top:50%;transform:translateY(-50%);width:calc(var(--qw-pad) - 0.2rem);
   color:var(--dim);cursor:grab;text-align:center;user-select:none;font-size:14px;line-height:1;
+  /* A swipe on a row scrolls the list; on the handle, it drags the row. */
+  touch-action:none;padding:0.6rem 0;
 }
 .qr-label{flex:1;min-width:0}
 .qr-mins{width:76px!important;flex-shrink:0;text-align:center}

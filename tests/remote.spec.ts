@@ -1347,7 +1347,7 @@ test('a message goes with the remote session: Reset in the remote window takes i
 	await pad.locator('#rc-msg-input').fill('Wrap up');
 	await pad.locator('#rc-msg-send').click();
 	await expect(page.locator('#op-msg')).toBeVisible();
-	await page.keyboard.press('Escape');
+	await page.keyboard.press('PageUp'); // out of kiosk mode (Escape would hide the message itself)
 	await menu(page);
 	await page.locator('#btn-remote').click();
 	await page.locator('#remote-stop').click();
@@ -1367,6 +1367,8 @@ test('a pad\'s hand-over brings clock mode and the theme it set while the kiosk 
 	await expect(page.locator('#timer-display')).toHaveClass(/s-watch/);
 	await expect(page.locator('body')).toHaveClass(/\blight\b/);
 	await expect(page.locator('#op-msg')).toBeHidden(); // a pad out of reach can't have sent it; it may be stale
+	// The pad's change, made while this kiosk was away, is kept as its own.
+	expect(await page.evaluate(() => JSON.parse(localStorage.getItem('tick_prefs') ?? '{}').theme)).toBe('light');
 });
 
 test('with the kiosk lost, emptying the length in the pad\'s queue window ends a countdown to a time, as the kiosk would', async ({ page, context }) => {
@@ -1442,4 +1444,51 @@ test('a read-only kiosk that takes over keeps its own saved theme, not the one i
 	const saved = await mirror.evaluate(() => JSON.parse(localStorage.getItem('tick_prefs') ?? '{}'));
 	expect(saved.nextQueue).toEqual([{ label: 'QA', mins: 5 }]);
 	expect(saved.theme).toBe('dark');
+});
+
+test('Escape on the kiosk hides a message, for when no pad is left to hide it', async ({ page, context }) => {
+	const code = await hostWithRemote(page);
+	const pad = await padFor(context, code);
+	await pad.locator('#rc-msg-input').fill('Wrap up');
+	await pad.locator('#rc-msg-send').click();
+	await expect(page.locator('#op-msg')).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(page.locator('#op-msg')).toBeHidden();
+	await expect(page.locator('body')).toHaveClass(/kiosk/); // that Escape didn't also leave kiosk mode
+	await together(pad, 600);
+	await expect(pad.locator('#rc-msg-preview')).toBeHidden(); // the pads hear of it
+});
+
+test('an edit to the remote window\'s code that isn\'t confirmed goes back to this timer\'s code', async ({ page }) => {
+	const code = await hostWithRemote(page);
+	const box = page.locator('#remote-code-display');
+	await box.fill('XY');
+	await page.locator('#remote-status').click(); // elsewhere
+	await expect(box).toHaveValue(code);
+});
+
+test('Escape closes the pad\'s queue window from a session\'s row', async ({ page }) => {
+	await open(page, '#remote=ABCDEF');
+	const kiosk = await fakeKiosk(page.context(), 'ABCDEF');
+	await page.clock.runFor(200);
+	await kiosk.send(kioskState());
+	await page.clock.runFor(500);
+	await page.locator('#rc-queue-open').click();
+	await page.locator('#queue-list .qr-label').first().click();
+	await page.keyboard.press('Escape');
+	await expect(page.locator('#next-modal')).not.toHaveClass(/open/);
+});
+
+test('with a kiosk from before 0.4.2, the pad takes the message down after 6 s, as that kiosk does', async ({ page, context }) => {
+	await open(page, '#remote=ABCDEF');
+	const kiosk = await fakeKiosk(context, 'ABCDEF');
+	await page.clock.runFor(200);
+	await kiosk.send(kioskState()); // no msg field: an older kiosk
+	await page.clock.runFor(500);
+	await kiosk.send({ type: 'show', text: 'Two minutes' });
+	await page.clock.runFor(100);
+	await expect(page.locator('#rc-msg-preview')).toHaveText('Two minutes');
+	await kiosk.send(kioskState());
+	await page.clock.runFor(6_000);
+	await expect(page.locator('#rc-msg-preview')).toBeHidden();
 });

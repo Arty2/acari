@@ -10,7 +10,7 @@ import { openQueueWindow } from './queuewin.js';
 
 // ── Settings in the link ──────────────────────────────
 const DEFAULT_MINS = toMins(params.get('mins')) || 10;
-const URL_LABEL    = params.get('label') ?? '';
+const URL_LABEL    = (params.get('label') ?? '').slice(0, 32); // as long as a name may be anywhere else
 const URL_NEXT_ITEMS = parseQueue(params.get('next') ?? '');
 const URL_THEME    = params.get('theme') ?? '';
 const URL_SOUND    = params.has('sound') ? +params.get('sound') : -1;
@@ -410,7 +410,7 @@ function startTimer() {
   applyState(stateFor(remaining)); renderSessionQueue(); renderDigits(remaining); hideToolbar();
 }
 function pauseTimer() {
-  if (!running) return; running = false;
+  if (!running) return; running = false; preWatchRunning = false;
   if (!untilTarget) { remaining = resumeVal - (absSec() - resumeAbsSec); resumeVal = remaining; }
   lastRenderedSec = null;
   applyState('pause'); renderDigits(remaining); renderSessionQueue();
@@ -452,6 +452,7 @@ const currentSession = () => ({label: customLabel, mins: toMins(totalSecs / 60)}
 
 function loadNextTimer(silent) {
   if (!nextQueue.length) return false;
+  preWatchRunning = false; // another session: leaving clock mode mustn't start it
   if (!untilTarget && currentSession().mins) prevSessions = [...prevSessions, currentSession()].slice(-PREV_MAX);
   // A loaded slot waits in 'next' until started; callers that want it running
   // call startTimer(), which would be a no-op if the old timer still ran.
@@ -476,6 +477,7 @@ function loadNextTimer(silent) {
 // current session goes back to the front of the queue, so Next undoes Prev.
 function loadPrevTimer() {
   if (!prevSessions.length) return false;
+  preWatchRunning = false;
   const entry = prevSessions.at(-1);
   prevSessions = prevSessions.slice(0, -1);
   if (!untilTarget && currentSession().mins) nextQueue = [currentSession(), ...nextQueue];
@@ -488,7 +490,7 @@ function loadPrevTimer() {
 }
 
 function fullReset(mins) {
-  running = false; lastRenderedSec = null;
+  running = false; lastRenderedSec = null; preWatchRunning = false;
   exitUntilMode();
   totalSecs = (mins||DEFAULT_MINS)*60; remaining = resumeVal = totalSecs;
   resumeAbsSec = 0; bellRecord = null; // the label is the user's; Enter/End/reset keep it
@@ -529,10 +531,14 @@ function enterUntilMode(targetMs, label) {
   applyState('until'); renderSessionQueue(); renderDigits(remaining); startTimer();
 }
 function exitUntilMode() {
-  if (!untilTarget) return; untilTarget = null; untilLabel = '';
+  if (!untilTarget) return; untilTarget = null; untilLabel = ''; preWatchRunning = false;
 }
 
 // ── Watch mode ────────────────────────────────────────
+// Whether the count ran when clock mode came on, to start it again when
+// clock mode goes off. Anything that loads, resets, pauses or ends the
+// session meanwhile clears it: leaving clock mode then mustn't start a
+// session nobody started.
 let preWatchRunning = false;
 function toggleWatchMode() {
   watchMode = !watchMode;
@@ -651,7 +657,10 @@ const openNextModal = () => {
     // Only what was edited: the timer may have moved on while it was open.
     setCurrent(label, len);
     if (queue) nextQueue = queue;
-    setPrefOwn('customLabel', 'nextQueue');
+    // Only an edited field becomes the user's own: a share link's name and
+    // queue, left alone, aren't saved over the ones stored on this device.
+    if (label !== null) setPrefOwn('customLabel');
+    if (queue) setPrefOwn('nextQueue');
     savePrefs(); renderSessionQueue(); applyState(uiState);
     showHint(customLabel || (nextQueue.length ? `next: ${nextQueue.map(e=>e.label||entryTime(e)).join(', ')}` : 'queue set'));
   });
@@ -861,6 +870,8 @@ document.addEventListener('keydown', e => {
     case 'Escape':    clearKeyBuf();
       // A blackout lifts first, so a kiosk can't be left covered if its remote is gone.
       if (blackout) { liftBlackout(); break; }
+      // So is a message: a pad that is gone can't hide it.
+      if (opMsgText && !readOnly()) { showOpMsg(''); remoteTransport?.send({type:'show', text:''}); broadcastState(); break; }
       if (toolbar.classList.contains('visible')) { hideToolbar(); break; }
       untilTarget ? (exitUntilMode(),running=false,applyState('idle')) : watchMode ? exitWatchMode() : kioskMode ? exitKiosk() : fsEl()&&fsLeave(); break;
     case 'ArrowUp':   e.preventDefault(); adjustMinutes(10);  break;
@@ -1157,9 +1168,15 @@ function applySync(snap) {
   if (!snap || typeof snap !== 'object') return;
   const fresh = awaitingRestore; awaitingRestore = false;
   // Clock mode and the theme, as a pad set them on its copy while this kiosk
-  // was out of reach.
+  // was out of reach. The theme is set quietly (no hint, no state sent half
+  // way through). A kiosk taking over shows the old one's theme without
+  // saving it, as a read-only kiosk does; one that was only out of reach
+  // takes it as the pad's change, and saves it.
   if (typeof snap.watch === 'boolean' && snap.watch !== watchMode) toggleWatchMode();
-  if ((snap.theme === 'light' || snap.theme === 'dark') && (snap.theme === 'light') !== document.body.classList.contains('light')) toggleTheme();
+  if (snap.theme === 'light' || snap.theme === 'dark') {
+    document.body.classList.toggle('light', snap.theme === 'light');
+    if (fresh) fromUrl.theme = true; else setPrefOwn('theme');
+  }
   // The message only to a kiosk taking over: a pad can't change it while it
   // is out of reach, so its copy may be one another pad has since hidden.
   if (Array.isArray(snap.nextQueue)) nextQueue = snap.nextQueue.map(toEntry).filter(Boolean);
@@ -1178,6 +1195,7 @@ function applySync(snap) {
     if (snap.running) startTimer();
     else { applyState(remaining === totalSecs ? 'idle' : 'pause'); renderDigits(remaining); }
   }
+  preWatchRunning = false; // the pad's timer, running or not, as it is
   savePrefs(); renderSessionQueue(); applyState(uiState);
 }
 
@@ -1373,6 +1391,9 @@ codeBox.addEventListener('input', () => {
   codeBox.value = codeBox.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
   codeBox.classList.toggle('bad', codeBox.value.length === 6 && !CODE_RE.test(codeBox.value));
 });
+// An edit not confirmed with Enter goes back to this timer's code, so the
+// window never shows a code that its QR code, Copy and Open don't use.
+codeBox.addEventListener('blur', () => { codeBox.value = rcHostCode; codeBox.classList.remove('bad'); });
 codeBox.addEventListener('keydown', e => {
   if (e.key === 'Escape') { e.preventDefault(); closeModal('remote-modal'); return; }
   if (e.key !== 'Enter') return;
