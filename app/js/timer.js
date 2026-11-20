@@ -135,13 +135,20 @@ document.addEventListener('pointerdown', () => {
 }, {passive:true, capture:true});
 
 // loud: through a compressor and make-up gain, which raises the whole ring
-// (not only its strike) without letting the strike clip.
-function playBell(freq=440, dur=3.0, vol=0.5, parts, loud=false) {
+// (not only its strike) without letting the strike clip. end: the sound
+// stops then, with a short fade (FADE) before it, however long its partials
+// would ring; so a bell can ring long and full, yet be over soon.
+const FADE = 0.5;
+function playBell(freq=440, dur=3.0, vol=0.5, parts, loud=false, end=0) {
   try {
     const ctx = getCtx();
     const go = () => {
       const t = ctx.currentTime, master = ctx.createGain();
       master.gain.setValueAtTime(vol, t);
+      if (end) {
+        master.gain.setValueAtTime(vol, t + end - FADE);
+        master.gain.linearRampToValueAtTime(0, t + end);
+      }
       if (loud) {
         const squash = ctx.createDynamicsCompressor(), makeup = ctx.createGain();
         squash.threshold.value = -20; squash.knee.value = 6; squash.ratio.value = 8;
@@ -158,7 +165,7 @@ function playBell(freq=440, dur=3.0, vol=0.5, parts, loud=false) {
         g.gain.setValueAtTime(0, t);
         g.gain.linearRampToValueAtTime(a, t + 0.004);
         g.gain.exponentialRampToValueAtTime(0.0001, t + dur * dm);
-        osc.start(t); osc.stop(t + dur * dm + 0.05);
+        osc.start(t); osc.stop(t + (end ? Math.min(end, dur * dm) : dur * dm) + 0.05);
       });
     };
     ctx.state === 'running' ? go() : ctx.resume().then(go).catch(() => {});
@@ -167,9 +174,9 @@ function playBell(freq=440, dur=3.0, vol=0.5, parts, loud=false) {
 const playDampBell = () => playBell(440, 0.7, 0.28);
 // The bell: low (247 Hz, a B) and the loudest sound here, louder than the
 // theater bells, as a low note needs to be to carry; compressed so it
-// doesn't clip. Short (2 s): strong for half a second, then fading, gone
-// by about two; a longer ring only trailed on below hearing.
-const playOTBell   = () => playBell(247, 2.0, 1.0, undefined, 1.7);
+// doesn't clip. It rings as a 4 s bell would, full and slow to decay, but
+// stops at 2 s with a half-second fade: loud for most of it, then over.
+const playOTBell   = () => playBell(247, 4.0, 1.0, undefined, 1.6, 2.0);
 const playPing     = () => playBell(1047, 1.2, 0.35);
 
 // Three rings of a theater bell, from a long press on the pad's Bell: the
