@@ -167,8 +167,9 @@ function playBell(freq=440, dur=3.0, vol=0.5, parts, loud=false) {
 const playDampBell = () => playBell(440, 0.7, 0.28);
 // The bell: low (247 Hz, a B) and the loudest sound here, louder than the
 // theater bells, as a low note needs to be to carry; compressed so it
-// doesn't clip.
-const playOTBell   = () => playBell(247, 4.0, 1.0, undefined, 1.6);
+// doesn't clip. Short (2 s): strong for half a second, then fading, gone
+// by about two; a longer ring only trailed on below hearing.
+const playOTBell   = () => playBell(247, 2.0, 1.0, undefined, 1.7);
 const playPing     = () => playBell(1047, 1.2, 0.35);
 
 // Three rings of a theater bell, from a long press on the pad's Bell: the
