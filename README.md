@@ -111,6 +111,7 @@ The menu has these buttons:
 - **queue** opens the queue window.
 - **prev** loads the session before. **next** loads the session after. They do not work when there is no such session.
 - **theme** changes between the dark and the light theme.
+- **black** covers the screen in its background colour, as **Black** on a remote pad does. In the light theme it reads **white**. It is lit while the screen is covered. When the screen is covered from this menu, the menu button stays above the cover, so the cover can be taken off the same way.
 - **sound** turns the bell at the end on or off.
 - **install** adds Acari to the device as an app.
 - **share** makes a link to the timer. See [Links that set up the timer](#links-that-set-up-the-timer).

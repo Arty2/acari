@@ -65,6 +65,8 @@
   </div>
   <div class="tb-group">
     <button class="tb-btn" id="btn-theme">theme</button>
+    <!-- Black (white in the light theme): covers the screen, as from a pad. -->
+    <button class="tb-btn" id="btn-black" aria-pressed="false"><span class="ico ico-stop" aria-hidden="true"></span><span class="lbl">black</span></button>
     <!-- Out of the menu for now; W still opens the warnings. -->
     <button class="tb-btn" id="btn-warn" hidden>warn</button>
     <button class="tb-btn" id="btn-sound" aria-pressed="false"><span class="ico ico-bell-off" aria-hidden="true"></span><span class="lbl">sound</span></button>
@@ -151,12 +153,12 @@
 </div>
 
 <div id="manual">
-  <div id="manual-h1-fixed"><h1>Manual</h1></div>
-  <button id="manual-close" aria-label="Close manual">&#x2715;</button>
+  <!-- The title and the X on one line, as wide as the text under them. -->
+  <div id="manual-h1-fixed"><div class="manual-bar"><h1>Manual</h1><button id="manual-close" aria-label="Close manual">&#x2715;</button></div></div>
   <div id="manual-inner">
     <p class="manual-app">Acari <span id="manual-version"></span></p>
-    <p>Acari is a countdown timer. It runs in a web browser. It came after an older timer called <a href="https://heracl.es/tick">/tick</a>. People use it to keep time at talks, live streams, meetings and shows. It can be installed like an app. After the first visit, it works without the internet.</p>
-    <p class="manual-links">Live: <a href="https://acari.vercel.app">acari.vercel.app</a> &#xB7; Source: <a href="https://github.com/Arty2/acari">github.com/Arty2/acari</a> &#xB7; Website: <a href="https://heracl.es/tick">heracl.es/tick</a></p>
+    <p>This is Acari, a countdown timer. It runs in a web browser. It keeps time at talks, live streams, meetings and shows. It can be installed like an app. After the first visit, it works without the internet.</p>
+    <p class="manual-links">Live: <a href="https://acari.vercel.app">acari.vercel.app</a> &#xB7; Source: <a href="https://github.com/Arty2/acari">github.com/Arty2/acari</a></p>
     <p class="manual-credit">Dialectic Acheiropoieton of Heracles Papatheodorou and&nbsp;Claude</p>
     <h2>Mouse and touch</h2>
     <ul>
@@ -178,6 +180,7 @@
       <li><kbd>Delete</kbd> or <kbd>Backspace</kbd> changes the name of the session.</li>
       <li><kbd>`</kbd> rings the bell. <kbd>Insert</kbd> turns the bell at the end on or off. Holding the <strong>sound</strong> button for one second rings the theater bells.</li>
       <li><kbd>Page Up</kbd> turns kiosk mode on or off. <kbd>Page Down</kbd> changes the theme.</li>
+      <li>The <strong>black</strong> button in the menu (<strong>white</strong> in the light theme) covers the screen. The menu button stays above the cover, to take it off again.</li>
       <li><kbd>End</kbd> resets the timer. <kbd>Home</kbd> opens this manual. <kbd>Tab</kbd> opens the menu.</li>
       <li><kbd>Esc</kbd> closes the menu or a window. If none is open, it does the first of these that applies: it lifts <strong>Black</strong>; it hides a message from a remote; it stops a countdown to a time of day; it leaves clock mode; it leaves kiosk mode.</li>
     </ul>

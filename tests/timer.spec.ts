@@ -385,3 +385,20 @@ test('a loaded session says NEXT without its length, which the time under it sho
 	await expect(page.locator('#label-text')).toHaveText('▶ NEXT');
 	await expect(digits(page)).toHaveText('10:00');
 });
+
+test('the menu\'s black (white in the light theme) covers the screen; set here, the menu button stays above it to take it off', async ({ page }) => {
+	await open(page, '#mins=10');
+	await menu(page);
+	const black = page.locator('#btn-black');
+	await expect(black).toHaveText('black');
+	await black.click();
+	await expect(page.locator('#blackout')).toBeVisible();
+	await expect(black).toHaveAttribute('aria-pressed', 'true');
+	await page.keyboard.press('Escape'); // the menu closes; the cover stays
+	await expect(page.locator('#blackout')).toBeVisible();
+	await page.locator('#btn-menu').click(); // above the cover
+	await page.locator('#btn-black').click();
+	await expect(page.locator('#blackout')).toBeHidden();
+	await page.locator('#btn-theme').click();
+	await expect(black).toHaveText('white');
+});

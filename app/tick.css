@@ -213,6 +213,13 @@ body.kiosk #top-bar{pointer-events:none}
 .tb-btn:disabled{opacity:0.35;cursor:default}
 .tb-btn.dim{color:var(--dim)} .tb-btn.dim:hover{color:var(--fg)}
 /* Sound on: the pause amber, label and bell alike. */
+/* Black, lit while the screen is covered: reversed, as the pad's is. */
+.tb-btn.lit,.tb-btn.lit:not(:disabled):hover{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+/* Covered from the kiosk's own menu: the menu button and the menu stay
+   above the cover, so it can be taken off the same way. */
+body.black-local #menu-backdrop{z-index:605}
+body.black-local #toolbar{z-index:610}
+body.black-local #btn-menu{z-index:620}
 .tb-btn.sound-on{color:var(--c-pause);border-color:var(--c-pause)}
 /* The menu's own colours, as on the remote pad: reset in the queue's purple
    (it loads the session again), start green, pause amber. The queue button
@@ -413,15 +420,21 @@ body.light #manual{background:rgba(170,165,158,0.92)}
   position:sticky;top:0;height:3rem;z-index:415;display:flex;align-items:center;
   margin:0 -1rem;padding:0 1rem;pointer-events:none;border-bottom:1px solid var(--dim);background:rgba(0,0,0,0.96);
 }
-#manual-h1-fixed h1{width:100%;max-width:620px;margin:0 auto}
+/* The title and the X share one line, as wide as the text below: the X's
+   right edge meets the text's, and both are centred on the line. */
+#manual-h1-fixed .manual-bar{width:100%;max-width:620px;margin:0 auto;display:flex;align-items:center;justify-content:space-between}
+#manual-h1-fixed h1{margin:0;line-height:1}
 body.light #manual-h1-fixed{background:rgba(150,145,138,0.98)}
 #manual-h1-fixed h1{font-size:1.1em;letter-spacing:0.3em;text-transform:uppercase;color:var(--fg)}
 
 #manual-close{
-  position:fixed;top:0;right:1.5rem;height:3rem;display:flex;align-items:center;
-  background:none;border:none;border-left:1px solid var(--dim);padding:0 0.9rem;
+  /* In the title bar, which takes no clicks itself. No line beside it. A
+     larger target than the glyph: padded, and pulled back by as much, so
+     the glyph's right edge stays on the text's. */
+  pointer-events:auto;display:flex;align-items:center;justify-content:center;
+  background:none;border:none;padding:0.6rem;margin:-0.6rem;line-height:1;
   color:var(--fg);font-family:var(--font);font-size:16px;
-  cursor:pointer;text-transform:uppercase;z-index:420;-webkit-tap-highlight-color:transparent;
+  cursor:pointer;-webkit-tap-highlight-color:transparent;
 }
 #manual-close:hover{opacity:0.7}
 

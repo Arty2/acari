@@ -64,7 +64,21 @@ let role = 'solo';
 const readOnly = () => role === 'mirror';
 // Blackout covers the screen (in the theme's background colour) without
 // touching the timer, so changes made from the remote don't show until it lifts.
-function setBlackout(on) { blackout = !!on; $('blackout').hidden = !blackout; }
+// local: covered from this kiosk's own menu. Then the menu button (and the
+// menu) stay above the cover, so it can be taken off the same way; from a
+// pad, the cover hides everything, the menu button included.
+function setBlackout(on, local = false) {
+  blackout = !!on; $('blackout').hidden = !blackout;
+  document.body.classList.toggle('black-local', blackout && local);
+  renderBlackBtn();
+}
+// The menu's button: "black", or "white" in the light theme (the cover is
+// the page's background colour), lit while the screen is covered.
+function renderBlackBtn() {
+  const b = $('btn-black'); if (!b) return;
+  b.querySelector('.lbl').textContent = document.body.classList.contains('light') ? 'white' : 'black';
+  b.classList.toggle('lit', blackout); b.setAttribute('aria-pressed', String(blackout));
+}
 // Lifted on the kiosk itself (Esc, double tap, double click): tell the remote.
 function liftBlackout() { if (readOnly()) return; setBlackout(false); broadcastState(); }
 let lastCoverTap = 0;
@@ -828,7 +842,7 @@ const toggleKiosk = () => kioskMode ? exitKiosk() : enterKiosk();
 const toggleFullscreen = () => fsEl() ? fsLeave() : (!isIOS && fsEnter(document.documentElement));
 
 // ── Theme & Sound ─────────────────────────────────────
-const toggleTheme = () => { document.body.classList.toggle('light'); setPrefOwn('theme'); savePrefs(); showHint(document.body.classList.contains('light') ? 'light' : 'dark'); broadcastState(); };
+const toggleTheme = () => { document.body.classList.toggle('light'); setPrefOwn('theme'); savePrefs(); showHint(document.body.classList.contains('light') ? 'light' : 'dark'); renderBlackBtn(); broadcastState(); };
 
 // The bell icon carries the state: struck through when off.
 const updateSoundBtn = () => {
@@ -988,6 +1002,7 @@ tbBtn('btn-reset',        ()=>fullReset(), ()=>{ showHint('full reset'); setTime
 tbBtn('btn-share',        shareTimer);
 tbBtn('btn-fullscreen',   toggleKiosk);
 tbBtn('btn-theme',        toggleTheme);
+tbBtn('btn-black',        () => { setBlackout(!blackout, true); broadcastState(); });
 tbBtn('btn-warn',         openWarnModal);
 tbBtn('btn-sound',        cycleSoundMode);
 tbBtn('btn-clock-watch',  toggleWatchMode);
@@ -1544,7 +1559,7 @@ resumeAfterUpdate();
 
 // ── Init ──────────────────────────────────────────────
 sessionQueue.addEventListener('click', e => { e.stopPropagation(); openNextModal(); });
-renderPresets(); renderSessionQueue(); applyState('idle'); showToolbar(); renderDigits(remaining);
+renderPresets(); renderSessionQueue(); renderBlackBtn(); applyState('idle'); showToolbar(); renderDigits(remaining);
 renderRemoteStatus();
 
 // A kiosk opened for a code: it follows the kiosk that holds it, or holds it.

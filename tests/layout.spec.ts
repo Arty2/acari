@@ -66,7 +66,10 @@ test('the manual opens with the links and the credit', async ({ page }) => {
 	await open(page);
 	await page.keyboard.press('Home');
 	const links = page.locator('#manual .manual-links a');
-	await expect(links).toHaveText(['acari.vercel.app', 'github.com/Arty2/acari', 'heracl.es/tick']);
+	await expect(links).toHaveText(['acari.vercel.app', 'github.com/Arty2/acari']);
+	await expect(page.locator('#manual-inner > p').nth(1)).toHaveText(/^This is Acari, a countdown timer\./);
+	await expect(page.locator('#manual-inner')).not.toContainText('tick');
+	await expect(page.locator('#manual-inner')).not.toContainText('People');
 	await expect(links.nth(1)).toHaveAttribute('href', 'https://github.com/Arty2/acari');
 	await expect(page.locator('#manual .manual-credit')).toHaveText('Dialectic Acheiropoieton of Heracles Papatheodorou and Claude');
 	await expect(page.locator('#manual .manual-credit')).toBeInViewport();
@@ -423,4 +426,24 @@ test('the add-a-kiosk window has Open then Share, an X, and no note', async ({ p
 	await expect(page.locator('#rc-kiosk-modal .rc-note')).toHaveCount(0);
 	await page.locator('#rc-kiosk-close').click();
 	await expect(page.locator('#rc-kiosk-modal')).not.toHaveClass(/open/);
+});
+
+
+test("the manual's X is on the title's line, centred with it, its right edge on the text's, with no line beside it", async ({ page }) => {
+	for (const width of [1280, 390]) {
+		await page.setViewportSize({ width, height: 720 });
+		await open(page);
+		await page.keyboard.press('Home');
+		const glyph = await page.locator('#manual-close').evaluate((b) => {
+			const r = document.createRange(); r.selectNodeContents(b); const g = r.getBoundingClientRect();
+			return { right: g.right, mid: (g.top + g.bottom) / 2, border: getComputedStyle(b).borderLeftWidth };
+		});
+		const title = (await page.locator('#manual-h1-fixed h1').boundingBox())!;
+		const textRight = await page.locator('#manual-inner > p').nth(1).evaluate((p) => p.getBoundingClientRect().right);
+		expect(Math.abs(glyph.right - textRight), `${width}`).toBeLessThan(2);
+		expect(Math.abs(glyph.mid - (title.y + title.height / 2)), `${width}`).toBeLessThan(2);
+		expect(glyph.border).toBe('0px');
+		await page.locator('#manual-close').click();
+		await expect(page.locator('#manual')).not.toHaveClass(/open/);
+	}
 });
