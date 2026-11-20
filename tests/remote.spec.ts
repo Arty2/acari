@@ -1376,7 +1376,7 @@ test('with the kiosk lost, emptying the length in the pad\'s queue window ends a
 	const kiosk = await fakeKiosk(context, 'ABCDEF');
 	await page.clock.runFor(200);
 	const target = await page.evaluate(() => Date.now() + 30 * 60_000);
-	await kiosk.send(kioskState({ uiState: 'until', untilTarget: target, untilLabel: '▶ 10:42', totalSecs: 600, remaining: 1800 }));
+	await kiosk.send(kioskState({ uiState: 'until', untilTarget: target, untilLabel: '▶ 10:42', totalSecs: 600, remaining: 1800, theme: 'dark' })); // a current kiosk
 	await page.clock.runFor(1_000);
 	await page.clock.runFor(7_000); // lost
 	await expect(page.locator('#remote-status-bar')).toHaveText('⚠️ Disconnected');
@@ -1550,4 +1550,29 @@ test('the kiosk counts and sends its state from a worker too, so a long-hidden t
 	page.on('worker', (w) => workers.push(w.url()));
 	await open(page);
 	await expect.poll(() => workers.some((u) => u.endsWith('/js/clock-worker.js'))).toBe(true);
+});
+
+test('a pad facing a kiosk from before 0.4.2 greys out Timer and Theme, rings the plain bell when Bell is held, and keeps the current session fixed', async ({ page, context }) => {
+	await open(page, '#remote=ABCDEF');
+	const kiosk = await fakeKiosk(context, 'ABCDEF');
+	await page.clock.runFor(200);
+	await kiosk.send(kioskState()); // no theme in its state: an old kiosk
+	await page.clock.runFor(500);
+	await expect(page.locator('#rc-watch')).toBeDisabled();
+	await expect(page.locator('#rc-theme')).toBeDisabled();
+	await kiosk.clear();
+	const bell = page.locator('[data-rc="bell"]');
+	const box = (await bell.boundingBox())!;
+	await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+	await page.mouse.down();
+	await page.clock.runFor(1_100);
+	await page.mouse.up();
+	const cmds = (await kiosk.got()).filter((m) => m.type === 'cmd').map((m) => (m as unknown as { cmd: string }).cmd);
+	expect(cmds).toEqual(['bell']);
+	await page.locator('#rc-queue-open').click();
+	await expect(page.locator('#queue-current-len')).toHaveJSProperty('readOnly', true);
+	await page.keyboard.press('Escape');
+	await kiosk.send(kioskState({ theme: 'dark' })); // updated
+	await page.clock.runFor(500);
+	await expect(page.locator('#rc-theme')).toBeEnabled();
 });

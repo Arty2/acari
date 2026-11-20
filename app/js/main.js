@@ -37,11 +37,15 @@ if ('serviceWorker' in navigator) {
     // No registration (service workers refused, as in some private windows
     // and in the tests): no updates to wait for.
     if (!reg) return;
-    let asked = false;
+    let asked = false, swapped = false;
+    const reload = () => { delete document.documentElement.dataset.ready; location.reload(); };
     navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (!asked) return; // a first visit's worker taking charge: nothing to reload
-      delete document.documentElement.dataset.ready;
-      location.reload();
+      if (asked) return reload();
+      // Not asked for here. A first visit's worker taking charge (no worker
+      // waiting was ever seen): nothing to do. Or another tab let a new
+      // version in, and this page now runs old code over the new copy: it
+      // reloads too, at its own next good moment.
+      if (told || watched) { swapped = true; showVersion(); }
     });
     // The top line follows a new version: "v0.4.1 >", the ">" pulsing while
     // it downloads; then "v0.4.1 > 0.4.2" once it waits (the waiting worker
@@ -74,6 +78,7 @@ if ('serviceWorker' in navigator) {
     };
     reg.addEventListener('updatefound', () => watchInstalling(reg.installing));
     setInterval(() => {
+      if (swapped) { if (part.canUpdate?.()) { swapped = false; part.beforeUpdate?.(); reload(); } return; }
       if (reg.installing) watchInstalling(reg.installing);
       if (reg.waiting) tellWaiting(reg.waiting);
       // Only a new version for a page that has an old one (a controller).

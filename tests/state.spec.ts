@@ -234,3 +234,12 @@ test('with sound on, the bell rings once when the time runs out, and not again e
 	await page.clock.runFor(200);
 	expect(await rings()).toBe(atEnd);
 });
+
+test('after an update\'s reload, the sound button shows the sound as it was kept', async ({ page }) => {
+	await open(page, '#mins=7&sound=0');
+	await page.evaluate(() => sessionStorage.setItem('tick_resume', JSON.stringify({ mins: 12, label: '', queue: [], sound: 1, theme: 'dark', fromUrl: {} })));
+	await page.reload();
+	await page.waitForFunction(() => 'ready' in document.documentElement.dataset);
+	await expect(page.locator('#timer-display')).toHaveText('12:00');
+	await expect(page.locator('#btn-sound')).toHaveAttribute('aria-pressed', 'true');
+});

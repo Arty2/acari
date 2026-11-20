@@ -34,8 +34,19 @@ self.addEventListener('install', e => {
   // (it may still load a file from it, such as PeerJS), until it says now is
   // a good moment to change (main.js) and reloads into the new one. A first
   // visit has nothing to wait for.
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => { if (!self.registration.active) self.skipWaiting(); }));
+  // Except over a version from before 0.4.2: its pages can't ask, so this
+  // one would wait until every tab was closed, a reload included.
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => caches.keys()).then(keys => {
+    if (!self.registration.active || keys.some(k => k !== CACHE && cannotAsk(k))) self.skipWaiting();
+  }));
 });
+// A cache named for a version older than 0.4.2, the first whose pages say
+// when to change.
+const cannotAsk = key => {
+  const m = /^tick-(\d+)\.(\d+)\.(\d+)$/.exec(key); if (!m) return false;
+  const [a, b, c] = m.slice(1).map(Number);
+  return a === 0 && (b < 4 || (b === 4 && c < 2));
+};
 self.addEventListener('message', e => {
   if (e.data === 'skipWaiting') self.skipWaiting();
   // Asked by a page that has an older version, to say which one is waiting.

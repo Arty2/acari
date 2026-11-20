@@ -197,6 +197,27 @@ test.describe('a new version', () => {
 		await expect(arrow).not.toHaveClass(/loading/);
 	});
 
+	test('over a version from before 0.4.2, whose pages can\'t ask, a new one takes over at once', async ({ page, context }) => {
+		await freezeAt(page, '2026-11-14T10:12:00');
+		await visit(page, '/#mins=7');
+		await page.evaluate(() => navigator.serviceWorker.ready.then(() => new Promise<void>((done) => {
+			if (navigator.serviceWorker.controller) return done();
+			navigator.serviceWorker.addEventListener('controllerchange', () => done(), { once: true });
+		})));
+		await page.evaluate(() => caches.open('tick-0.4.1')); // as an old version leaves it
+		await context.addCookies([{ name: 'sw-version', value: '9.9.9', url: page.url() }]);
+		await page.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => r!.update()));
+		await expect.poll(() => page.evaluate(() => caches.keys())).toEqual(['tick-9.9.9']); // active, the old copies gone
+		expect(await page.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => !!r?.waiting))).toBe(false);
+	});
+
+	test('a remote pad waiting for a code doesn\'t reload while one is being typed', async ({ page, context }) => {
+		await withUpdateWaiting(page, context, '/#remote');
+		await page.locator('#rc-code-input').fill('AB');
+		await page.clock.runFor(5_000);
+		expect(await same(page)).toBe(true);
+	});
+
 	test('a remote pad with a timer to control waits too', async ({ page, context }) => {
 		await withUpdateWaiting(page, context, '/#remote=ABCDEF');
 		await page.clock.runFor(5_000);

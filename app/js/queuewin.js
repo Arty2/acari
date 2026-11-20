@@ -90,6 +90,7 @@ function buildRow(entry, idx, ghost = false) {
   row.addEventListener('dragstart', e => {
     if (e.target instanceof HTMLInputElement) return;
     dragSrc = idx; row.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', ''); // Firefox starts no drag without data
   });
   // Ended, dropped on a row or not: nothing is being dragged any more.
   row.addEventListener('dragend', () => { row.classList.remove('dragging'); dragSrc = null; });
@@ -121,7 +122,7 @@ function buildRow(entry, idx, ghost = false) {
   // The browser took the pointer over (a scroll): no hold. A mouse drag
   // cancels the pointer too, as the browser's own drag begins; that drag
   // has just set dragSrc, so only a touch hold's is forgotten here.
-  row.addEventListener('pointercancel', () => { if (active || holdTid) dragSrc = null; endHold(); });
+  row.addEventListener('pointercancel', () => { if (active || holdTid) { dragSrc = null; endHold(); } });
   row.addEventListener('pointermove', e => {
     if (!active) return;
     $('queue-list').querySelectorAll('.qr-row').forEach(r => r.classList.remove('drag-over'));
@@ -167,6 +168,11 @@ const sessions = () => collect().filter(e => !e.empty);
 // running count isn't restarted by a window opened only to rename it.
 export function openQueueWindow(current, queue, done) {
   onDone = done;
+  // fixed: the current session can't be changed from here (a kiosk too old).
+  for (const id of ['queue-current-label', 'queue-current-len']) {
+    $(id).readOnly = !!current.fixed;
+    $(id).title = current.fixed ? 'The kiosk needs updating to change this here' : id === 'queue-current-len' ? 'Minutes, or HH:MM for a time of day' : '';
+  }
   $('queue-current-label').value = current.label;
   $('queue-current-len').value = startLen = unbracket(current.len);
   $('queue-current-len').classList.remove('bad');

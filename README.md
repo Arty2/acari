@@ -249,7 +249,8 @@ The remote pad has a message box. A message typed there appears on the kiosk in 
 
 The button next to the box changes:
 
-- With nothing typed, it does not work.
+- With nothing typed and no message on the kiosk, it does not work.
+- With nothing typed while a message is on the kiosk, it reads **Hide**.
 - With a new message typed, it reads **Send**, in orange.
 - When the kiosk already shows what is in the box, it reads **Hide**. **Hide** takes the message down. The text stays in the box, so it can be sent again.
 

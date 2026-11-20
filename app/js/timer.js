@@ -446,6 +446,8 @@ try {
   new Worker('js/clock-worker.js').onmessage = () => {
     stepCount(absSec());
     if (remoteTransport && role === 'host' && Date.now() - lastBeatAt >= HEARTBEAT_MS) heartbeat();
+    // A read-only kiosk's pings and its watch for a lost host, likewise.
+    if (role === 'mirror') { mirrorLink?.tick?.(); mirrorCheck?.(); }
   };
 } catch {}
 
@@ -1315,7 +1317,7 @@ function execRemoteCmd(cmd) {
 // the host — with the timer it was showing, or, if it never heard one, with
 // whatever a remote pad hands it.
 const joinedByCode = !!codeParam('kiosk');
-let mirrorLink = null, mirrorTid = null, mirrorHeardAt = 0, mirrorSince = 0, mirrorPatience = 0;
+let mirrorCheck = null, mirrorLink = null, mirrorTid = null, mirrorHeardAt = 0, mirrorSince = 0, mirrorPatience = 0;
 let ownWarn = null, mirrorTicks = 0;
 const FIRST_WAIT_MS = 600; // long enough for a kiosk in this browser to answer
 function startMirror(code, peerTaken) {
@@ -1345,7 +1347,7 @@ function startMirror(code, peerTaken) {
     if (msg.type === 'ring')  playOTBell();
     if (msg.type === 'callbells') playCallBells();
   });
-  mirrorTid = setInterval(() => {
+  mirrorCheck = () => {
     const quiet = Date.now() - (mirrorHeardAt || mirrorSince);
     if (quiet < mirrorPatience) {
       // Quiet for a while: dial the host again, now and then.
@@ -1357,13 +1359,14 @@ function startMirror(code, peerTaken) {
     kioskByRemote = true; rcHostCode = code;
     startHosting(!heard);
     applyState(uiState);
-  }, 500);
+  };
+  mirrorTid = setInterval(mirrorCheck, 500);
 }
 // keep: stay a kiosk (it is about to host, or to follow again). Otherwise the
 // page goes back to being an ordinary timer, with what it was showing.
 function leaveMirror(keep) {
   if (role !== 'mirror') return;
-  clearInterval(mirrorTid); mirrorLink?.close(); mirrorLink = null;
+  clearInterval(mirrorTid); mirrorCheck = null; mirrorLink?.close(); mirrorLink = null;
   role = 'solo';
   document.body.classList.remove('mirror');
   if (keep) return;
@@ -1527,6 +1530,7 @@ function resumeAfterUpdate() {
   if (r.sound === 0 || r.sound === 1) soundMode = r.sound;
   if (r.theme === 'light' || r.theme === 'dark') document.body.classList.toggle('light', r.theme === 'light');
   if (r.fromUrl && typeof r.fromUrl === 'object') for (const k in fromUrl) if (typeof r.fromUrl[k] === 'boolean') fromUrl[k] = r.fromUrl[k];
+  updateSoundBtn(); // drawn before this ran, from the link's sound
 }
 resumeAfterUpdate();
 

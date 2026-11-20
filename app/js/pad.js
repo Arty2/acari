@@ -10,7 +10,9 @@ import { openQueueWindow } from './queuewin.js';
 
 // A new version is taken (main.js) only by a pad with no timer to control,
 // and nothing open: a reload would drop its link to the kiosk.
-export const canUpdate = () => !CODE && !document.querySelector('.modal-overlay.open');
+// Nor while a code is being typed into it.
+export const canUpdate = () => !CODE && !document.querySelector('.modal-overlay.open')
+  && !(document.activeElement instanceof HTMLInputElement && document.activeElement.value);
 
 // #remote=CODE opens the pad for that timer. #remote with no code, or one
 // that can't be a code, still opens the pad, waiting for a code to be typed.
@@ -39,6 +41,7 @@ const STATE_COLORS = {
 };
 const ADJ_BTNS = [...document.querySelectorAll('.rc-btn[data-rc^="adj:"]')];
 
+const oldKiosk = snap => !!snap && !('theme' in snap);
 function rcApplyState(snap) {
   // Clock mode: the kiosk shows the time of day and nothing of the timer,
   // which runs on behind it; so does the picture of it.
@@ -67,6 +70,12 @@ function rcApplyState(snap) {
   const wb = $('rc-watch');
   wb.textContent = watch ? 'Clock' : 'Timer'; // the face on screen; a press switches
   wb.classList.toggle('hi-watch', watch);
+  // A kiosk from before 0.4.2 (its state has no theme) can't switch to its
+  // clock or its theme from here: those buttons are greyed out, not ignored.
+  const legacy = oldKiosk(snap);
+  const needs = legacy ? 'The kiosk needs updating for this' : '';
+  wb.disabled = legacy; wb.title = needs;
+  $('rc-theme').disabled = legacy; $('rc-theme').title = needs;
   // The message the kiosk shows, until it is cleared there.
   if (typeof snap.msg === 'string') previewMsg(snap.msg);
   // The queue, as the kiosk shows it: a NEXT heading, then one row per
@@ -152,7 +161,7 @@ const HOLD_MS = 1000;
     tid = setTimeout(() => {
       tid = null; rang = true;
       try { navigator.vibrate?.([60, 40, 60]); } catch {}
-      sendCmd('callbells');
+      sendCmd(oldKiosk(model) ? 'bell' : 'callbells'); // a kiosk before 0.4.2 has only the bell
     }, HOLD_MS);
   });
   // Let go after the theater bells: the click that comes with this release is not
@@ -180,7 +189,9 @@ $('rc-queue-open').addEventListener('click', () => {
   haptic();
   if (!model) return;
   const len = model.untilTarget ? `[${String(model.untilLabel ?? '').replace(/^\u25B6\s*/, '')}]` : String(toMins(model.totalSecs / 60) || '');
-  openQueueWindow({label: model.customLabel || '', len}, model.nextQueue ?? [], ({label, len, queue}) => {
+  // A kiosk from before 0.4.2 takes only the queue: the current session's
+  // row is shown but can't be changed.
+  openQueueWindow({label: model.customLabel || '', len, fixed: oldKiosk(model)}, model.nextQueue ?? [], ({label, len, queue}) => {
     // Only what was edited (the rest is null): the kiosk may have moved on
     // while the window was open, and mustn't be put back as it was.
     if (label !== null || len !== null) sendCmd('setCurrent:' + JSON.stringify({label, len}));
