@@ -278,20 +278,31 @@ body.kiosk #swipe-hint{display:none}
 }
 .qr-row.drag-over{border-color:var(--fg)!important}
 .qr-row.dragging{opacity:0.25}
-.qr-handle{color:var(--dim);cursor:grab;padding:0 0.15rem;user-select:none;font-size:14px;flex-shrink:0;line-height:1}
+/* The handle and the × have fixed widths, so the current session's row (with
+   blanks in their places) and the headings line up with the fields. */
+.qr-handle{color:var(--dim);cursor:grab;width:1rem;text-align:center;user-select:none;font-size:14px;flex-shrink:0;line-height:1}
 .qr-label{flex:1;min-width:0}
 .qr-mins{width:76px!important;flex-shrink:0;text-align:center}
-.qr-del{background:none;border:none;color:var(--dim);cursor:pointer;font-size:16px;
+.qr-del-space{width:1.4rem;flex-shrink:0}
+.qr-del{width:1.4rem;background:none;border:none;color:var(--dim);cursor:pointer;font-size:16px;
         padding:0 0.25rem;line-height:1;flex-shrink:0;font-family:var(--font);transition:color 0.1s}
 .qr-del:hover{color:var(--c-ot)}
 .qr-row .modal-input{font-size:13px;padding:0.35rem 0.5rem}
-#queue-add{margin-top:0.3rem;align-self:flex-start}
-.qw-head{font-size:10px;letter-spacing:0.22em;color:var(--dim);text-transform:uppercase;display:block;margin-bottom:0.3rem}
-/* The current session's row: lined up with the queue rows under it, which
-   have a handle before and a × after. */
-.qw-current{display:flex;align-items:center;gap:0.35rem;padding:0 0.4rem}
+.qw-head{
+  font-size:10px;letter-spacing:0.22em;color:var(--dim);text-transform:uppercase;display:block;margin-bottom:0.3rem;
+  /* Over the name fields, not the handles: the row's border and padding,
+     the handle's width and the gap after it. */
+  padding-left:calc(1px + 0.4rem + 1rem + 0.35rem);
+}
+.qw-current{cursor:default}
+.qw-current .qr-handle{cursor:default}
 .qw-current #queue-current-label{flex:1;min-width:0}
 .qw-current #queue-current-len{width:76px;flex-shrink:0;text-align:center}
+/* The empty row at the end, to type a new session into: dimmed until used. */
+.qr-ghost{background:transparent;border-style:dashed;border-color:rgba(128,128,128,0.35)}
+.qr-ghost .qr-handle{visibility:hidden}
+.qr-ghost .modal-input{opacity:0.6}
+.qr-ghost .modal-input:focus{opacity:1}
 
 @media(max-width:600px){
   /* Above the corner buttons: full width here, so the ? button sat on it. */

@@ -87,21 +87,24 @@
   <div class="modal-box" style="gap:0.7rem">
     <div class="modal-title">Queue</div>
     <div>
-      <label class="qw-head">Current session</label>
-      <!-- Its name, and its length: minutes, or [HH:MM] to count down to a time of day. -->
-      <div class="qw-current">
-        <input type="text" id="queue-current-label" class="modal-input" placeholder="Label" maxlength="32" aria-label="Current session's name">
+      <label class="qw-head" for="queue-current-label">Current session</label>
+      <!-- Its name, and its length: minutes, or HH:MM to count down to a time
+           of day. Laid out as a queue row, with blanks where the handle and
+           the × are, so its fields line up with the ones below. -->
+      <div class="qr-row qw-current">
+        <span class="qr-handle" aria-hidden="true"></span>
+        <input type="text" id="queue-current-label" class="modal-input" placeholder="Name" maxlength="32" aria-label="Current session's name">
         <input type="text" id="queue-current-len" class="modal-input" placeholder="min" autocomplete="off" spellcheck="false" title="Minutes, or HH:MM for a time of day" aria-label="Current session's length">
+        <span class="qr-del-space"></span>
       </div>
     </div>
     <div>
-      <label class="qw-head">Up next</label>
+      <label class="qw-head">Next sessions</label>
       <div id="queue-list"></div>
-      <button class="modal-btn" id="queue-add" style="margin-top:0.4rem">+ Add</button>
     </div>
     <div class="modal-actions">
       <button class="modal-btn" id="next-cancel">Cancel</button>
-      <button class="modal-btn primary-next" id="next-set">Done</button>
+      <button class="modal-btn primary-next" id="next-set">OK</button>
     </div>
   </div>
 </div>
@@ -211,7 +214,7 @@
     <h2>Queue</h2>
     <ul>
       <li>The queue is a list of sessions that run one after another. Open it with <strong>queue</strong>, the list under the timer, or <kbd>N</kbd>. Its first row is the current session: its name, and its length in minutes or as a time of day. In the menu, <strong>start</strong> starts or pauses, and <strong>prev</strong> and <strong>next</strong> load the session before or after.</li>
-      <li>Each session has a name and a length in minutes, or a time of day such as <code>14:30</code> to count down to it (in the window the colon is enough; as text it is <code>[14:30]</code>). The list shows the next three sessions (<strong>&#x2026;</strong> means there are more): each one's name, a triangle and its length; a session with a time of day shows a triangle with a bar, the time left until then, and that time in brackets. <strong>+ Add</strong> adds one, <strong>&#xD7;</strong> removes one, and dragging a row changes the order.</li>
+      <li>Each session has a name and a length in minutes, or a time of day such as <code>14:30</code> to count down to it (in the window the colon is enough; as text it is <code>[14:30]</code>). The list shows the next three sessions (<strong>&#x2026;</strong> means there are more): each one's name, a triangle and its length; a session with a time of day shows a triangle with a bar, the time left until then, and that time in brackets. Typing into the empty row at the end adds a session (a name alone gets 10 minutes), <strong>&#xD7;</strong> removes one, dragging a row changes the order, and <strong>OK</strong> saves.</li>
       <li>As text (in a link or the remote's queue box), sessions are separated by <code>|</code>: <code>Talk&gt;25|Break&gt;5|Panel&gt;[14:30]</code>. A <code>|</code> in a name is written <code>\|</code>.</li>
       <li>When a session ends, the next one starts by itself. <kbd>Ctrl+Enter</kbd> loads it sooner.</li>
     </ul>

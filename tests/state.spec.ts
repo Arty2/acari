@@ -129,8 +129,9 @@ test('deleting a queue row keeps what was typed into the others', async ({ page 
 	await page.keyboard.press('n');
 	await page.locator('.qr-label').first().fill('Keynote');
 	await page.locator('.qr-del').nth(1).click();
-	await expect(page.locator('.qr-label')).toHaveCount(1);
-	await expect(page.locator('.qr-label')).toHaveValue('Keynote');
+	const sessions = page.locator('#queue-list .qr-row:not(.qr-ghost) .qr-label');
+	await expect(sessions).toHaveCount(1);
+	await expect(sessions).toHaveValue('Keynote');
 });
 
 test('minutes typed past 999 are kept at 999, not lost on reload', async ({ page }) => {

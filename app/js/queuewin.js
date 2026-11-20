@@ -1,6 +1,10 @@
 // The queue window: the current session (its name and its length) and the
 // sessions after it. One window, used by the timer and by the remote pad;
-// whoever opens it decides what Done does with what was typed.
+// whoever opens it decides what OK does with what was typed.
+//
+// The list always ends with an empty, dimmed row to type a new session into;
+// once anything is typed there it becomes a session of its own, and a new
+// empty row appears under it. Rows left empty are dropped on OK.
 //
 // A length is minutes ("25"), or a time of day ("14:30") to count down to:
 // here a colon means a time, so no brackets are needed. (In a written queue
@@ -32,21 +36,36 @@ const lengthInput = (cls, value) => {
   return inp;
 };
 
-function buildRow(entry, idx) {
+function buildRow(entry, idx, ghost = false) {
   const row = document.createElement('div');
-  row.className = 'qr-row'; row.draggable = true; row.dataset.idx = idx;
+  row.className = 'qr-row' + (ghost ? ' qr-ghost' : ''); row.draggable = !ghost; row.dataset.idx = idx;
 
   const handle = document.createElement('span');
   handle.className = 'qr-handle'; handle.textContent = '⠿';
 
   const labelInp = document.createElement('input');
   labelInp.type = 'text'; labelInp.className = 'modal-input qr-label';
-  labelInp.placeholder = 'Label'; labelInp.maxLength = 32; labelInp.value = entry.label;
+  labelInp.placeholder = 'Name'; labelInp.maxLength = 32; labelInp.value = entry.label;
+  labelInp.setAttribute('aria-label', 'Name');
 
   const minsInp = lengthInput('', shown(entry));
+  minsInp.setAttribute('aria-label', 'Length');
 
+  // The empty row has no × until it is a session: a space keeps the columns.
   const del = document.createElement('button');
-  del.className = 'qr-del'; del.textContent = '×';
+  del.className = 'qr-del'; del.textContent = '×'; del.setAttribute('aria-label', 'Remove');
+  const delSpace = document.createElement('span');
+  delSpace.className = 'qr-del-space';
+  if (ghost) {
+    const wake = () => {
+      if (!labelInp.value.trim() && !minsInp.value.trim()) return;
+      row.classList.remove('qr-ghost'); row.draggable = true;
+      delSpace.replaceWith(del);
+      labelInp.removeEventListener('input', wake); minsInp.removeEventListener('input', wake);
+      $('queue-list').append(buildRow({label: ''}, idx + 1, true));
+    };
+    labelInp.addEventListener('input', wake); minsInp.addEventListener('input', wake);
+  }
   del.addEventListener('click', e => {
     e.stopPropagation();
     rows = collect(); // keep edits typed into other rows
@@ -73,7 +92,7 @@ function buildRow(entry, idx) {
     const b = r.getBoundingClientRect(); return y >= b.top && y <= b.bottom;
   });
   row.addEventListener('pointerdown', e => {
-    if (e.target === del || e.target === labelInp || e.target === minsInp) return;
+    if (row.classList.contains('qr-ghost') || e.target === del || e.target === labelInp || e.target === minsInp) return;
     active = false;
     holdTid = setTimeout(() => { active = true; row.classList.add('dragging'); dragSrc = idx; }, 300);
   }, {passive: true});
@@ -92,21 +111,24 @@ function buildRow(entry, idx) {
     if (target) move(+target.dataset.idx); else { dragSrc = null; rebuild(); }
   });
 
-  row.append(handle, labelInp, minsInp, del);
+  row.append(handle, labelInp, minsInp, ghost ? delSpace : del);
   return row;
 }
 
 function rebuild() {
-  $('queue-list').replaceChildren(...rows.map(buildRow));
+  $('queue-list').replaceChildren(...rows.map((e, i) => buildRow(e, i)), buildRow({label: ''}, rows.length, true));
 }
 
+// The sessions as typed. A row with neither a name nor a length is skipped;
+// a name with no length gets 10 minutes.
 function collect() {
-  return [...$('queue-list').querySelectorAll('.qr-row')].map(row => {
+  return [...$('queue-list').querySelectorAll('.qr-row:not(.qr-ghost)')].flatMap(row => {
     const label = row.querySelector('.qr-label').value.trim().slice(0, 32);
     const v = row.querySelector('.qr-mins').value.trim();
+    if (!label && !v) return [];
     // "14:30" (or "[14:30]") is a time of day, "5" a length in minutes.
     const len = readLength(v);
-    return len ? {label, ...len} : {label, mins: Math.min(999, Math.max(1, parseInt(v, 10) || 1))};
+    return [len ? {label, ...len} : {label, mins: v ? Math.min(999, Math.max(1, parseInt(v, 10) || 1)) : 10}];
   });
 }
 
@@ -135,12 +157,6 @@ function commit() {
   onDone?.(out);
 }
 
-wireBtn('queue-add', () => {
-  rows = collect();
-  rows.push({label: '', mins: 10});
-  rebuild();
-  [...$('queue-list').querySelectorAll('.qr-label')].at(-1)?.focus();
-});
 wireBtn('next-set', commit);
 wireBtn('next-cancel', close);
 for (const id of ['queue-current-label', 'queue-current-len']) {

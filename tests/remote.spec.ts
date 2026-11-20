@@ -1194,13 +1194,12 @@ test('Theme on the pad switches the kiosk\'s theme; Queue opens the queue window
 	await expect(pad.locator('#next-modal')).toHaveClass(/open/);
 	await expect(pad.locator('#queue-current-label')).toHaveValue('Keynote');
 	await expect(pad.locator('#queue-current-len')).toHaveValue('20');
-	await expect(pad.locator('#queue-list .qr-label')).toHaveValue('Break');
+	await expect(pad.locator('#queue-list .qr-label').first()).toHaveValue('Break');
 	const [modal, padBox] = [(await pad.locator('#next-modal').boundingBox())!, (await pad.locator('#remote-pad').boundingBox())!];
 	expect(modal.width).toBe(padBox.width); // over the pad, not under it
 	await pad.locator('#queue-current-label').fill('Opening');
 	await pad.locator('#queue-current-len').fill('30');
-	await pad.locator('#queue-add').click();
-	await pad.locator('#queue-list .qr-label').last().fill('QA');
+	await pad.locator('#queue-list .qr-ghost .qr-label').fill('QA'); // the empty row at the end
 	await pad.locator('#next-set').click();
 	await expect(page.locator('#session-label')).toHaveText('Opening');
 	await expect(page.locator('#timer-display')).toHaveText('30:00');
