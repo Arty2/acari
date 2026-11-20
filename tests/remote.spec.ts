@@ -227,7 +227,7 @@ for (const width of [320, 390]) {
 test('the pad lays out reset then start, and Send on the message box\'s line, in Set\'s column', async ({ page }) => {
 	await visit(page, '/#remote=ABCDEF');
 	const grid = await page.locator('.rc-grid > .rc-btn').evaluateAll((bs) => bs.slice(0, 3).map((b) => [b.textContent, Math.round(b.getBoundingClientRect().top), Math.round(b.getBoundingClientRect().left)]));
-	expect(grid.map((g) => g[0])).toEqual(['Reset', 'Clock', 'Start']); // clock between them
+	expect(grid.map((g) => g[0])).toEqual(['Reset', 'Timer', 'Start']); // timer (or clock) between them
 	expect(grid[0][1]).toBe(grid[2][1]); // same row
 	expect(grid[0][2]).toBeLessThan(grid[1][2] as number); // reset on the left
 	expect(grid[1][2]).toBeLessThan(grid[2][2] as number);
@@ -711,6 +711,7 @@ test('the bell is drawn in CSS like the other icons, a capital tall, on the base
 		return { h: r.height, bottom: r.bottom, capH: cap.height, capBottom: cap.bottom, mask: getComputedStyle(ico).maskImage };
 	});
 	expect(m.mask).toContain('data:image/svg+xml');
+	expect(m.mask).not.toContain('a2.3'); // no clapper hanging below
 	expect(Math.abs(m.h - m.capH)).toBeLessThan(0.5);
 	expect(Math.abs(m.bottom - m.capBottom)).toBeLessThan(0.5);
 });
@@ -1122,7 +1123,11 @@ test('Clock on the pad turns the kiosk to its clock and back, as the kiosk butto
 	await both(600);
 	await expect(page.locator('#timer-display')).toHaveClass(/s-watch/);
 	await expect(page.locator('#session-timer')).toBeHidden(); // the time of day only
-	await expect(pad.locator('#rc-watch')).toHaveText('Timer');
+	await expect(pad.locator('#rc-watch')).toHaveText('Clock'); // the face on screen
+	// The timer isn't on screen: reset, start and the minute buttons wait.
+	await expect(pad.locator('#rc-reset')).toBeDisabled();
+	await expect(pad.locator('#rc-toggle')).toBeDisabled();
+	for (const b of await pad.locator('[data-rc^="adj:"]').all()) await expect(b).toBeDisabled();
 	await expect(pad.locator('#remote-state-display')).toHaveText(/^\d\d:\d\d$/);
 	await expect(pad.locator('#rc-preview #session-timer')).toBeHidden();
 	await expect(pad.locator('#remote-label-display')).toHaveText('');
@@ -1131,7 +1136,8 @@ test('Clock on the pad turns the kiosk to its clock and back, as the kiosk butto
 	await both(600);
 	await expect(page.locator('#timer-display')).not.toHaveClass(/s-watch/);
 	await expect(page.locator('#session-timer')).toBeVisible();
-	await expect(pad.locator('#rc-watch')).toHaveText('Clock');
+	await expect(pad.locator('#rc-watch')).toHaveText('Timer');
+	await expect(pad.locator('#rc-toggle')).toBeEnabled();
 	await expect(pad.locator('#remote-label-display')).toHaveText('Keynote');
 });
 
@@ -1214,6 +1220,13 @@ test('the message on the band is in the theme\'s background colour, on the kiosk
 	const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
 	await expect(page.locator('#op-msg')).toHaveCSS('color', bg);
 	await expect(pad.locator('#rc-msg-preview')).toHaveCSS('color', bg);
+});
+
+test('the QR code in the pad\'s bar is light on dark; the large one in its window stays dark on light', async ({ page }) => {
+	await visit(page, '/#remote=ABCDEF');
+	await expect(page.locator('#rc-new-kiosk svg')).toHaveCSS('filter', 'invert(1)');
+	await page.locator('#rc-new-kiosk').click();
+	await expect(page.locator('#rc-kiosk-qr svg')).toHaveCSS('filter', 'none');
 });
 
 test('on a wide screen the status bar spans the preview: connection over its left edge, code and QR over its right', async ({ page }) => {

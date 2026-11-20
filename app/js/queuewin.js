@@ -2,11 +2,22 @@
 // sessions after it. One window, used by the timer and by the remote pad;
 // whoever opens it decides what Done does with what was typed.
 //
-// A length is written as in a queue: minutes ("25"), or a time of day in
-// brackets ("[14:30]") to count down to. So the target time is just the
-// current session's length written as a time.
+// A length is minutes ("25"), or a time of day ("14:30") to count down to:
+// here a colon means a time, so no brackets are needed. (In a written queue
+// — a link, the pad's queue box — "5:00" is five minutes and a time of day
+// is "[14:30]"; the window writes and reads that form at its edges.) So the
+// target time is just the current session's length written as a time.
 import { $, openModal, closeModal, wireBtn, backdropClose } from './util.js';
-import { parseLength, lengthStr } from './queue.js';
+import { parseLength } from './queue.js';
+
+// A length as the window shows it, and back to the queue's form.
+const shown = e => e.at ? e.at : e.mins ? String(e.mins) : '';
+const unbracket = v => String(v).trim().replace(/^\[\s*(.*?)\s*\]$/, '$1');
+const readLength = v => {
+  const t = unbracket(v);
+  return /^\d{1,2}:\d{2}$/.test(t) ? parseLength('[' + t + ']') : parseLength(t);
+};
+const toQueueForm = v => { const L = readLength(v); return L?.at ? `[${L.at}]` : L ? String(L.mins) : ''; };
 
 let rows = [];          // the queue as edited, rebuilt from the fields as needed
 let dragSrc = null;
@@ -16,7 +27,7 @@ let onDone = null;
 const lengthInput = (cls, value) => {
   const inp = document.createElement('input');
   inp.type = 'text'; inp.className = 'modal-input qr-mins ' + cls;
-  inp.placeholder = 'min'; inp.title = 'Minutes, or [HH:MM] for a time of day';
+  inp.placeholder = 'min'; inp.title = 'Minutes, or HH:MM for a time of day';
   inp.autocomplete = 'off'; inp.spellcheck = false; inp.value = value;
   return inp;
 };
@@ -32,7 +43,7 @@ function buildRow(entry, idx) {
   labelInp.type = 'text'; labelInp.className = 'modal-input qr-label';
   labelInp.placeholder = 'Label'; labelInp.maxLength = 32; labelInp.value = entry.label;
 
-  const minsInp = lengthInput('', entry.mins || entry.at ? lengthStr(entry) : '');
+  const minsInp = lengthInput('', shown(entry));
 
   const del = document.createElement('button');
   del.className = 'qr-del'; del.textContent = '×';
@@ -93,8 +104,8 @@ function collect() {
   return [...$('queue-list').querySelectorAll('.qr-row')].map(row => {
     const label = row.querySelector('.qr-label').value.trim().slice(0, 32);
     const v = row.querySelector('.qr-mins').value.trim();
-    // As in a written queue: "[14:30]" is a time of day, "5" or "5:00" a length.
-    const len = parseLength(v);
+    // "14:30" (or "[14:30]") is a time of day, "5" a length in minutes.
+    const len = readLength(v);
     return len ? {label, ...len} : {label, mins: Math.min(999, Math.max(1, parseInt(v, 10) || 1))};
   });
 }
@@ -105,7 +116,7 @@ function collect() {
 export function openQueueWindow(current, queue, done) {
   onDone = done;
   $('queue-current-label').value = current.label;
-  $('queue-current-len').value = startLen = current.len;
+  $('queue-current-len').value = startLen = unbracket(current.len);
   rows = queue.map(e => ({...e}));
   rebuild();
   openModal('next-modal');
@@ -117,7 +128,7 @@ function commit() {
   const len = $('queue-current-len').value.trim();
   const out = {
     label: $('queue-current-label').value.trim().slice(0, 32),
-    len: len === startLen.trim() ? null : len,
+    len: len === startLen.trim() ? null : toQueueForm(len),
     queue: collect().filter(e => e.mins > 0 || e.at),
   };
   close();

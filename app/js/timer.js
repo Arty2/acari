@@ -32,7 +32,6 @@ const app          = $('app'),
       swipeEl      = $('swipe-hint'),
       btnSound     = $('btn-sound'),
       btnNext      = $('btn-next'),
-      btnNextLbl   = btnNext.querySelector('.lbl'),
       btnStart     = $('btn-start'),
       btnCW        = $('btn-clock-watch');
 
@@ -215,10 +214,8 @@ function renderSessionQueue() {
     });
     block.addEventListener('click', e => { e.stopPropagation(); openNextModal(); });
     sessionQueue.appendChild(block);
-    btnNextLbl.textContent = 'queue: ' + nextQueue.map(entryTime).join(' ');
-  } else {
-    btnNextLbl.textContent = 'queue: \u2014';
   }
+  // Just "queue": the screen already lists what is in it.
   btnNext.classList.toggle('next-set', nextQueue.length > 0);
   renderTbButtons();
 }
@@ -229,7 +226,9 @@ function renderSessionQueue() {
 function renderTbButtons() {
   btnStart.querySelector('.ico').className = 'ico ' + (running ? 'ico-pause' : 'ico-play');
   btnStart.querySelector('.lbl').textContent = running ? 'pause' : 'start';
-  btnStart.disabled = running && uiState === 'ot';
+  // In clock mode the timer isn't on screen: reset and start wait for it.
+  btnStart.disabled = watchMode || (running && uiState === 'ot');
+  $('btn-reset').disabled = watchMode;
   $('btn-q-prev').disabled = !prevSessions.length;
   $('btn-q-next').disabled = !nextQueue.length;
 }
@@ -492,9 +491,11 @@ function toggleWatchMode() {
   watchMode = !watchMode;
   document.body.classList.toggle('watch', watchMode);
   btnCW.classList.toggle('watch-on', watchMode);
-  // The button names where a press goes, with that face's icon: a clock, or a stopwatch.
-  btnCW.querySelector('.lbl').textContent = watchMode ? 'timer' : 'clock';
-  btnCW.querySelector('.ico').className = 'ico ' + (watchMode ? 'ico-timer' : 'ico-clock');
+  // The button names the face on screen, with its icon: a stopwatch for the
+  // timer, a clock for the clock. A press switches to the other.
+  btnCW.querySelector('.lbl').textContent = watchMode ? 'clock' : 'timer';
+  btnCW.querySelector('.ico').className = 'ico ' + (watchMode ? 'ico-clock' : 'ico-timer');
+  renderTbButtons();
   if (watchMode) {
     preWatchRunning = running;
     display.style.color = 'var(--c-watch)'; display.className = 's-watch';

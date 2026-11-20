@@ -61,7 +61,7 @@ function rcApplyState(snap) {
   preview.classList.toggle('watch', watch);
   // The button names where a press goes, as the kiosk's own does.
   const wb = $('rc-watch');
-  wb.textContent = watch ? 'Timer' : 'Clock';
+  wb.textContent = watch ? 'Clock' : 'Timer'; // the face on screen; a press switches
   wb.classList.toggle('hi-watch', watch);
   // The message the kiosk shows, until it is cleared there.
   if (typeof snap.msg === 'string') previewMsg(snap.msg);
@@ -90,8 +90,10 @@ function rcApplyState(snap) {
   $('rc-next').disabled = !(snap.nextQueue?.length);
   // Nothing to reset before the start; and the minute buttons work on a
   // running count, or on the length of one that hasn't started.
-  $('rc-reset').disabled = !snap.started;
-  for (const b of ADJ_BTNS) b.disabled = !!snap.untilTarget || !(snap.running || snap.full);
+  // In clock mode the timer isn't on screen: reset, start and the minute
+  // buttons wait until it is back.
+  $('rc-reset').disabled = !snap.started || watch;
+  for (const b of ADJ_BTNS) b.disabled = watch || !!snap.untilTarget || !(snap.running || snap.full);
   // Start and pause share one button, which says what a press will do.
   const tg = $('rc-toggle');
   tg.querySelector('.ico').className = 'ico ' + (snap.running ? 'ico-pause' : 'ico-play');
@@ -99,7 +101,7 @@ function rcApplyState(snap) {
   tg.classList.toggle('hi-pause', !!snap.running);
   tg.classList.toggle('hi-start', !snap.running);
   // In overtime the count is past its end: pausing it would hide how far.
-  tg.disabled = !!snap.running && snap.uiState === 'ot';
+  tg.disabled = watch || (!!snap.running && snap.uiState === 'ot');
   // Other remotes on the same timer, as a number: "+1" is one besides this.
   const others = kioskLost() ? 0 : Math.max(0, (snap.remotes | 0) - 1);
   const badge = $('rc-others');

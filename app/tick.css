@@ -466,14 +466,14 @@ kbd{background:var(--fg);color:var(--bg);padding:0.08em 0.4em;font-family:var(--
 .ico-prev{aspect-ratio:0.85;clip-path:polygon(100% 0,0 50%,100% 100%)}
 .ico-play{aspect-ratio:0.85;clip-path:polygon(0 0,100% 50%,0 100%)}
 .ico-pause{aspect-ratio:0.8;background:linear-gradient(to right,currentColor 0 36%,transparent 36% 64%,currentColor 64%)}
-/* The bell: a silhouette used as a mask, so it takes the text colour like the
-   others. The SVG is a data: URL in the stylesheet (no request; img-src
-   already allows data:). Its viewBox is cropped to the bell, so 1cap is the
-   bell's own height. */
-.ico-bell{aspect-ratio:0.82;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='4 2 16 19.7'%3E%3Cpath d='M12 2a1.5 1.5 0 0 1 1.5 1.5v.6A6 6 0 0 1 18 10v4.5l2 2.5v1H4v-1l2-2.5V10a6 6 0 0 1 4.5-5.9v-.6A1.5 1.5 0 0 1 12 2zm-2.3 17.4h4.6a2.3 2.3 0 0 1-4.6 0z'/%3E%3C/svg%3E") center/contain no-repeat}
-/* Off: the same bell with a stroke through it, and a gap either side as wide as the
-   stroke itself (1.5 of 4.5 units cut away), so it reads at any size. */
-.ico-bell-off{aspect-ratio:0.82;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='4 2 16 19.7'%3E%3Cmask id='m'%3E%3Crect x='0' y='0' width='24' height='24' fill='%23fff'/%3E%3Cpath d='M4.6 21L19.4 2.7' stroke='%23000' stroke-width='4.5'/%3E%3C/mask%3E%3Cpath mask='url(%23m)' d='M12 2a1.5 1.5 0 0 1 1.5 1.5v.6A6 6 0 0 1 18 10v4.5l2 2.5v1H4v-1l2-2.5V10a6 6 0 0 1 4.5-5.9v-.6A1.5 1.5 0 0 1 12 2zm-2.3 17.4h4.6a2.3 2.3 0 0 1-4.6 0z'/%3E%3Cpath d='M4.9 20.8L19.1 2.9' stroke='%23000' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E") center/contain no-repeat}
+/* The bell: a solid dome on a flared rim, used as a mask so it takes the text
+   colour like the others. No clapper hanging below: the bell alone fills the
+   capital's height, so it carries the same weight as the triangles and the
+   square. The SVG is a data: URL in the stylesheet (no request; img-src
+   already allows data:). */
+.ico-bell{aspect-ratio:1;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 1 20 18'%3E%3Cpath d='M10 1C5.6 1 4 4.6 4 8v4.5L1 17v2h18v-2l-3-4.5V8c0-3.4-1.6-7-6-7z'/%3E%3C/svg%3E") center/contain no-repeat}
+/* Off: a single slash, no bell under it. */
+.ico-bell-off{aspect-ratio:1;clip-path:polygon(0 80%,80% 0,100% 20%,20% 100%)}
 #op-msg{
   /* The letters in the page's own colour, cut out of the orange band. */
   display:none;background:var(--c-warn);color:var(--bg);
@@ -558,6 +558,9 @@ body.op-msg-on #timer-display:has(.disp-h){font-size:clamp(32px,min(15vw,26vh),2
 .rc-icon-btn:disabled{opacity:0.35;cursor:default}
 /* The add-a-kiosk button is its QR code, edge to edge. */
 .rc-icon-btn svg{display:block;width:100%;height:100%}
+/* The small one in the bar is light on dark, like the bar around it; the
+   large one in its window stays dark on white, for scanning. */
+#rc-new-kiosk svg{filter:invert(1)}
 /* Other remotes on this timer, as "+1": a count, not a control. */
 #rc-others{display:inline-block;margin-left:0.2rem;font-size:clamp(13px,3.2vw,16px);letter-spacing:0.06em;color:var(--c-watch);border:1px solid var(--c-watch);padding:0.15rem 0.4rem;line-height:1.2}
 #rc-others[hidden]{display:none}

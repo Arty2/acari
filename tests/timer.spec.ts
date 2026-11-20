@@ -95,13 +95,13 @@ test('a time of day as the current session\'s length counts down to it; minutes 
 	await open(page, '#mins=25', '2026-11-14T10:12:00');
 	await page.keyboard.press('n');
 	await expect(page.locator('#queue-current-len')).toHaveValue('25');
-	await page.locator('#queue-current-len').fill('[10:30]');
+	await page.locator('#queue-current-len').fill('10:30'); // a colon: a time of day
 	await page.locator('#queue-current-len').press('Enter');
 	await page.clock.runFor(100);
 	await expect(digits(page)).toHaveText('18:00');
 	await expect(digits(page)).toHaveClass(/s-until|s-run/);
 	await page.keyboard.press('n');
-	await expect(page.locator('#queue-current-len')).toHaveValue('[10:30]'); // as it is now
+	await expect(page.locator('#queue-current-len')).toHaveValue('10:30'); // as it is now, without brackets
 	await page.locator('#queue-current-len').fill('');
 	await page.locator('#queue-current-len').press('Enter');
 	await expect(digits(page)).toHaveText('25:00'); // the length it had

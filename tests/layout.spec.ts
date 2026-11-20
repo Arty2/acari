@@ -76,7 +76,7 @@ test.describe('on a phone', () => {
 	test.use({ viewport: { width: 390, height: 700 }, hasTouch: true });
 
 	test('a menu row too long for the screen scrolls, from its first button to its last', async ({ page }) => {
-		await open(page, '#next=Talk>10'); // "queue: 10:00", prev and next make the row long
+		await open(page, '#next=Talk>10'); // start, prev and next make the row long
 		await menu(page);
 		const row = page.locator('.tb-group', { has: page.locator('#btn-reset') });
 		const edges = () =>
@@ -259,7 +259,7 @@ test("the queue button's triangle is drawn in CSS, a capital tall, close to its 
 	await open(page, '#next=Talk>10');
 	await menu(page);
 	const btn = page.locator('#btn-next');
-	await expect(btn).toHaveText('queue: 10:00'); // no triangle character in the text
+	await expect(btn).toHaveText('queue'); // no triangle character, and no summary: the screen lists it
 	const m = await btn.evaluate((b) => {
 		const ico = b.querySelector('.ico')!.getBoundingClientRect();
 		const lbl = b.querySelector('.lbl')!.getBoundingClientRect();
@@ -323,10 +323,10 @@ const capFit = (btn: import('@playwright/test').Locator) => btn.evaluate((b) => 
 	return { dh: Math.abs(r.height - cap.height), db: Math.abs(r.bottom - cap.bottom), w: r.width, h: r.height, radius: s.borderTopLeftRadius, mask: s.maskImage, clip: s.clipPath };
 });
 
-test('the menu: reset has two triangles pointing back, then clock, start, queue, prev and next', async ({ page }) => {
+test('the menu: reset has two triangles pointing back, then timer (or clock), start, queue, prev and next', async ({ page }) => {
 	await open(page);
 	await menu(page);
-	await expect(page.locator('#btn-reset').locator('xpath=..').locator('.tb-btn:visible')).toHaveText(['reset', 'clock', 'start', /^queue/, 'prev', 'next']);
+	await expect(page.locator('#btn-reset').locator('xpath=..').locator('.tb-btn:visible')).toHaveText(['reset', 'timer', 'start', 'queue', 'prev', 'next']);
 	await expect(page.locator('#btn-warn')).toBeHidden(); // out of the menu for now
 	const reset = await capFit(page.locator('#btn-reset'));
 	await expect(page.locator('#btn-reset .ico')).toHaveClass(/ico-rewind/);
@@ -338,17 +338,20 @@ test('the menu: reset has two triangles pointing back, then clock, start, queue,
 	expect(clock.mask).toContain('data:image/svg+xml');
 	for (const m of [reset, target, clock]) { expect(m.dh).toBeLessThan(0.5); expect(m.db).toBeLessThan(0.5); }
 
-	// In clock mode the button offers the timer, with a stopwatch.
-	await expect(page.locator('#btn-clock-watch .ico')).toHaveClass(/ico-clock/);
-	await page.locator('#btn-clock-watch').click();
-	await expect(page.locator('#btn-clock-watch')).toHaveText('timer');
+	// The button names the face on screen: a stopwatch and "timer", then, in
+	// clock mode, a clock and "clock". Reset and start wait for the timer.
 	await expect(page.locator('#btn-clock-watch .ico')).toHaveClass(/ico-timer/);
-	const timer = await capFit(page.locator('#btn-clock-watch'));
-	expect(timer.dh).toBeLessThan(0.5);
-	expect(timer.mask).not.toBe(clock.mask);
+	await page.locator('#btn-clock-watch').click();
+	await expect(page.locator('#btn-clock-watch')).toHaveText('clock');
+	await expect(page.locator('#btn-clock-watch .ico')).toHaveClass(/ico-clock/);
+	const face = await capFit(page.locator('#btn-clock-watch'));
+	expect(face.dh).toBeLessThan(0.5);
+	expect(face.mask).not.toBe(clock.mask);
+	await expect(page.locator('#btn-reset')).toBeDisabled();
+	await expect(page.locator('#btn-start')).toBeDisabled();
 });
 
-test('sound is one switch: a bell, struck through when off', async ({ page }) => {
+test('sound is one switch: a solid bell when on, a single slash when off', async ({ page }) => {
 	await open(page);
 	await menu(page);
 	const btn = page.locator('#btn-sound');
@@ -356,6 +359,8 @@ test('sound is one switch: a bell, struck through when off', async ({ page }) =>
 	await expect(btn).toHaveAttribute('aria-pressed', 'false');
 	await expect(btn.locator('.ico')).toHaveClass(/ico-bell-off/);
 	const off = await capFit(btn);
+	expect(off.mask).toBe('none'); // no bell under the slash
+	expect(off.clip).toContain('polygon');
 	await btn.click();
 	await expect(btn).toHaveAttribute('aria-pressed', 'true');
 	await expect(btn.locator('.ico')).toHaveClass(/ico-bell(?!-)/);

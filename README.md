@@ -25,7 +25,7 @@ Open [acari.vercel.app](https://acari.vercel.app) in a browser. Nothing else is 
 - After the time runs out, the numbers turn red and count up. This is called **overtime**.
 - Keeps a **queue**: a list of sessions, each with a name and a length. When one session ends, the next one starts by itself.
 - Can count down to a time of day, such as 14:30.
-- Has a **clock mode** that shows the time of day while the timer keeps running.
+- Has a **clock mode** that shows the time of day while the timer keeps running. The menu's **timer** button switches to it, and then reads **clock**; **reset** and **start** wait until the timer is back.
 - Can be controlled from a phone or another computer (**remote control**), by several remotes at once, and shown on several screens.
 - Changes colour at two warning points before the end. For sessions longer than 10 minutes, the first warning comes 5 minutes before the end.
 - Can ring a bell. The bell sound is made by the program, not played from a recording.
@@ -106,8 +106,8 @@ The keys only change the timer when no text box is being typed in.
 
 The queue is a list of sessions that run one after another. To open it, press `N`, choose **queue** in the menu, or click the list under the timer. In the menu, **prev** and **next** next to **queue** go back to the session before or load the next one, and are greyed out when there is none; **start**, before them, starts or pauses the timer (greyed out in overtime).
 
-- **Current session** is the session on screen: its name, shown under the timer, and its length. The length is minutes, or a time of day written `[14:30]` to count down to it (see [Target time](#target-time)). Changing only the name leaves a running count alone; a new length starts the count again from it.
-- **Up next** is the list of sessions. Each one has a name and a length in minutes, or a time of day written `[14:30]`, which makes that session count down to 14:30. **+ Add** adds a session, **×** removes one, and dragging a row changes the order.
+- **Current session** is the session on screen: its name, shown under the timer, and its length. The length is minutes, or a time of day such as `14:30` to count down to it (see [Target time](#target-time)): in the window the colon says it is a time, so no brackets are needed. Changing only the name leaves a running count alone; a new length starts the count again from it.
+- **Up next** is the list of sessions. Each one has a name and a length in minutes, or a time of day such as `14:30`, which makes that session count down to 14:30. (Written as text, below, a time of day goes in brackets, `[14:30]`, because there `5:00` means five minutes.) **+ Add** adds a session, **×** removes one, and dragging a row changes the order.
 - When a session ends, the next one loads and starts by itself. A short sound plays.
 - The queue and the session name are saved in the browser. They are still there the next time Acari is opened.
 
@@ -140,7 +140,7 @@ Only the next three sessions are listed; `…` under them means there are more. 
 
 ## Target time
 
-To count down to a time of day, open the queue and write the time as the current session's length, in brackets and in the 24-hour clock: `[14:30]`. If the time has already passed today, the timer counts down to that time tomorrow. Emptying the box ends the countdown and goes back to the length the session had; writing minutes sets that length instead.
+To count down to a time of day, open the queue and write the time as the current session's length, in the 24-hour clock: `14:30`. If the time has already passed today, the timer counts down to that time tomorrow. Emptying the box ends the countdown and goes back to the length the session had; writing minutes sets that length instead.
 
 ---
 
@@ -175,14 +175,14 @@ While a session is on, the menu's button reads **remote: waiting** until a remot
 
 ### The remote pad
 
-The remote pad's top bar shows the connection, the timer's code and a small QR code. On a wide screen it sits over the preview, as wide as it. Typing another code into the bar and pressing Enter switches the pad to that timer. Under the top bar, the remote pad shows the same line as the timer screen: the time since the session started on the left, and the time of day on the right. Below that it shows **PAUSED** or **OVERTIME** when the timer screen does, the time left, the session name and the queue. All of this sits in a frame in the shape of a screen (4:3), as a small picture of the timer screen, in the timer screen's theme. In clock mode the frame shows the time of day instead, as the timer screen does. On a wide screen held landscape, such as a computer or a tablet, the frame is on the left and the buttons on the right; on a phone held upright the buttons are below it. The pad keeps its own screen from going dark while it is open.
+The remote pad's top bar shows the connection, the timer's code and a small QR code, light on dark (the large one it opens is dark on white, for scanning). On a wide screen it sits over the preview, as wide as it. Typing another code into the bar and pressing Enter switches the pad to that timer. Under the top bar, the remote pad shows the same line as the timer screen: the time since the session started on the left, and the time of day on the right. Below that it shows **PAUSED** or **OVERTIME** when the timer screen does, the time left, the session name and the queue. All of this sits in a frame in the shape of a screen (4:3), as a small picture of the timer screen, in the timer screen's theme. In clock mode the frame shows the time of day instead, as the timer screen does. On a wide screen held landscape, such as a computer or a tablet, the frame is on the left and the buttons on the right; on a phone held upright the buttons are below it. The pad keeps its own screen from going dark while it is open.
 
 Its buttons reset, switch the timer screen to its clock, start or pause (one button, which changes between the two), add or take away time, set the queue, load the next or the previous session, change the timer screen's theme, cover it, and ring the bell. Greyed-out buttons don't light up under the mouse. On phones narrower than about 420 pixels, the buttons in rows of three show their words without icons, and the queue box has a row of its own.
 
 - **Reset** is purple, like the queue: it loads the session's length again, ready to start.
 
 - **Start** is green. It becomes an amber **Pause** while the timer runs. In overtime **Pause** is greyed out, so the time past the end keeps counting.
-- **Clock**, between **Reset** and **Start**, a word without an icon, does what the timer screen's **clock** button does: it shows the time of day there while the timer keeps running behind it. It then reads **Timer**, and pressing it again brings the timer back.
+- **Timer**, between **Reset** and **Start**, a word without an icon, names what the timer screen shows, and switches it, as the timer screen's own button does: pressed, the timer screen shows the time of day while the timer keeps running behind it, and the button reads **Clock**. Pressing it again brings the timer back. While the clock shows, **Reset**, **Start** and the minute buttons are greyed out.
 - Before the timer has been started, the minute buttons (**−1m**, **+1m**, **−5m**, **+10m**) change the length it will count down from, and **Reset** is greyed out, because there is nothing to reset. While the timer runs, the minute buttons change the time left. While it is paused, they are greyed out.
 - **Prev** goes back to the session that ran before and puts the current one back at the front of the queue; it is greyed out until a session has handed over to the next.
 - **Black** covers the whole timer screen in the theme's background colour (black in the dark theme, white in the light one). The timer keeps running underneath, and changes made from the remote pad don't show until **Black** is pressed again. The button is lit while the screen is covered, and the frame on the pad is dimmed. When the timer screen uses the light theme the button reads **White**. On the timer screen itself, `Escape`, a double tap or a double-click also lifts the cover, so it can be lifted without the remote or a keyboard; single taps and clicks on the cover do nothing.
@@ -251,7 +251,7 @@ On computers, kiosk mode also fills the whole screen and stops the screen from g
 
 ## Sound
 
-The **sound** button (or `Insert`) turns the bell on or off. When it is on, one bell rings when the time runs out. The button shows a bell. It is amber while the sound is on, and the bell is struck through while it is off.
+The **sound** button (or `Insert`) turns the bell on or off. When it is on, one bell rings when the time runs out. The button shows a bell while the sound is on, in amber, and a single slash while it is off.
 
 `` ` `` rings the bell at any time, and so does holding down the **sound** button.
 

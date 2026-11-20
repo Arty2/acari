@@ -5,11 +5,20 @@ import { test, expect, open, digits, menu, visit, settle } from './fixtures';
 // "15" and "[23:30]" alone have no name.
 const q = (s: string) => '&next=' + encodeURIComponent(s);
 const rows = (page: import('@playwright/test').Page) => page.locator('.sq-queued');
+// Every session's length, as the queue window shows it (a time of day without
+// brackets there); the list on screen shows only three.
+const lengths = async (page: import('@playwright/test').Page) => {
+	await page.keyboard.press('Escape');
+	await page.keyboard.press('n');
+	const v = await page.locator('#queue-list .qr-mins').evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value));
+	await page.locator('#next-cancel').click();
+	return v;
+};
 
 test('a pipe-separated queue reads, with commas and colons free in names', async ({ page }) => {
 	await open(page, '#mins=20' + q('Break>5|Q&A, panel>10|Panel>[10:30]|15'), '2026-11-14T10:12:00');
 	await expect(rows(page)).toHaveText(['Break 05:00', 'Q&A, panel 10:00', /^Panel\s\d\d:\d\d\s\[10:30\]$/]); // the list shows three
-	await expect(page.locator('#btn-next')).toHaveText('queue: 05:00 10:00 [10:30] 15:00'); // the queue holds all four
+	expect(await lengths(page)).toEqual(['5', '10', '10:30', '15']); // the queue holds all four
 });
 
 test('a >HH:MM session counts down to that time of day when it loads', async ({ page }) => {
@@ -47,15 +56,18 @@ test('share writes the queue with pipes, and a "|" in a name survives the trip',
 	await expect(rows(other)).toHaveText(['A|B 05:00', /^Panel\s\d\d:\d\d\s\[10:30\]$/]);
 });
 
-test('the queue window takes >HH:MM in the minutes box', async ({ page }) => {
+test('the queue window takes a time of day in the minutes box, written with a colon, brackets optional', async ({ page }) => {
 	await open(page, '#mins=20' + q('Break>5'), '2026-11-14T10:12:00');
 	await page.keyboard.press('n');
 	await page.locator('.qr-label').first().fill('Lunch');
-	await page.locator('.qr-mins').first().fill('[12:30]');
+	await page.locator('.qr-mins').first().fill('12:30');
 	await page.locator('#next-set').click();
 	await expect(rows(page)).toHaveText([/^Lunch\s2:1[78]:\d\d\s\[12:30\]$/]);
 	await page.keyboard.press('n');
-	await expect(page.locator('.qr-mins').first()).toHaveValue('[12:30]');
+	await expect(page.locator('.qr-mins').first()).toHaveValue('12:30'); // shown without brackets
+	await page.locator('.qr-mins').first().fill('[12:45]'); // brackets still read
+	await page.locator('#next-set').click();
+	await expect(rows(page)).toHaveText([/^Lunch\s2:3[23]:\d\d\s\[12:45\]$/]); // the list on screen keeps them
 });
 
 test("the remote's queue box writes and reads the same notation", async ({ page, context }) => {
@@ -134,7 +146,7 @@ test('in the list: the name, the icon, the time; a time of day has a triangle wi
 	await page.clock.runFor(60_000);
 	await expect(timed).toHaveText(/^Wrap\s1[67]:\d\d\s\[10:30\]$/);
 	expect(await timed.evaluate((row) => (row as unknown as { mark?: number }).mark)).toBe(1);
-	await expect(page.locator('#btn-next')).toHaveText('queue: 05:00 15:00 [10:30] 07:00');
+	expect(await lengths(page)).toEqual(['5', '15', '10:30', '7']);
 
 	// The pad lists it the same way.
 	await menu(page);
@@ -155,7 +167,7 @@ test('in the list: the name, the icon, the time; a time of day has a triangle wi
 test('the length follows the last ">": minutes, minutes:seconds, or a time of day in brackets; names keep colons, "@" and ">"', async ({ page }) => {
 	await open(page, '#mins=20' + q('Q&A: part 2>15|me@example>5:00|a>b>90|Long>7:40|[10:30]|7|12'), '2026-11-14T10:12:00');
 	await expect(rows(page)).toHaveText(['Q&A: part 2 15:00', 'me@example 05:00', 'a>b 90:00']);
-	await expect(page.locator('#btn-next')).toHaveText('queue: 15:00 05:00 90:00 08:00 [10:30] 07:00 12:00');
+	expect(await lengths(page)).toEqual(['15', '5', '90', '8', '10:30', '7', '12']);
 });
 
 test.describe('on a narrow screen', () => {
