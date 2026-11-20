@@ -134,12 +134,21 @@ document.addEventListener('pointerdown', () => {
   audioCtx?.state !== 'running' && audioCtx?.resume().catch(() => {});
 }, {passive:true, capture:true});
 
-function playBell(freq=440, dur=3.0, vol=0.5, parts) {
+// loud: through a compressor and make-up gain, which raises the whole ring
+// (not only its strike) without letting the strike clip.
+function playBell(freq=440, dur=3.0, vol=0.5, parts, loud=false) {
   try {
     const ctx = getCtx();
     const go = () => {
       const t = ctx.currentTime, master = ctx.createGain();
-      master.gain.setValueAtTime(vol, t); master.connect(ctx.destination);
+      master.gain.setValueAtTime(vol, t);
+      if (loud) {
+        const squash = ctx.createDynamicsCompressor(), makeup = ctx.createGain();
+        squash.threshold.value = -20; squash.knee.value = 6; squash.ratio.value = 8;
+        squash.attack.value = 0.002; squash.release.value = 0.25;
+        makeup.gain.value = loud;
+        master.connect(squash); squash.connect(makeup); makeup.connect(ctx.destination);
+      } else master.connect(ctx.destination);
       (parts ?? [[0.5,0.12,1.8],[1.0,0.35,1.0],[1.19,0.25,0.7],
         [1.56,0.20,0.55],[2.0,0.18,0.4],[2.75,0.10,0.3],[3.36,0.06,0.22]]
       ).forEach(([r,a,dm]) => {
@@ -156,8 +165,10 @@ function playBell(freq=440, dur=3.0, vol=0.5, parts) {
   } catch {}
 }
 const playDampBell = () => playBell(440, 0.7, 0.28);
-// The bell: low (220 Hz) and loud, about as loud as the theater bells.
-const playOTBell   = () => playBell(220, 4.0, 1.0);
+// The bell: low (247 Hz, a B) and the loudest sound here, louder than the
+// theater bells, as a low note needs to be to carry; compressed so it
+// doesn't clip.
+const playOTBell   = () => playBell(247, 4.0, 1.0, undefined, 1.6);
 const playPing     = () => playBell(1047, 1.2, 0.35);
 
 // Three rings of a theater bell, from a long press on the pad's Bell: the
