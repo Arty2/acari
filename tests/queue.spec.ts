@@ -520,3 +520,16 @@ test('Prev puts the current session back in the queue with its own warnings', as
 	await expect(page.locator('#queue-current-warn')).toHaveValue('');
 	await expect(page.locator('#queue-list .qr-row').first().locator('.qr-warn')).toHaveValue('3');
 });
+
+test('once the timer starts, the version fades and the lateness takes its place in the middle of the top line', async ({ page }) => {
+	await open(page, '#mins=5' + q('B>5'));
+	const version = page.locator('#app-version');
+	await expect(version).toHaveCSS('opacity', '1');
+	await page.keyboard.press('Space');
+	await page.clock.runFor(1_100);
+	await expect(version).toHaveCSS('opacity', '0');
+	const [v, d] = await Promise.all([version, page.locator('#drift')].map(async (l) => (await l.boundingBox())!));
+	expect(Math.abs(v.x + v.width / 2 - (d.x + d.width / 2))).toBeLessThan(1); // both centred on the screen
+	await page.keyboard.press('End');
+	await expect(version).toHaveCSS('opacity', '1');
+});

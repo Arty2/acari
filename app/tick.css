@@ -144,14 +144,15 @@ html.overlay body:has(#blackout:not([hidden])) :is(#app,#top-bar){visibility:hid
   display:flex;align-items:center;justify-content:space-between;padding:0 1.5rem;pointer-events:none;
 }
 #session-timer{font-size:12px;letter-spacing:0.12em;color:var(--dim);text-transform:uppercase}
-/* Right after the time since start: its auto margin takes the free space,
-   so the clock stays at the right. Not on the audience's screen. */
-#drift{font-size:12px;letter-spacing:0.12em;color:var(--dim);text-transform:uppercase;margin:0 auto 0 1.4em}
+/* In the middle, where the version was: the version fades once a session
+   starts, and this takes its place. Not on the audience's screen. */
+#drift{position:absolute;left:50%;transform:translateX(-50%);font-size:12px;letter-spacing:0.12em;color:var(--dim);text-transform:uppercase;white-space:nowrap}
 #drift[hidden],body.kiosk #drift,body.watch #drift,#top-bar.in-pad #drift{display:none}
 :is(#drift,#rc-drift).late{color:var(--c-warn)}
 :is(#drift,#rc-drift).early{color:var(--c-reset)}
 /* Centred on the screen, not between its neighbours, whose widths differ. */
-#app-version{position:absolute;left:50%;transform:translateX(-50%);font-size:12px;letter-spacing:0.12em;color:var(--dim)}
+#app-version{position:absolute;left:50%;transform:translateX(-50%);font-size:12px;letter-spacing:0.12em;color:var(--dim);transition:opacity 0.8s}
+body.started #app-version{opacity:0}
 body.kiosk #app-version{display:none}
 /* "v0.4.1 >": a new version on its way, the ">" pulsing gently while it
    downloads; still for those who'd rather have less motion. */
@@ -409,7 +410,8 @@ body.light .modal-overlay{background:rgba(0,0,0,0.42)}
   background:var(--panel);border:1px solid var(--dim);padding:1.8rem 2rem;
   width:min(360px,calc(100vw - 3rem));display:flex;flex-direction:column;gap:1.1rem;position:relative;
 }
-.modal-title{font-size:11px;letter-spacing:0.3em;text-transform:uppercase;color:var(--dim)}
+/* Larger than the labels under it, as the pad's is, so a window says what it is. */
+.modal-title{font-size:18px;letter-spacing:0.25em;text-transform:uppercase;color:var(--dim)}
 
 .digit-pad{display:grid;grid-template-columns:repeat(3,1fr);gap:0.5rem}
 .digit-btn{
@@ -769,6 +771,8 @@ body.op-msg-on #timer-display:has(.disp-h){font-size:clamp(calc(32px * var(--siz
    screen held landscape (a desktop, a tablet, a phone on its side), the
    preview on the left as large as the height allows. */
 #rc-body,#rc-controls{display:flex;flex-direction:column;align-items:center;gap:0.9rem;width:100%}
+/* Rows of buttons as far apart as the buttons in a row: one even grid. */
+#rc-controls{gap:0.5rem}
 #rc-screen{display:contents}
 /* A phone (or tablet) held upright: the status bar and the preview stay
    put at the top, and the buttons scroll up under them. Not held sideways:

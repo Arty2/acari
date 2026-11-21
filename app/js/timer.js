@@ -172,6 +172,8 @@ function renderPresets() {
 // in kiosk mode (see tick.css): that is the audience's screen.
 let lastDrift = '';
 function renderDrift() {
+  // The version in the top line fades once a session is under way.
+  document.body.classList.toggle('started', isStarted());
   const d = showsDrift() ? drift() : null;
   const key = d === null ? '' : driftText(d);
   if (key === lastDrift) return;
@@ -290,7 +292,7 @@ function startTimer() {
   if (first) S.T0_ABSSEC = absSec();
   S.resumeAbsSec = absSec(); S.resumeVal = S.remaining; S.lastRenderedSec = null;
   // The first start plans the schedule: this session, then the queue.
-  if (first) S.planEnd = projectedEnd();
+  if (first) { S.planEnd = projectedEnd(); renderDrift(); }
   applyState(stateFor(S.remaining)); renderSessionQueue(); renderDigits(S.remaining); hideToolbar();
 }
 function pauseTimer() {

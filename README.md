@@ -45,7 +45,7 @@ Open [acari.vercel.app](https://acari.vercel.app) in a browser. Nothing else is 
 
 ```
 ┌─────────────────────────────────────────────────────┐
-│  00:00 (since start)  3:20 LATE  v0.5.0  HH:MM:SS   │
+│  00:00 (since start)    v0.5.0     HH:MM:SS (clock) │
 │                                                     │
 │              STATUS                                 │
 │              25:00                                  │
@@ -58,8 +58,8 @@ Open [acari.vercel.app](https://acari.vercel.app) in a browser. Nothing else is 
 ```
 
 - The top left shows how long the session has been running. It is hidden in clock mode.
-- Next to it, when there is a queue, is how late or early the queue is running. See [Running late or early](#running-late-or-early). It is hidden in kiosk mode and in clock mode.
-- The top middle shows the version number. It is hidden in kiosk mode. When a new version has downloaded and is waiting, it shows both, for example `v0.4.1 > 0.4.2`.
+- The top middle shows the version number. It is hidden in kiosk mode. When a new version has downloaded and is waiting, it shows both, for example `v0.4.1 > 0.4.2`. The version fades out when the timer starts, and comes back when it is reset.
+- In its place, while the timer runs and there is a queue, is how late or early the queue is running, for example `3:20 LATE`. See [Running late or early](#running-late-or-early). It is hidden in kiosk mode and in clock mode.
 - The top right shows the time of day.
 - The **?** button (bottom left) opens the manual.
 - The **⋮** button (bottom right) opens the menu.
