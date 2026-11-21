@@ -6,7 +6,7 @@
 - Source code: [github.com/Arty2/acari](https://github.com/Arty2/acari)
 - The older timer, /tick: [heracl.es/tick](https://heracl.es/tick)
 
-![Acari showing 09:53 left in a keynote, with a break and a Q&A session waiting next](./screenshots/ticker-screenshot_01.png)
+![Acari showing 09:53 left in a keynote, on time, with a break and a Q&A session waiting next](./screenshots/ticker-screenshot_01.png)
 
 ---
 
