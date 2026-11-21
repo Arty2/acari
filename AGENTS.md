@@ -13,8 +13,10 @@ successor to `/tick` (some internal names keep `tick`; the original
 1.x single-file timer stays at github.com/Arty2/tick).
 `app/` is the entire app, and everything in it ships: `index.html` (markup
 and the manual), `tick.css`, ES modules in `js/` (`main` picks `timer` or
-`pad`; `transport`, `queue`, `qr`, `util` serve both), a manifest, icons, a
-service worker, and PeerJS in `vendor/`. Everything outside `app/` is
+`pad`; `timer` keeps its state in `state`, its bells in `sound`, and its side
+of the remote control in `remote`, which gets the timer's functions passed in
+rather than importing them; `transport`, `queue`, `qr`, `util` serve both), a
+manifest, icons, a service worker, and PeerJS in `vendor/`. Everything outside `app/` is
 documentation or tooling, and none of it ships.
 
 ## Commands

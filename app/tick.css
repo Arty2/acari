@@ -23,6 +23,37 @@ html,body{
 }
 #app{width:100vw;height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer}
 
+/* The Display window's settings, on this screen only. --size scales the
+   counter (1 is as designed): its height term and its bounds grow with it,
+   its width term only shrinks, so a larger time still fits across. */
+:root{--size:1}
+body.hide-top #top-bar,body.hide-name #session-label,body.hide-queue #session-queue{display:none}
+/* Still shown while the name is being typed into it. */
+body.hide-status #label-wrap:not(.editing){display:none}
+/* An overlay for streaming software: no background, so the video shows
+   through; no corner buttons; a soft shadow keeps the digits readable on any
+   picture. Black can't paint a cover there, so it hides the timer instead. */
+html.overlay,html.overlay body,html.overlay body.light{--bg:transparent;background:transparent}
+/* The theme's dim greys are made for its own background; over a picture
+   they are near the light (or dark) ink instead. */
+html.overlay body{--dim:#c4c4c4;--c-idle:#d8d8d8;--c-next:#b9a2ee}
+html.overlay body.light{--dim:#3a3a3a;--c-idle:#222}
+/* The queue is dimmed to sit back on the timer's own background; not here. */
+html.overlay .sq-item{opacity:1}
+/* The lateness too: an overlay is the audience's screen, as a kiosk is. */
+html.overlay :is(#btn-menu,#btn-tick,#status-hint,#swipe-hint,#key-buffer,#app-version,#drift){display:none!important}
+html.overlay #app{text-shadow:0 0 0.12em rgba(0,0,0,0.7)}
+html.overlay body.light #app{text-shadow:0 0 0.12em rgba(255,255,255,0.8)}
+html.overlay body:has(#blackout:not([hidden])) :is(#app,#top-bar){visibility:hidden}
+
+#display-modal .modal-box{gap:1rem}
+#display-modal label{font-size:11px;letter-spacing:0.2em;text-transform:uppercase;color:var(--dim)}
+#display-size{width:100%;margin-top:0.5rem;accent-color:var(--fg)}
+.display-show{border:none;display:flex;flex-direction:column;gap:0.55rem}
+.display-show legend{font-size:11px;letter-spacing:0.2em;text-transform:uppercase;color:var(--dim);margin-bottom:0.5rem}
+#display-modal .display-show label{display:flex;align-items:center;gap:0.6rem;color:var(--fg);letter-spacing:0.08em;text-transform:none;font-size:13px;cursor:pointer}
+.display-show input{accent-color:var(--fg);width:1rem;height:1rem}
+
 #label-wrap{
   font-size:clamp(16px,13vw,180px);font-weight:800;letter-spacing:0.06em;
   text-transform:uppercase;color:var(--c-idle);
@@ -79,7 +110,7 @@ html,body{
   /* 1.5x the old clamp(80px,19vw,240px), in regular weight. The vh term
      keeps it inside a short screen (a landscape phone, a 16:9 stream) with
      room for the label and queue; vw keeps hours mode inside a portrait one. */
-  font-size:clamp(48px,min(28.5vw,48vh),360px);font-weight:400;letter-spacing:-0.04em;white-space:nowrap;
+  font-size:clamp(calc(48px * var(--size)),min(calc(28.5vw * min(var(--size),1)),calc(48vh * var(--size))),calc(360px * var(--size)));font-weight:400;letter-spacing:-0.04em;white-space:nowrap;
   line-height:1;color:var(--c-run);transition:color 0.3s,font-size 0.3s;font-variant-numeric:tabular-nums;
 }
 #timer-display .colon{display:inline-block;position:relative;top:-0.07em;letter-spacing:0}
@@ -92,7 +123,7 @@ html,body{
 /* Hours make the line about a fifth wider ("16H 39:00"), so it gets a
    smaller vw share to stay on screen in portrait. Without :has() support it
    keeps the larger size, and nowrap keeps it on one line. */
-#timer-display:has(.disp-h){font-size:clamp(40px,min(23vw,48vh),360px)}
+#timer-display:has(.disp-h){font-size:clamp(calc(40px * var(--size)),min(calc(23vw * min(var(--size),1)),calc(48vh * var(--size))),calc(360px * var(--size)))}
 #timer-display .disp-ms{display:inline-block;vertical-align:top;line-height:1}
 /* Watch-mode colon blink via class toggle instead of per-frame style writes */
 #timer-display.colon-off .colon{color:transparent}
@@ -114,8 +145,15 @@ html,body{
   display:flex;align-items:center;justify-content:space-between;padding:0 1.5rem;pointer-events:none;
 }
 #session-timer{font-size:12px;letter-spacing:0.12em;color:var(--dim);text-transform:uppercase}
+/* In the middle, where the version was: the version fades once a session
+   starts, and this takes its place. Not on the audience's screen. */
+#drift{position:absolute;left:50%;transform:translateX(-50%);font-size:12px;letter-spacing:0.12em;color:var(--dim);text-transform:uppercase;white-space:nowrap}
+#drift[hidden],body.kiosk #drift,body.watch #drift,#top-bar.in-pad #drift{display:none}
+:is(#drift,#rc-drift).late{color:var(--c-warn)}
+:is(#drift,#rc-drift).early{color:var(--c-reset)}
 /* Centred on the screen, not between its neighbours, whose widths differ. */
-#app-version{position:absolute;left:50%;transform:translateX(-50%);font-size:12px;letter-spacing:0.12em;color:var(--dim)}
+#app-version{position:absolute;left:50%;transform:translateX(-50%);font-size:12px;letter-spacing:0.12em;color:var(--dim);transition:opacity 0.8s}
+body.started #app-version{opacity:0}
 body.kiosk #app-version{display:none}
 /* "v0.4.1 >": a new version on its way, the ">" pulsing gently while it
    downloads; still for those who'd rather have less motion. */
@@ -171,7 +209,7 @@ body.mirror #app{cursor:default}
 body.kiosk #btn-tick,body.kiosk #btn-menu,body.kiosk #manual-close-float{display:none}
 
 /* Wall clock — always shown top-right */
-#top-bar.in-pad{position:static;height:auto;padding:0;align-self:stretch;z-index:auto}
+#top-bar.in-pad{position:relative;height:auto;padding:0;align-self:stretch;z-index:auto}
 #top-bar.in-pad #app-version{display:none}
 /* In clock mode the time of day is the screen: the session's running time
    goes, on the kiosk and in the pad's picture of it. */
@@ -322,6 +360,7 @@ body.kiosk #swipe-hint{display:none}
 }
 .qr-label{flex:1;min-width:0}
 .qr-mins{width:76px!important;flex-shrink:0;text-align:center}
+.qr-warn,.qw-current .qw-warn{width:76px!important;flex-shrink:0;text-align:center}
 .qr-del{
   position:absolute;left:100%;top:50%;transform:translateY(-50%);width:var(--qw-pad);height:100%;
   background:none;border:none;color:var(--dim);cursor:pointer;font-size:16px;
@@ -372,7 +411,8 @@ body.light .modal-overlay{background:rgba(0,0,0,0.42)}
   background:var(--panel);border:1px solid var(--dim);padding:1.8rem 2rem;
   width:min(360px,calc(100vw - 3rem));display:flex;flex-direction:column;gap:1.1rem;position:relative;
 }
-.modal-title{font-size:11px;letter-spacing:0.3em;text-transform:uppercase;color:var(--dim)}
+/* Larger than the labels under it, as the pad's is, so a window says what it is. */
+.modal-title{font-size:18px;letter-spacing:0.25em;text-transform:uppercase;color:var(--dim)}
 
 .digit-pad{display:grid;grid-template-columns:repeat(3,1fr);gap:0.5rem}
 .digit-btn{
@@ -542,8 +582,8 @@ body.op-msg-on #op-msg{display:block;animation:op-in 0.9s ease-out}
    replaced it. It holds steady while a message shows. */
 body.op-msg-on #label-wrap.flash-off{opacity:1}
 @keyframes op-in{0%,30%,60%{filter:brightness(1.6)}15%,45%,100%{filter:none}}
-body.op-msg-on #timer-display{font-size:clamp(40px,min(18vw,26vh),220px)}
-body.op-msg-on #timer-display:has(.disp-h){font-size:clamp(32px,min(15vw,26vh),220px)}
+body.op-msg-on #timer-display{font-size:clamp(calc(40px * var(--size)),min(calc(18vw * min(var(--size),1)),calc(26vh * var(--size))),calc(220px * var(--size)))}
+body.op-msg-on #timer-display:has(.disp-h){font-size:clamp(calc(32px * var(--size)),min(calc(15vw * min(var(--size),1)),calc(26vh * var(--size))),calc(220px * var(--size)))}
 
 /* Remote pad — shown when the link has #remote=CODE */
 #remote-pad{
@@ -592,7 +632,7 @@ body.op-msg-on #timer-display:has(.disp-h){font-size:clamp(32px,min(15vw,26vh),2
 #rc-preview.black::after{content:'';position:absolute;inset:0;background:var(--bg);opacity:0.9;pointer-events:none}
 /* As on the kiosk, the time gives way while a message shows. */
 #rc-preview:has(#rc-msg-preview:not([hidden])) #remote-state-display{font-size:clamp(30px,22cqh,180px)}
-#rc-preview #top-bar.in-pad :is(#session-timer,#wall-clock){font-size:clamp(10px,4.4cqh,16px)}
+#rc-preview #top-bar.in-pad :is(#session-timer,#wall-clock,#rc-drift){font-size:clamp(10px,4.4cqh,16px)}
 #rc-preview #rc-msg-preview{font-size:clamp(11px,5cqh,20px)}
 #rc-preview > *{max-width:100%}
 /* The message on the kiosk, as it shows there: the orange band above the time. */
@@ -620,6 +660,12 @@ body.op-msg-on #timer-display:has(.disp-h){font-size:clamp(32px,min(15vw,26vh),2
 /* Other remotes on this timer, as "+1": a count, not a control. */
 #rc-others{display:inline-block;margin-left:0.2rem;font-size:clamp(13px,3.2vw,16px);letter-spacing:0.06em;color:var(--c-watch);border:1px solid var(--c-watch);padding:0.15rem 0.4rem;line-height:1.2}
 #rc-others[hidden]{display:none}
+/* Centred over the preview (the status bar is as wide as it, and as a
+   sticky or relative box it holds this), whatever the status on the left
+   and the code on the right take. */
+#rc-drift{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);white-space:nowrap;font-size:clamp(13px,3.2vw,16px);letter-spacing:0.12em;text-transform:uppercase;color:var(--dim)}
+#rc-drift[hidden]{display:none}
+@media(max-width:420px){#rc-drift{letter-spacing:0.06em}#rc-drift .d-word{display:none}}
 .rc-icon-btn{
   background:rgba(128,128,128,0.1);border:1px solid var(--dim);color:var(--fg);cursor:pointer;
   font-size:20px;line-height:1;width:2.4rem;height:2.4rem;padding:0;flex-shrink:0;
@@ -729,6 +775,8 @@ body.op-msg-on #timer-display:has(.disp-h){font-size:clamp(32px,min(15vw,26vh),2
    screen held landscape (a desktop, a tablet, a phone on its side), the
    preview on the left as large as the height allows. */
 #rc-body,#rc-controls{display:flex;flex-direction:column;align-items:center;gap:0.9rem;width:100%}
+/* Rows of buttons as far apart as the buttons in a row: one even grid. */
+#rc-controls{gap:0.5rem}
 #rc-screen{display:contents}
 /* A phone (or tablet) held upright: the status bar and the preview stay
    put at the top, and the buttons scroll up under them. Not held sideways:
@@ -741,7 +789,7 @@ body.op-msg-on #timer-display:has(.disp-h){font-size:clamp(32px,min(15vw,26vh),2
     position:sticky;top:0;z-index:2;background:var(--bg);
     margin:0 -1.5rem;padding:0 1.5rem 0.9rem;
   }
-  #rc-top{position:static}
+  #rc-top{position:relative}
   #rc-body{gap:0} /* the gap is the fixed part's own padding, under the preview */
 }
 /* A narrow phone held sideways: the same, the column's gap taken back. */
@@ -757,7 +805,7 @@ body.op-msg-on #timer-display:has(.disp-h){font-size:clamp(32px,min(15vw,26vh),2
   /* The status bar sits on the preview, as wide as it: the connection over
      its left edge, the code and the QR code over its right. */
   #rc-screen{display:flex;flex-direction:column;gap:0.5rem;flex:1 1 0;min-width:0;max-width:calc((100vh - 6.5rem) * 4 / 3)}
-  #rc-top{position:static;margin:0;padding:0}
+  #rc-top{position:relative;margin:0;padding:0}
   #rc-preview{width:100%;margin:0}
   #rc-controls{flex:0 1 560px;min-width:0}
 }

@@ -3,7 +3,8 @@
 // Loaded by main.js instead of timer.js.
 import { $, pad, fmt, nextUntilMs, codeParam, remoteUrl, kioskUrl, go, copyText, haptic,
   openModal, closeModal, wireBtn, backdropClose, CODE_RE } from './util.js';
-import { parseQueue, parseLength, queueStr, queueRows, toMins } from './queue.js';
+import { parseQueue, parseLength, parseWarn, queueStr, queueRows, toMins, warnStr, warnPoints,
+  scheduleEnd, driftOf, driftParts, driftClass } from './queue.js';
 import { clientLink, LOST_MS } from './transport.js';
 import { qrSvg } from './qr.js';
 import { openQueueWindow } from './queuewin.js';
@@ -26,6 +27,7 @@ $('toolbar').style.display = 'none';
 // elapsed time is the kiosk's, from its snapshots.
 const topBar = $('top-bar'), sessionEl = $('session-timer'), wallClock = $('wall-clock');
 $('rc-preview').prepend(topBar);
+const narrowPad = matchMedia('(max-width:420px)'); // as in tick.css
 topBar.classList.add('in-pad');
 const tickClock = () => { const d = new Date(); wallClock.textContent = `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`; };
 tickClock(); setInterval(tickClock, 250);
@@ -42,6 +44,10 @@ const STATE_COLORS = {
 const ADJ_BTNS = [...document.querySelectorAll('.rc-btn[data-rc^="adj:"]')];
 
 const oldKiosk = snap => !!snap && !('theme' in snap);
+// A kiosk from before 0.5.0 has no warnings of a session's own, and would
+// read "Talk>25!5" as no length at all, dropping the session: it is sent
+// queues without them.
+const noWarnKiosk = snap => !!snap && !('warnBase' in snap);
 function rcApplyState(snap) {
   // Clock mode: the kiosk shows the time of day and nothing of the timer,
   // which runs on behind it; so does the picture of it.
@@ -178,7 +184,8 @@ const rcQueueSend = $('rc-queue-send'), rcQueueInput = $('rc-queue-input');
 let rcQueueDirty = false;
 rcQueueInput.addEventListener('input', () => { rcQueueDirty = true; });
 const sendQueue = () => {
-  haptic(); sendCmd('setQueue:' + rcQueueInput.value.trim());
+  const text = rcQueueInput.value.trim();
+  haptic(); sendCmd('setQueue:' + (noWarnKiosk(model) ? queueStr(parseQueue(text), false) : text));
   rcQueueDirty = false; rcQueueInput.blur();
 };
 rcQueueSend.addEventListener('click', sendQueue);
@@ -191,11 +198,14 @@ $('rc-queue-open').addEventListener('click', () => {
   const len = model.untilTarget ? `[${String(model.untilLabel ?? '').replace(/^\u25B6\s*/, '')}]` : String(toMins(model.totalSecs / 60) || '');
   // A kiosk from before 0.4.2 takes only the queue: the current session's
   // row is shown but can't be changed.
-  openQueueWindow({label: model.customLabel || '', len, fixed: oldKiosk(model)}, model.nextQueue ?? [], ({label, len, queue}) => {
+  const noWarn = noWarnKiosk(model);
+  openQueueWindow({label: model.customLabel || '', len, warn: warnStr(model.sessionWarn, ', '), fixed: oldKiosk(model), noWarn},
+    model.nextQueue ?? [], ({label, len, warn, queue}) => {
     // Only what was edited (the rest is null): the kiosk may have moved on
     // while the window was open, and mustn't be put back as it was.
-    if (label !== null || len !== null) sendCmd('setCurrent:' + JSON.stringify({label, len}));
-    if (queue) { sendCmd('setQueue:' + queueStr(queue)); rcQueueDirty = false; }
+    if (noWarn) warn = null;
+    if (label !== null || len !== null || warn !== null) sendCmd('setCurrent:' + JSON.stringify({label, len, warn}));
+    if (queue) { sendCmd('setQueue:' + queueStr(queue, !noWarn)); rcQueueDirty = false; }
   });
 });
 rcQueueInput.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); sendQueue(); } });
@@ -285,6 +295,10 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeModal
 // and wins — the kiosk was the one out of touch. Except when this pad knows
 // it was itself offline: then the kiosk's timer wins, and the pad adopts it.
 let model = null, modelAt = 0, lastHeardAt = 0, padWasOffline = false, rcHeard = false;
+// When the session on the pad's copy ends: fixed while it runs (from when
+// the kiosk's figure came), so the lateness doesn't wobble by a second.
+const modelEnd = () => model.untilTarget
+  ?? (model.running ? Math.max(Date.now(), modelAt + model.remaining * 1000) : null);
 const kioskLost = () => rcHeard && Date.now() - lastHeardAt >= LOST_MS;
 const modelRemaining = () => !model ? 0
   : model.untilTarget ? Math.round((model.untilTarget - Date.now()) / 1000)
@@ -305,9 +319,15 @@ const localFlags = rem => ({
   started: !!model.running || Number.isFinite(model.elapsed) || !!model.untilTarget,
   full: !model.running && !model.untilTarget && rem === model.totalSecs,
 });
-// The next session taken into the pad's copy, as the kiosk would load it.
+// The next session taken into the pad's copy, as the kiosk would load it,
+// its own warnings with it (only known for a kiosk that sends warnBase).
 const loadLocal = (m, e) => {
   const [h, mm] = (e.at ?? '').split(':').map(Number);
+  if (Array.isArray(m.warnBase)) {
+    const len = e.at ? Math.round((nextUntilMs(h, mm) - Date.now()) / 1000) : e.mins * 60;
+    [m.warn1, m.warn2] = warnPoints(e.warn, m.warnBase, len);
+    m.sessionWarn = e.warn ?? null;
+  }
   return e.at
     ? Object.assign(m, {customLabel: e.label || '', untilTarget: nextUntilMs(h, mm), untilLabel: '▶ ' + e.at, running: true})
     : Object.assign(m, {customLabel: e.label || '', totalSecs: e.mins*60, remaining: e.mins*60, untilTarget: null, untilLabel: ''});
@@ -316,9 +336,14 @@ function localCmd(cmd) {
   if (!model) return;
   rebase();
   const m = model, untilOn = !!m.untilTarget;
+  // The drift before this command: an edit to the queue or the current
+  // session moves the plan with it, as on the kiosk.
+  const endNow = () => scheduleEnd(Date.now(), m.remaining, m.untilTarget, m.nextQueue ?? []);
+  const drift0 = Number.isFinite(m.planEnd) ? endNow() - m.planEnd : null;
   if (cmd === 'toggle' || cmd === 'start' || cmd === 'pause') {
     if (!untilOn) m.running = cmd === 'start' ? true : cmd === 'pause' ? false : !m.running;
-    if (m.running && !Number.isFinite(m.elapsed)) m.elapsed = 0; // a first start begins the session
+    // A first start begins the session, and plans the schedule.
+    if (m.running && !Number.isFinite(m.elapsed)) { m.elapsed = 0; m.planEnd = endNow(); }
   } else if (cmd.startsWith('adj:')) {
     const n = parseInt(cmd.slice(4), 10);
     if (!Number.isFinite(n) || untilOn) { /* nothing to move */ }
@@ -326,7 +351,7 @@ function localCmd(cmd) {
     // Not started: the buttons change the length, as they do on the kiosk.
     else if (m.remaining === m.totalSecs) m.remaining = m.totalSecs = Math.min(999, Math.max(1, Math.round(m.totalSecs/60) + n)) * 60;
   } else if (cmd === 'reset') {
-    Object.assign(m, {running: false, remaining: m.totalSecs, untilTarget: null, untilLabel: '', elapsed: null});
+    Object.assign(m, {running: false, remaining: m.totalSecs, untilTarget: null, untilLabel: '', elapsed: null, planEnd: null});
   } else if (cmd === 'next' && m.nextQueue?.length) {
     const [e, ...rest] = m.nextQueue;
     Object.assign(m, {nextQueue: rest, running: false, uiState: 'next'});
@@ -351,9 +376,17 @@ function localCmd(cmd) {
       // An emptied length ends a countdown to a time, as on the kiosk.
       Object.assign(m, {untilTarget: null, untilLabel: '', running: false, remaining: m.totalSecs});
     }
+    // Its own warnings, and the points they make with the new length.
+    if (Array.isArray(m.warnBase)) {
+      const w = typeof c?.warn === 'string' ? parseWarn(c.warn) : undefined;
+      if (w !== undefined) m.sessionWarn = w;
+      const len = m.untilTarget ? Math.round((m.untilTarget - Date.now()) / 1000) : m.totalSecs;
+      [m.warn1, m.warn2] = warnPoints(m.sessionWarn, m.warnBase, len);
+    }
   } else if (cmd === 'black') {
     m.black = !m.black; // takes effect on the kiosk with the sync when it's back
   }
+  if (drift0 !== null && (cmd.startsWith('setQueue:') || cmd.startsWith('setCurrent:'))) m.planEnd = endNow() - drift0;
   rcRender();
 }
 // Drawn from the copy four times a second, so the count runs smoothly and
@@ -370,6 +403,22 @@ function rcRender() {
     modelAt = Date.now(); rem = modelRemaining();
   }
   rcApplyState({...model, remaining: rem, ...(lost ? {uiState: localUi(rem), ...localFlags(rem)} : {})});
+  // How far the schedule runs late or early, by the kiosk's plan (a kiosk
+  // from before 0.5.0 sends none); only for a queue, as on the kiosk.
+  const d = Number.isFinite(model.planEnd) && (model.nextQueue?.length || model.prevCount)
+    ? driftOf(model.planEnd, Date.now(), rem, modelEnd(), model.nextQueue) : null;
+  // Centred over the preview, in the status bar; on a phone, whose status
+  // bar has no room in the middle, in the preview's top line instead,
+  // between the time since start and the clock, where the kiosk shows it.
+  const driftHome = narrowPad.matches ? topBar : $('rc-top');
+  if ($('rc-drift').parentElement !== driftHome) driftHome.append($('rc-drift'));
+  // The minutes, then the word: a phone has room for the minutes only.
+  const driftEl = $('rc-drift'), parts = d === null ? null : driftParts(d), text = parts?.join('') ?? '';
+  if (driftEl.title !== text) {
+    driftEl.replaceChildren(...(parts ? [parts[0], Object.assign(document.createElement('span'), {className: 'd-word', textContent: parts[1]})] : []));
+    driftEl.className = parts ? driftClass(d) : ''; driftEl.title = text;
+  }
+  driftEl.hidden = !text;
   // Elapsed time since the session started, moved on by the clock like the count.
   sessionEl.textContent = Number.isFinite(model.elapsed) ? fmt(model.elapsed + Math.floor((Date.now() - modelAt) / 1000)) : '00:00';
 }
@@ -381,13 +430,21 @@ function rcOnState(msg) {
   // over (fresh), or to a kiosk that was lost while this pad stayed online.
   if (model && ((msg.fresh && !model.fresh) || (wasLost && !padWasOffline))) {
     rebase();
-    link?.send({type:'sync', snap: model});
+    // The lateness as this pad sees it: its plan is in its own clock, which
+    // the kiosk's may not match (see below).
+    const d = Number.isFinite(model.planEnd) ? driftOf(model.planEnd, Date.now(), model.remaining, modelEnd(), model.nextQueue ?? []) : null;
+    link?.send({type:'sync', snap: {...model, drift: d}});
     lastHeardAt = Date.now(); padWasOffline = false;
     rcSetStatus('conn', 'Connected'); rcRender();
     return; // the kiosk answers with its new state, which is ours
   }
   padWasOffline = false;
   model = msg; modelAt = lastHeardAt = Date.now();
+  // The kiosk's plan is a time by its clock, and a device's clock can be
+  // seconds away from another's: taken as it is, the difference read as
+  // lateness. So the plan is made again here, by this clock, from the
+  // lateness the kiosk sends.
+  if (Number.isFinite(msg.drift)) model.planEnd = scheduleEnd(Date.now(), msg.remaining, modelEnd(), msg.nextQueue ?? []) - msg.drift * 1000;
   rcHeard = true; rcSetStatus('conn', 'Connected'); rcRender();
 }
 // This pad's own connection. Offline, it says so; whatever it does then is

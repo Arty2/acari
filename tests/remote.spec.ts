@@ -522,6 +522,30 @@ test('with the kiosk lost, time running out hands over to the next session on th
 	await expect(page.locator('#rc-queue-display .rc-q-row')).toHaveCount(0);
 });
 
+test('with the kiosk lost, the next session warns at its own points on the pad, and the kiosk gets them back', async ({ page, context }) => {
+	const kiosk = await padWithFakeKiosk(page, context);
+	await kiosk.send(kioskState({ remaining: 3, nextQueue: [{ label: 'QA', mins: 5, warn: [240, null] }], warnBase: [null, 60], sessionWarn: null }));
+	await page.clock.runFor(8_000); // lost, and past zero: QA, 5:00, warns at 4:00
+	await expect(page.locator('#remote-label-display')).toHaveText('QA');
+	await expect(page.locator('#remote-state-display')).toHaveAttribute('style', /--c-run/);
+	await page.clock.runFor(62_000); // under 4:00 left
+	await expect(page.locator('#remote-state-display')).toHaveAttribute('style', /--c-warn/);
+	await kiosk.clear();
+	await kiosk.send(kioskState({ remaining: 300, warnBase: [null, 60] })); // back
+	await page.clock.runFor(500);
+	const sync = (await kiosk.got()).find((m) => m.type === 'sync') as { snap: { sessionWarn: unknown } } | undefined;
+	expect(sync?.snap.sessionWarn).toEqual([240, null]);
+});
+
+test('the pad shows the kiosk\'s lateness, whatever the difference between their clocks', async ({ page, context }) => {
+	const kiosk = await padWithFakeKiosk(page, context);
+	// A plan an hour off by the pad's clock: the kiosk's clock is that far out.
+	const planEnd = await page.evaluate(() => Date.now() + 3_600_000);
+	await kiosk.send(kioskState({ warnBase: [null, 60], planEnd, drift: 200 }));
+	await page.clock.runFor(500);
+	await expect(page.locator('#rc-drift')).toHaveText('+3 min late');
+});
+
 test('when the lost kiosk answers again, the pad sends its timer over, and it wins', async ({ page, context }) => {
 	const kiosk = await padWithFakeKiosk(page, context);
 	await page.clock.runFor(7_000);
@@ -948,6 +972,23 @@ test('when the first kiosk is lost, a read-only kiosk takes over and the remote 
 	await expect(pad.locator('#remote-status-bar')).toHaveText('Connected');
 	await pad.locator('#rc-toggle').click(); // the pad now drives the new kiosk
 	await expect(mirror.locator('#label-text')).toHaveText('PAUSED');
+});
+
+test('a read-only kiosk that takes over keeps the W warnings, not the last session\'s own', async ({ page, context }) => {
+	const code = await hostWithRemote(page, '#mins=5&next=Talk>20!10,3|B>20');
+	const pad = await padFor(context, code);
+	const mirror = await kioskFor(context, code);
+	await pad.locator('#rc-next').click(); // Talk: warnings of its own, at 10 and 3 minutes
+	await together(page, 2_000);
+	await page.close();
+	await together(mirror, 10_000); // the takeover
+	await expect(mirror.locator('body')).not.toHaveClass(/mirror/);
+	await pad.locator('#rc-next').click(); // B: none of its own, so the automatic 5 minutes
+	await pad.locator('#rc-toggle').click();
+	await together(mirror, 1_000);
+	await mirror.clock.fastForward(10 * 60_000); // about 9:59 left
+	await mirror.clock.runFor(100);
+	await expect(mirror.locator('#timer-display')).toHaveClass(/s-run/);
 });
 
 test('the remote window can join another timer as a kiosk', async ({ page, context }) => {

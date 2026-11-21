@@ -1,4 +1,4 @@
-import { test, expect, open, digits, menu, visit, settle } from './fixtures';
+import { test, expect, open, digits, menu, visit, settle, together } from './fixtures';
 
 // Queue notation: sessions separated by "|", each "name>length": minutes
 // ("Break>5", "Break>5:00") or a time of day in brackets ("Wrap>[23:30]");
@@ -232,17 +232,21 @@ test('the queue window ends with an empty row; typing in it makes a session and 
 	await expect(page.locator('.sq-queued')).toHaveText(['Break 05:00', 'QA 10:00']); // a name alone gets 10 minutes
 });
 
-test('the name and length fields span the width of the buttons; handle and × sit in the side padding; the headings start with the fields', async ({ page }) => {
+test('the name, length and warnings fields span the width of the buttons; handle and × sit in the side padding; the headings start with the fields', async ({ page }) => {
 	await open(page, '#mins=20' + q('Break>5'));
 	await page.keyboard.press('n');
 	const box = async (sel: string) => (await page.locator(sel).first().boundingBox())!;
-	const [curName, curLen, name, len, cancel, ok, handle, del] = await Promise.all(
-		['#queue-current-label', '#queue-current-len', '#queue-list .qr-label', '#queue-list .qr-mins', '#next-cancel', '#next-set', '#queue-list .qr-handle', '#queue-list .qr-del'].map(box)
+	const [curName, curLen, curWarn, name, len, warn, cancel, ok, handle, del] = await Promise.all(
+		['#queue-current-label', '#queue-current-len', '#queue-current-warn', '#queue-list .qr-label', '#queue-list .qr-mins', '#queue-list .qr-warn',
+			'#next-cancel', '#next-set', '#queue-list .qr-handle', '#queue-list .qr-del'].map(box)
 	);
 	for (const n of [curName, name]) expect(Math.abs(n.x - cancel.x)).toBeLessThan(1);
-	for (const l of [curLen, len]) expect(Math.abs(l.x + l.width - (ok.x + ok.width))).toBeLessThan(1);
+	for (const w of [curWarn, warn]) expect(Math.abs(w.x + w.width - (ok.x + ok.width))).toBeLessThan(1);
+	// Length and warnings in the same columns, above and below.
+	expect(Math.abs(curLen.x - len.x)).toBeLessThan(1);
+	expect(Math.abs(curWarn.x - warn.x)).toBeLessThan(1);
 	expect(handle.x + handle.width).toBeLessThanOrEqual(name.x);
-	expect(del.x).toBeGreaterThanOrEqual(len.x + len.width);
+	expect(del.x).toBeGreaterThanOrEqual(warn.x + warn.width);
 	const modal = await box('#next-modal .modal-box');
 	expect(handle.x).toBeGreaterThanOrEqual(modal.x);
 	expect(del.x + del.width).toBeLessThanOrEqual(modal.x + modal.width);
@@ -362,3 +366,219 @@ test('text dragged from one field to another moves no row', async ({ page }) => 
 	const names = await page.locator('#queue-list .qr-row:not(.qr-ghost) .qr-label').evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value));
 	expect(names).toEqual(['A', 'B', 'C']);
 });
+
+// A session's own warnings: "!" after its length, written as lengths are,
+// minutes or minutes:seconds; the first, then the second after a comma.
+test('a session\'s own warnings are written after "!", shown in the window, and written back the same', async ({ page, context }) => {
+	await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+	await open(page, '#mins=20' + q('Talk>45!5,1|Break>5|Panel>[10:30]!,0:30|Typo>5!x'), '2026-11-14T10:12:00');
+	await page.keyboard.press('n');
+	const warns = await page.locator('#queue-list .qr-row:not(.qr-ghost) .qr-warn').evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value));
+	expect(warns).toEqual(['5, 1', '', ', 0:30', '']); // a typo costs the warnings, not the session
+	await page.locator('#next-cancel').click();
+	await menu(page);
+	await page.locator('#btn-share').click();
+	const url = await page.evaluate(() => navigator.clipboard.readText());
+	expect(new URLSearchParams(new URL(url).hash.slice(1)).get('next')).toBe('Talk>45!5,1|Break>5|Panel>[10:30]!,0:30|Typo>5');
+});
+
+test('a queued session warns at its own points; the one after it, at those set with W', async ({ page }) => {
+	await open(page, '#mins=1' + q('Talk>20!3,0:30|Break>20'));
+	await page.keyboard.press('Space');
+	await page.clock.fastForward(61_000); // Talk loads and starts
+	await page.clock.runFor(100);
+	await expect(page.locator('#session-label')).toHaveText('Talk');
+	await page.clock.fastForward(15 * 60_000 + 1_000); // 4:59 left: past the automatic 5 minutes
+	await page.clock.runFor(100);
+	await expect(digits(page)).toHaveClass(/s-run/);
+	await page.clock.fastForward(2 * 60_000); // 2:59 left
+	await page.clock.runFor(100);
+	await expect(digits(page)).toHaveClass(/s-warn\b/);
+	await page.clock.fastForward(2 * 60_000); // 0:59 left: past the usual second warning
+	await page.clock.runFor(100);
+	await expect(digits(page)).toHaveClass(/s-warn\b/);
+	await page.clock.fastForward(30_000); // 0:29 left
+	await page.clock.runFor(100);
+	await expect(digits(page)).toHaveClass(/s-warn2/);
+	await page.clock.fastForward(30_000); // Break loads and starts
+	await page.clock.runFor(100);
+	await expect(page.locator('#session-label')).toHaveText('Break');
+	await page.clock.fastForward(15 * 60_000 + 1_000); // 4:59 left
+	await page.clock.runFor(100);
+	await expect(digits(page)).toHaveClass(/s-warn\b/);
+});
+
+test('the current session\'s warnings are set in the queue window; ones that can\'t be read are outlined, and OK waits', async ({ page }) => {
+	await open(page, '#mins=20');
+	await page.keyboard.press('n');
+	const warn = page.locator('#queue-current-warn');
+	await expect(warn).toHaveValue('');
+	await warn.fill('7 min');
+	await warn.press('Enter');
+	await expect(page.locator('#next-modal')).toHaveClass(/open/);
+	await expect(warn).toHaveClass(/bad/);
+	await warn.fill('7, 0');
+	await warn.press('Enter');
+	await expect(page.locator('#next-modal')).not.toHaveClass(/open/);
+	await page.keyboard.press('Space');
+	await page.clock.fastForward(12 * 60_000 + 1_000); // 7:59 left
+	await page.clock.runFor(100);
+	await expect(digits(page)).toHaveClass(/s-run/);
+	await page.clock.fastForward(60_000); // 6:59 left
+	await page.clock.runFor(100);
+	await expect(digits(page)).toHaveClass(/s-warn\b/);
+	await page.clock.fastForward(6 * 60_000); // 0:59 left; the second is off
+	await page.clock.runFor(100);
+	await expect(digits(page)).toHaveClass(/s-warn\b/);
+	await page.keyboard.press('n');
+	await expect(warn).toHaveValue('7, 0');
+});
+
+test('a remote pad sends warnings with the queue, and shows them in its queue window', async ({ page, context }) => {
+	await open(page, '#mins=20');
+	await menu(page);
+	await page.locator('#btn-remote').click();
+	const code = (await page.locator('#remote-code-display').inputValue()).trim();
+	const pad = await context.newPage();
+	await visit(pad, '/#remote=' + code);
+	await pad.clock.runFor(200);
+	const box = pad.locator('#rc-queue-input');
+	await box.fill('Talk>20!3|Break>5');
+	await box.press('Enter');
+	await page.clock.runFor(200);
+	await pad.clock.runFor(200);
+	await expect(box).toHaveValue('Talk>20!3|Break>5'); // back from the kiosk as it was sent
+	await pad.locator('#rc-queue-open').click();
+	await expect(pad.locator('#queue-list .qr-row').first().locator('.qr-warn')).toHaveValue('3');
+	await expect(pad.locator('#queue-current-warn')).toHaveValue('');
+	await pad.locator('#next-cancel').click();
+});
+
+// Running late or early: the schedule's projected end against the one planned
+// when the first session started. Edits move the plan; pauses, overtime and
+// leaving early move the schedule.
+test('the top line says how late or early the schedule runs; edits to it don\'t count; not in kiosk mode', async ({ page }) => {
+	const drift = page.locator('#drift');
+	await page.addInitScript(() => localStorage.setItem('tick_prefs', '{"nextQueue":[]}')); // no queue at all
+	await open(page, '#mins=5');
+	await page.keyboard.press('Space');
+	await page.clock.runFor(1_100);
+	await expect(drift).toBeHidden(); // one session, no schedule: its overtime says it all
+	await open(page, '#mins=5' + q('B>5|C>5'));
+	await expect(drift).toBeHidden(); // not started: nothing planned
+	await page.keyboard.press('Space');
+	await page.clock.runFor(1_100);
+	await expect(drift).toBeHidden(); // less than a minute either way says nothing
+	await page.keyboard.press('Space'); // pause for two minutes
+	await page.clock.fastForward(120_000);
+	await page.clock.runFor(100);
+	await expect(drift).toHaveText('+2 min late'); // whole minutes, rounded down
+	await expect(drift).toHaveClass('late');
+	await page.keyboard.press('n'); // a session added is a new plan, not lateness
+	await page.locator('#queue-list .qr-ghost .qr-label').fill('D');
+	await page.locator('#next-set').click();
+	await page.clock.runFor(1_000);
+	await expect(drift).toHaveText('+2 min late');
+	await page.keyboard.press('Control+Enter'); // B now, with about 5 minutes of A unused
+	await page.keyboard.press('Space');
+	await page.clock.runFor(1_000);
+	await expect(drift).toHaveText('\u22122 min early'); // 2:59
+	await expect(drift).toHaveClass('early');
+	await page.keyboard.press('PageUp'); // kiosk mode: the audience's screen
+	await expect(drift).toBeHidden();
+	await page.keyboard.press('PageUp');
+	await page.keyboard.press('End'); // reset: the plan goes too
+	await expect(drift).toBeHidden();
+});
+
+test('a remote pad shows how late or early the schedule runs, by the kiosk\'s plan', async ({ page, context }) => {
+	await open(page, '#mins=5' + q('B>5'));
+	await menu(page);
+	await page.locator('#btn-remote').click();
+	const code = (await page.locator('#remote-code-display').inputValue()).trim();
+	const pad = await context.newPage();
+	await visit(pad, '/#remote=' + code);
+	await pad.clock.runFor(200);
+	await expect(pad.locator('#rc-drift')).toBeHidden();
+	await pad.locator('#rc-toggle').click(); // start
+	await page.clock.runFor(500);
+	await pad.clock.runFor(500);
+	await expect(pad.locator('#rc-drift')).toBeHidden(); // under a minute
+	await pad.locator('#rc-toggle').click(); // pause
+	await together(pad, 65_000);
+	await expect(pad.locator('#rc-drift')).toHaveText('+1 min late');
+	await expect(pad.locator('#rc-drift')).toHaveClass('late');
+});
+
+test('Prev puts the current session back in the queue with its own warnings', async ({ page }) => {
+	await open(page, '#mins=5' + q('A>20!3'));
+	await page.keyboard.press('Control+Enter'); // A, warning at 3 minutes
+	await menu(page);
+	await page.locator('#btn-q-prev').click(); // back to the 5 minutes; A first in the queue again
+	await page.keyboard.press('Escape');
+	await page.keyboard.press('n');
+	await expect(page.locator('#queue-current-warn')).toHaveValue('');
+	await expect(page.locator('#queue-list .qr-row').first().locator('.qr-warn')).toHaveValue('3');
+});
+
+test('once the timer starts, the version fades and the lateness takes its place in the middle of the top line', async ({ page }) => {
+	await open(page, '#mins=5' + q('B>5'));
+	const version = page.locator('#app-version');
+	await expect(version).toHaveCSS('opacity', '1');
+	await page.keyboard.press('Space');
+	await page.clock.runFor(1_100);
+	await expect(version).toHaveCSS('opacity', '0');
+	await page.keyboard.press('Space'); // a pause, to be a minute late and show it
+	await page.clock.fastForward(61_000);
+	await page.clock.runFor(1_100);
+	await expect(page.locator('#drift')).toHaveText('+1 min late');
+	const [v, d] = await Promise.all([version, page.locator('#drift')].map(async (l) => (await l.boundingBox())!));
+	expect(Math.abs(v.x + v.width / 2 - (d.x + d.width / 2))).toBeLessThan(1); // both centred on the screen
+	await page.keyboard.press('End');
+	await expect(version).toHaveCSS('opacity', '1');
+});
+
+test('a time of day still queued once it has passed doesn\'t make the schedule a day late', async ({ page }) => {
+	await open(page, '#mins=30' + q('Panel>[14:30]'), '2026-11-14T14:00:00');
+	await page.keyboard.press('Space'); // planned to end at 14:30
+	await page.clock.fastForward(60_000);
+	await page.keyboard.press('Space'); // paused at 14:01 with 29 minutes left
+	await page.clock.fastForward(31 * 60_000); // 14:32: [14:30] is behind us, still queued
+	await page.clock.runFor(1_100);
+	await expect(page.locator('#drift')).toHaveText(/^\+3[01] min late$/); // ends 15:01, not tomorrow
+});
+
+test('a time of day set in the queue window with new sessions starts no lateness', async ({ page }) => {
+	await open(page, '#mins=20' + q('A>5'));
+	await page.keyboard.press('n');
+	await page.locator('#queue-current-len').fill('14:30'); // starts the countdown, and the plan
+	await page.locator('#queue-list .qr-ghost .qr-label').fill('B');
+	await page.locator('#queue-list .qr-row').nth(1).locator('.qr-mins').fill('25');
+	await page.locator('#next-set').click();
+	await page.clock.runFor(1_100);
+	await expect(digits(page)).toHaveText(/^4H\s?17:5\d$/); // to 14:30
+	await expect(page.locator('#drift')).toBeHidden(); // B is in the plan, not late
+});
+
+for (const [width, height, inside] of [[1280, 720, false], [390, 844, true]] as const) {
+	test(`on a ${width} px pad the lateness is centred over the preview${inside ? ', in its top line' : ''}`, async ({ page, context }) => {
+		await open(page, '#mins=5' + q('B>5'));
+		await menu(page);
+		await page.locator('#btn-remote').click();
+		const code = (await page.locator('#remote-code-display').inputValue()).trim();
+		const pad = await context.newPage();
+		await pad.setViewportSize({ width, height });
+		await visit(pad, '/#remote=' + code);
+		await pad.clock.runFor(200);
+		await pad.locator('#rc-toggle').click();
+		await together(pad, 1_000);
+		await pad.locator('#rc-toggle').click(); // paused a minute
+		await together(pad, 61_000);
+		const drift = pad.locator('#rc-drift');
+		await expect(drift).toHaveText('+1 min late');
+		await (inside ? expect(drift.locator('.d-word')).toBeHidden() : expect(drift.locator('.d-word')).toBeVisible()); // a phone: the minutes only
+		const [d, p] = await Promise.all([drift, pad.locator('#rc-preview')].map(async (l) => (await l.boundingBox())!));
+		expect(Math.abs(d.x + d.width / 2 - (p.x + p.width / 2))).toBeLessThan(1.5);
+		expect(d.y + d.height <= p.y).toBe(!inside); // above the frame, or within it
+	});
+}

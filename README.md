@@ -34,6 +34,8 @@ Open [acari.vercel.app](https://acari.vercel.app) in a browser. Nothing else is 
 - It can make a link that opens the same timer on another device.
 - It can be installed, and it works offline.
 - It has a dark theme and a light theme.
+- The time can be made larger or smaller, and the parts around it hidden. See [Display](#display).
+- It can be put over a live stream, with no background. See [Over a live stream](#over-a-live-stream).
 
 ![The same timer in the light theme](./screenshots/ticker-screenshot_02.png)
 
@@ -43,7 +45,7 @@ Open [acari.vercel.app](https://acari.vercel.app) in a browser. Nothing else is 
 
 ```
 ┌─────────────────────────────────────────────────────┐
-│  00:00 (since start)   v0.4.5   HH:MM:SS (clock)    │
+│  00:00 (since start)    v0.5.0     HH:MM:SS (clock) │
 │                                                     │
 │              STATUS                                 │
 │              25:00                                  │
@@ -56,7 +58,8 @@ Open [acari.vercel.app](https://acari.vercel.app) in a browser. Nothing else is 
 ```
 
 - The top left shows how long the session has been running. It is hidden in clock mode.
-- The top middle shows the version number. It is hidden in kiosk mode. When a new version has downloaded and is waiting, it shows both, for example `v0.4.1 > 0.4.2`.
+- The top middle shows the version number. It is hidden in kiosk mode. When a new version has downloaded and is waiting, it shows both, for example `v0.4.1 > 0.4.2`. The version fades out when the timer starts, and comes back when it is reset.
+- In its place, while the timer runs and there is a queue, is how late or early the queue is running, for example `+3 MIN LATE`. See [Running late or early](#running-late-or-early). It is hidden in kiosk mode, in clock mode and in an overlay.
 - The top right shows the time of day.
 - The **?** button (bottom left) opens the manual.
 - The **⋮** button (bottom right) opens the menu.
@@ -88,6 +91,7 @@ Open [acari.vercel.app](https://acari.vercel.app) in a browser. Nothing else is 
 | `Ctrl+↑`, `Ctrl+↓` | Loads the previous or the next preset. |
 | `N` | Opens the queue. |
 | `W` | Opens the warnings. |
+| `D` | Opens the display settings. |
 | `Delete` or `Backspace` | Changes the name of the session. `Enter` saves it. |
 | `` ` `` | Rings the bell. |
 | `Insert` | Turns the bell at the end on or off. |
@@ -113,6 +117,7 @@ The menu has these buttons:
 - **theme** changes between the dark and the light theme.
 - **black** covers the screen in its background colour, as **Black** on a remote pad does. In the light theme it reads **white**. It is lit while the screen is covered. When the screen is covered from this menu, the menu button stays above the cover, so the cover can be taken off the same way.
 - **sound** turns the bell at the end on or off.
+- **display** opens the display settings. See [Display](#display).
 - **install** adds Acari to the device as an app.
 - **share** makes a link to the timer. See [Links that set up the timer](#links-that-set-up-the-timer).
 - **remote** starts remote control. See [Remote control](#remote-control).
@@ -126,8 +131,8 @@ In clock mode, **reset** and **start** do not work.
 
 The queue is a list of sessions. They run one after another. To open the queue window, press `N`, choose **queue** in the menu, or click the list under the timer.
 
-- The first row is the **current session**. This is the session on the screen. It has a name and a length.
-- Under it are the **next sessions**. Each one has a name and a length.
+- The first row is the **current session**. This is the session on the screen. It has a name, a length, and its own warnings.
+- Under it are the **next sessions**. Each one has a name, a length, and its own warnings. See [Warnings for one session](#warnings-for-one-session).
 - A length is a number of minutes, such as `25`. It can also be a time of day, such as `14:30`. Then the session counts down to that time. See [Target time](#target-time).
 - The last row is empty and dimmed. Typing into it adds a session, and a new empty row appears under it. A name with no length gets 10 minutes. An empty row is left out.
 - **×** removes a session. Dragging a row moves it. On a touch screen, a row is dragged by its handle **⠿**. A swipe anywhere else scrolls the list.
@@ -148,11 +153,13 @@ A queue can also be written as text, for example in a link or in the queue box o
 | `Wrap>[14:30]` | A session called Wrap that counts down to 14:30. This is the next 14:30, which may be tomorrow. |
 | `25` | A 25-minute session with no name |
 | `[14:30]` | A countdown to 14:30 with no name |
+| `Talk>45!5,1` | A 45-minute session called Talk that warns 5 minutes and 1 minute before the end. See [Warnings for one session](#warnings-for-one-session). |
 
 For example: `Break>5:00|Q&A>15|Wrap>[23:30]`.
 
 - In text, a time of day goes in brackets, because `5:00` means five minutes. In the queue window, the brackets are not needed.
 - Names can contain commas, colons and `@`. A `|` in a name is written `\|`.
+- A session's own warnings follow a `!`, written as in the queue window but without spaces: `!5,1`, `!5`, `!,0:30`. Warnings that cannot be read are left out, and the session is kept.
 - Lengths are whole minutes. `7:40` counts as 8 minutes.
 
 The list under the timer shows the sessions like this:
@@ -165,6 +172,24 @@ The list under the timer shows the sessions like this:
 ```
 
 The triangles stand in one column in the middle of the screen. The names end at the triangles, and the times start from them. Only the next three sessions are listed. `…` under them means that there are more. A session that counts down to a time of day shows a triangle with a bar, the time left, and the time in brackets.
+
+### Running late or early
+
+When the first session starts, Acari works out when the whole queue should end: the current session, then every session after it. From then on, the top line says how far the queue is from that plan:
+
+| Shown | Meaning |
+|---|---|
+| `+3 MIN LATE` (orange) | The queue will end at least 3 minutes after the plan |
+| `−1 MIN EARLY` (green) | The queue will end at least 1 minute before the plan |
+| (nothing) | Less than a minute either way |
+
+It counts whole minutes, rounded down: 3 minutes and 50 seconds late shows `+3 MIN LATE`. A queue is never kept to the second, so less than a minute is not shown.
+
+- Pausing, overtime, added minutes, and a loaded session waiting to be started make the queue later. Moving on to the next session before the time is up makes it earlier.
+- Changing the queue, or the length of the current session, changes the plan too. So adding a session does not make the queue late. **Prev** does not change it either.
+- A session that counts down to a time of day ends at that time. Sessions after it are planned from it, so time lost before it is made up there.
+- It is shown only when there is a queue, or there were sessions before this one. It is hidden in kiosk mode and in an overlay, so the audience does not see it. A remote pad shows it in its top bar.
+- **reset** and `End` drop the plan, and the next start makes a new one. `Enter` starts again at once, with a new plan.
 
 ---
 
@@ -193,6 +218,20 @@ The timer changes colour at two points before the end:
 
 `W` changes these points. They are set in seconds. A point set to `0` is turned off. If the box for the first warning is empty, it goes back to 2 or 5 minutes.
 
+### Warnings for one session
+
+A session in the queue can have warnings of its own. They are typed into the **warn** box of its row in the queue window, and the current session has one too. They are written in minutes, like a length:
+
+| Typed | Meaning |
+|---|---|
+| `5, 1` | The first warning 5 minutes before the end, the second 1 minute before |
+| `5` | The first warning 5 minutes before the end. The second is as `W` sets it. |
+| `, 0:30` | The second warning 30 seconds before the end. The first is as `W` sets it. |
+| `3, 0` | The first warning 3 minutes before the end, and no second warning |
+| (empty) | Both as `W` sets them |
+
+A session's own warnings last while it is on the screen. The next session warns at its own points, or as `W` sets. Warnings that cannot be read are outlined in red, and the window stays open until they are fixed. The longest warning is 120 minutes.
+
 ---
 
 ## Remote control
@@ -217,7 +256,7 @@ The code is in a box. Typing another code and pressing `Enter` makes this screen
 
 ### The remote pad
 
-The top bar of the remote pad shows the connection, the code of the timer, and a small QR code. Typing another code into the bar and pressing `Enter` switches the remote pad to that timer.
+The top bar of the remote pad shows the connection, how late or early the queue is running (centred over the picture of the kiosk), the code of the timer, and a small QR code. On a phone, the top bar has no room for it, so it is in the picture's own top line, between the time since start and the clock, without the word: `+3 MIN` in orange, or `−1 MIN` in green. See [Running late or early](#running-late-or-early). Typing another code into the bar and pressing `Enter` switches the remote pad to that timer.
 
 Under the top bar is a small picture of the kiosk, in a frame shaped like a screen (4:3). It shows the same things as the kiosk:
 
@@ -296,6 +335,9 @@ A link to Acari can carry settings after a `#`. The settings are used for that v
 | `next` | `Break>5\|QA>[14:30]` | The queue, written as in [Writing a queue](#writing-a-queue). |
 | `theme` | `dark` or `light` | The theme. |
 | `sound` | `0` or `1` | The bell at the end: off or on. |
+| `size` | `50`–`200` | The size of the time, in percent. See [Display](#display). |
+| `hide` | `top`, `status`, `name`, `queue` | Parts to hide, separated by commas. See [Display](#display). |
+| `overlay` | `1` | A page with no background, for a live stream. See [Over a live stream](#over-a-live-stream). |
 | `remote` | a six-letter code | Opens a remote pad for that code. The **remote** button makes these links. |
 | `kiosk` | a six-letter code | Opens a screen for that code. It is read only if another kiosk has the timer. If none does, it takes the timer over. The small QR code on a remote pad makes these links. |
 
@@ -306,6 +348,30 @@ https://acari.vercel.app/#mins=25&label=Keynote&next=Break>5|QA>10&theme=dark&so
 ```
 
 The **share** button makes a link like this for the timer as it is now. It opens the device's own share window, so the link can be sent with any app. In a browser with no share window, the link is copied instead.
+
+---
+
+## Display
+
+`D`, or **display** in the menu, opens the display settings. They change how this screen shows the timer. Each screen has its own, so a kiosk and a read-only screen can look different.
+
+- **Size of the time** makes the time smaller or larger, from 50% to 200%. The time always stays inside the width of the screen, so a larger size helps most when the parts around it are hidden.
+- **Show** has a box for each part around the time: the top line, the word above the time (PAUSED, OVERTIME and the hints), the session's name, and the queue. A part whose box is empty is hidden. With all four hidden, only the time is left.
+
+The changes show at once. **Save** keeps them in the browser. **Cancel** puts them back as they were.
+
+In a link, `size=150` sets the size, and `hide=top,queue` hides parts. A link's settings are used for that visit only. **share** puts them in the link when they are not as usual.
+
+### Over a live stream
+
+Streaming programs, such as OBS, can show a web page over the video. `overlay=1` in a link makes Acari fit for that:
+
+- The page has no background, so the video shows around the time.
+- The **?** and **⋮** buttons, the hints, the version number and how late or early the queue runs are hidden. The menu does not open by itself. `Tab` still opens it.
+- The time has a soft shadow, and the dim greys are lighter, so they can be read over any picture.
+- **Black** hides the time, as it cannot cover the video.
+
+For example: `https://acari.vercel.app/#mins=25&overlay=1&hide=top,status`. The timer can then be controlled from a remote pad.
 
 ---
 
@@ -412,7 +478,10 @@ The version number is written in `<meta name="version">` in `app/index.html`. Th
 | `app/index.html` | The page: every screen and window, and the manual |
 | `app/tick.css` | How it looks |
 | `app/js/main.js` | Starts the page as a timer or as a remote pad |
-| `app/js/timer.js` | The timer, its menu and windows, and the kiosk's side of remote control |
+| `app/js/timer.js` | The timer: the count, the screen, the menu and its windows, and the keys and gestures |
+| `app/js/state.js` | What the timer holds, and the settings from the link and the browser that set it up |
+| `app/js/sound.js` | The bells, made by the program |
+| `app/js/remote.js` | The kiosk's side of remote control |
 | `app/js/pad.js` | The remote pad |
 | `app/js/queuewin.js` | The queue window, shared by the timer and the remote pad |
 | `app/js/transport.js` | How kiosks and remote pads talk to each other |

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="version" content="0.4.5">
+<meta name="version" content="0.5.0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
 <meta name="theme-color" content="#0a0a0a">
 <meta name="mobile-web-app-capable" content="yes">
@@ -40,6 +40,8 @@
 <div id="swipe-hint"></div>
 <div id="top-bar">
   <div id="session-timer">00:00</div>
+  <!-- How far the schedule runs late or early: "+3 min late". -->
+  <div id="drift" hidden></div>
   <div id="app-version"></div>
   <div id="kiosk-tag"></div>
   <div id="wall-clock"></div>
@@ -70,6 +72,7 @@
     <!-- Out of the menu for now; W still opens the warnings. -->
     <button class="tb-btn" id="btn-warn" hidden>warn</button>
     <button class="tb-btn" id="btn-sound" aria-pressed="false"><span class="ico ico-bell-off" aria-hidden="true"></span><span class="lbl">sound</span></button>
+    <button class="tb-btn" id="btn-display">display</button>
   </div>
   <!-- The last row, on a line of its own and only as wide as it needs:
        install apart, then share beside remote and kiosk. -->
@@ -94,12 +97,13 @@
     <div class="modal-title">Queue</div>
     <div>
       <label class="qw-head" for="queue-current-label">Current session</label>
-      <!-- Its name, and its length: minutes, or HH:MM to count down to a time
-           of day. Laid out as a queue row, so its fields line up with the
-           ones below. -->
+      <!-- Its name; its length: minutes, or HH:MM to count down to a time
+           of day; and its own warnings. Laid out as a queue row, so its
+           fields line up with the ones below. -->
       <div class="qr-row qw-current">
         <input type="text" id="queue-current-label" class="modal-input qw-name" placeholder="Name" maxlength="32" aria-label="Current session's name">
         <input type="text" id="queue-current-len" class="modal-input qw-len" placeholder="min" autocomplete="off" spellcheck="false" title="Minutes, or HH:MM for a time of day" aria-label="Current session's length">
+        <input type="text" id="queue-current-warn" class="modal-input qw-warn" placeholder="warn" autocomplete="off" spellcheck="false" aria-label="Current session's warnings">
       </div>
     </div>
     <div class="qw-next">
@@ -131,23 +135,44 @@
 <div id="warn-modal" class="modal-overlay">
   <div class="modal-box">
     <div class="modal-title">Warning thresholds</div>
+    <!-- Seconds before the end. The placeholders say what an empty box
+         does: the first warning chooses its own time, the second is off. -->
     <div class="modal-row">
       <div style="flex:1">
-        <label>First warning (sec)</label>
+        <label for="warn1-input">First (sec)</label>
         <input type="number" id="warn1-input" class="modal-input" min="0" max="7200" placeholder="auto">
       </div>
       <div style="flex:1">
-        <label>Second warning (sec)</label>
-        <input type="number" id="warn2-input" class="modal-input" min="0" max="7200" placeholder="60">
+        <label for="warn2-input">Second (sec)</label>
+        <input type="number" id="warn2-input" class="modal-input" min="0" max="7200" placeholder="off">
       </div>
-    </div>
-    <div style="font-size:11px;color:var(--dim);text-align:center;letter-spacing:0.08em">
-      e.g. 300 = 5 min &nbsp;&#xB7;&nbsp; 60 = 1 min &nbsp;&#xB7;&nbsp; 0 = off<br>
-      First warning left empty: 2 min, or 5 min for sessions over 10 min
     </div>
     <div class="modal-actions">
       <button class="modal-btn" id="warn-cancel">Cancel</button>
       <button class="modal-btn primary-next" id="warn-save">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- How this screen shows the timer: the counter's size, and the parts
+     around it. Changes show at once; Cancel puts them back. -->
+<div id="display-modal" class="modal-overlay">
+  <div class="modal-box">
+    <div class="modal-title">Display</div>
+    <div>
+      <label for="display-size">Size of the time: <output id="display-size-out" for="display-size">100%</output></label>
+      <input type="range" id="display-size" min="50" max="200" step="10" value="100">
+    </div>
+    <fieldset class="display-show">
+      <legend>Show</legend>
+      <label><input type="checkbox" data-part="top" checked> The top line</label>
+      <label><input type="checkbox" data-part="status" checked> PAUSED, OVERTIME and hints</label>
+      <label><input type="checkbox" data-part="name" checked> The session's name</label>
+      <label><input type="checkbox" data-part="queue" checked> The queue</label>
+    </fieldset>
+    <div class="modal-actions">
+      <button class="modal-btn" id="display-cancel">Cancel</button>
+      <button class="modal-btn primary-next" id="display-save">Save</button>
     </div>
   </div>
 </div>
@@ -176,7 +201,7 @@
       <li><kbd>Ctrl+Enter</kbd> loads the next session now. It waits until it is started.</li>
       <li><kbd>&#x2191;</kbd> adds 10 minutes. <kbd>&#x2193;</kbd> takes away 5. <kbd>&#x2190;</kbd> adds 1. <kbd>&#x2192;</kbd> takes away 1.</li>
       <li><kbd>Ctrl+&#x2191;</kbd> and <kbd>Ctrl+&#x2193;</kbd> load the previous or the next preset.</li>
-      <li><kbd>N</kbd> opens the queue. <kbd>W</kbd> opens the warnings.</li>
+      <li><kbd>N</kbd> opens the queue. <kbd>W</kbd> opens the warnings. <kbd>D</kbd> opens the display settings.</li>
       <li><kbd>Delete</kbd> or <kbd>Backspace</kbd> changes the name of the session.</li>
       <li><kbd>`</kbd> rings the bell. <kbd>Insert</kbd> turns the bell at the end on or off. Holding the <strong>sound</strong> button for one second rings the theater bells.</li>
       <li><kbd>Page Up</kbd> turns kiosk mode on or off. <kbd>Page Down</kbd> changes the theme.</li>
@@ -203,6 +228,12 @@
       <li>At the <strong>first warning</strong>, the numbers turn orange. It comes 2 minutes before the end. For a session longer than 10 minutes, it comes 5 minutes before the end. A number typed in its box is used instead. An empty box goes back to 2 or 5 minutes.</li>
       <li>At the <strong>second warning</strong>, the numbers also flash. At first this is 60 seconds (1 minute) before the end.</li>
       <li>A warning set to 0 is turned off. The settings are saved.</li>
+      <li>A session in the queue can have warnings of its own, in the <strong>warn</strong> box of the queue window. <code>5, 1</code> warns 5 minutes and 1 minute before the end. <code>0:30</code> is 30 seconds. One number sets the first warning only; <code>, 1</code> sets the second only. A session with an empty box warns as <kbd>W</kbd> sets.</li>
+    </ul>
+    <h2>Display</h2>
+    <ul>
+      <li><kbd>D</kbd> or <strong>display</strong> in the menu sets the size of the time, from 50% to 200%, and which parts around it show: the top line, PAUSED and the hints, the session's name, the queue. <strong>Save</strong> keeps them for this screen.</li>
+      <li>In a link: <code>size=150</code>, <code>hide=top,queue</code>. <code>overlay=1</code> takes the background away, for a streaming program such as OBS; <kbd>Tab</kbd> still opens the menu.</li>
     </ul>
     <h2>Kiosk mode</h2>
     <ul>
@@ -220,13 +251,19 @@
     <ul>
       <li>The queue is a list of sessions. They run one after another. When a session ends, the next one starts by itself. <kbd>Ctrl+Enter</kbd> loads it sooner.</li>
       <li>The <strong>queue</strong> button, the list under the timer, or <kbd>N</kbd> opens the queue window.</li>
-      <li>The first row of the window is the <strong>current session</strong>: the one on the screen. It has a name and a length.</li>
-      <li>Under it are the <strong>next sessions</strong>. Each one has a name and a length. A length is a number of minutes, such as <code>25</code>. It can also be a time of day, such as <code>14:30</code>. Then the session counts down to that time.</li>
+      <li>The first row of the window is the <strong>current session</strong>: the one on the screen. It has a name, a length and its own warnings.</li>
+      <li>Under it are the <strong>next sessions</strong>. Each one has a name, a length and its own warnings. See <strong>Warnings</strong>. A length is a number of minutes, such as <code>25</code>. It can also be a time of day, such as <code>14:30</code>. Then the session counts down to that time.</li>
       <li>The last row is empty. Typing into it adds a session, and a new empty row appears. A name with no length gets 10 minutes.</li>
       <li><strong>&#xD7;</strong> removes a session. Dragging a row moves it. On a touch screen, the row is dragged by its handle. <strong>OK</strong> saves the changes.</li>
-      <li>A length that cannot be read is outlined in red. The window stays open until it is fixed.</li>
+      <li>A length or warnings that cannot be read are outlined in red. The window stays open until they are fixed.</li>
       <li>The list under the timer shows the next three sessions. <strong>&#x2026;</strong> means that there are more. Each row shows a name, a triangle and a length. A session that counts down to a time of day shows a triangle with a bar, the time left, and the time in brackets.</li>
-      <li>A queue can also be written as text, for example in a link or in the remote's queue box. Sessions are separated by <code>|</code>, and a time of day goes in brackets: <code>Talk&gt;25|Break&gt;5|Panel&gt;[14:30]</code>. A <code>|</code> in a name is written <code>\|</code>.</li>
+      <li>A queue can also be written as text, for example in a link or in the remote's queue box. Sessions are separated by <code>|</code>, and a time of day goes in brackets: <code>Talk&gt;25|Break&gt;5|Panel&gt;[14:30]</code>. A session's own warnings follow a <code>!</code>: <code>Talk&gt;45!5,1</code>. A <code>|</code> in a name is written <code>\|</code>.</li>
+    </ul>
+    <h2>Running late or early</h2>
+    <ul>
+      <li>When the first session starts, Acari plans when the queue should end. The top line then says how far it is from that plan: <strong style="color:var(--c-warn)">+3 min late</strong> or <strong style="color:var(--c-reset)">&#x2212;1 min early</strong>, in whole minutes. Less than a minute either way shows nothing.</li>
+      <li>Pausing, overtime and added minutes make it later. Moving on early makes it earlier. Changing the queue or a length changes the plan, not the lateness.</li>
+      <li>It shows only with a queue, and not in kiosk mode or an overlay. A remote pad shows it in its top bar. A reset starts a new plan.</li>
     </ul>
     <h2>Target time</h2>
     <ul>
@@ -302,7 +339,7 @@
         <tr style="border-bottom:1px solid rgba(128,128,128,0.15)">
           <td style="padding:0.35rem 0.5rem 0.35rem 0;white-space:nowrap"><code>next</code></td>
           <td style="padding:0.35rem 0.5rem;white-space:nowrap"><code>Title&gt;25|10</code></td>
-          <td style="padding:0.35rem 0 0.35rem 0.5rem">The queue. Sessions are separated by <code>|</code>. Each one is a name and minutes (<code>Talk&gt;25</code>), minutes alone (<code>25</code>), or a name and a time of day in brackets (<code>Panel&gt;[14:30]</code>). For example: <code>Keynote&gt;40|Break&gt;5|Lunch&gt;[12:30]</code>. A <code>|</code> in a name is written <code>\|</code>.</td>
+          <td style="padding:0.35rem 0 0.35rem 0.5rem">The queue. Sessions are separated by <code>|</code>. Each one is a name and minutes (<code>Talk&gt;25</code>), minutes alone (<code>25</code>), or a name and a time of day in brackets (<code>Panel&gt;[14:30]</code>), and its own warnings after a <code>!</code> (<code>Talk&gt;45!5,1</code>). For example: <code>Keynote&gt;40|Break&gt;5|Lunch&gt;[12:30]</code>. A <code>|</code> in a name is written <code>\|</code>.</td>
         </tr>
         <tr style="border-bottom:1px solid rgba(128,128,128,0.15)">
           <td style="padding:0.35rem 0.5rem 0.35rem 0;white-space:nowrap"><code>theme</code></td>
@@ -313,6 +350,21 @@
           <td style="padding:0.35rem 0.5rem 0.35rem 0;white-space:nowrap"><code>sound</code></td>
           <td style="padding:0.35rem 0.5rem;white-space:nowrap"><code>0&nbsp;|&nbsp;1</code></td>
           <td style="padding:0.35rem 0 0.35rem 0.5rem">The bell at the end: <code>0</code> is off, <code>1</code> is on.</td>
+        </tr>
+        <tr style="border-bottom:1px solid rgba(128,128,128,0.15)">
+          <td style="padding:0.35rem 0.5rem 0.35rem 0;white-space:nowrap"><code>size</code></td>
+          <td style="padding:0.35rem 0.5rem;white-space:nowrap"><code>50&#x2013;200</code></td>
+          <td style="padding:0.35rem 0 0.35rem 0.5rem">The size of the time, in percent.</td>
+        </tr>
+        <tr style="border-bottom:1px solid rgba(128,128,128,0.15)">
+          <td style="padding:0.35rem 0.5rem 0.35rem 0;white-space:nowrap"><code>hide</code></td>
+          <td style="padding:0.35rem 0.5rem;white-space:nowrap"><code>top,status,name,queue</code></td>
+          <td style="padding:0.35rem 0 0.35rem 0.5rem">Parts to hide around the time.</td>
+        </tr>
+        <tr style="border-bottom:1px solid rgba(128,128,128,0.15)">
+          <td style="padding:0.35rem 0.5rem 0.35rem 0;white-space:nowrap"><code>overlay</code></td>
+          <td style="padding:0.35rem 0.5rem;white-space:nowrap"><code>1</code></td>
+          <td style="padding:0.35rem 0 0.35rem 0.5rem">No background, for a live stream.</td>
         </tr>
         <tr>
           <td style="padding:0.35rem 0.5rem 0.35rem 0;white-space:nowrap"><code>remote</code></td>
@@ -384,6 +436,8 @@
     <div class="rc-top-left">
       <span id="remote-status-bar">connecting&#x2026;</span>
       <span id="rc-others" hidden></span>
+      <!-- How far the schedule runs late or early: "+3 min late". -->
+      <span id="rc-drift" hidden></span>
     </div>
     <div class="rc-top-right">
       <!-- The code, typed by hand when there's no QR code to scan. Enter

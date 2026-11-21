@@ -6,6 +6,13 @@ heading to the new number and adds its lines there, never a section of its own.
 Features only — not fixes, not why, not how; that is the README's. Three lines
 to a release, six at the very most. Plain text and `code` spans only.
 
+## 0.5.0 — 2026-11-21
+
+- A session in the queue can have its own warnings: in the queue window, or written `Talk>45!5,1`.
+- How late or early the queue runs, `+3 min late`, in the top line and on the remote pad.
+- A Display window (`D`): the size of the time, and which parts around it show.
+- `overlay=1` for a live stream: no background, over the video.
+
 ## 0.4.5 — 2026-11-21
 
 - Renamed Acari, the successor to /tick. Installs as an app, and opens offline once visited.
