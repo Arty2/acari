@@ -6,10 +6,11 @@ heading to the new number and adds its lines there, never a section of its own.
 Features only — not fixes, not why, not how; that is the README's. Three lines
 to a release, six at the very most. Plain text and `code` spans only.
 
-## 0.6.1 — 2026-11-21
+## 0.6.2 — 2026-11-21
 
 - Remote pad: tap `Connected` to list each kiosk and remote by address, and those just gone; tap one to flash its screen.
 - The kiosk is locked while a remote is connected; `Esc` or a tap 5 times in a row unlocks it.
+- Remote control across networks and mobile data, through a relay, once the site has one set up.
 
 ## 0.5.0 — 2026-11-21
 

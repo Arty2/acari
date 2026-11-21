@@ -33,6 +33,9 @@ createServer(async (req, res) => {
 	for (const [k, v] of Object.entries(headers)) res.setHeader(k, v);
 	// Browsers ask for one unprompted; a 404 would read as a console error.
 	if (path === '/favicon.ico') return res.writeHead(204).end();
+	// The relay's login details come from a Vercel function (api/turn.js)
+	// this server doesn't run: it answers as that does with no key set.
+	if (path === '/api/turn') return res.writeHead(204).end();
 	const file = join(root, path.endsWith('/') ? path + 'index.html' : path);
 	// normalize() resolves "..", so anything still outside root is refused.
 	if (!file.startsWith(root)) return res.writeHead(403).end();

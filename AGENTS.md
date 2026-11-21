@@ -16,8 +16,9 @@ and the manual), `tick.css`, ES modules in `js/` (`main` picks `timer` or
 `pad`; `timer` keeps its state in `state`, its bells in `sound`, and its side
 of the remote control in `remote`, which gets the timer's functions passed in
 rather than importing them; `transport`, `queue`, `qr`, `util` serve both), a
-manifest, icons, a service worker, and PeerJS in `vendor/`. Everything outside `app/` is
-documentation or tooling, and none of it ships.
+manifest, icons, a service worker, and PeerJS in `vendor/`. Outside it, only
+`api/turn.js` ships: a Vercel function that hands out relay logins (README §
+Deployment). The rest is documentation or tooling.
 
 ## Commands
 

@@ -1,0 +1,106 @@
+import { test, expect, open, menu } from './fixtures';
+import handler, { turnServers, cleanServers, TTL } from '../api/turn.js';
+
+/*
+ * The relay: api/turn.js asks Cloudflare for login details with the key in
+ * Vercel's environment; the app asks api/turn for them when a remote session
+ * starts. Cloudflare is never called here: its answer is a fixed sample, in
+ * the shape its generate-ice-servers endpoint gives.
+ */
+const sample = {
+	iceServers: [
+		{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.cloudflare.com:53'] },
+		{
+			urls: ['turn:turn.cloudflare.com:3478?transport=udp', 'turn:turn.cloudflare.com:53?transport=udp',
+				'turn:turn.cloudflare.com:3478?transport=tcp', 'turns:turn.cloudflare.com:443?transport=tcp'],
+			username: 'user', credential: 'secret'
+		}
+	]
+};
+
+test('the function asks Cloudflare with the key, and drops port 53', async () => {
+	const calls: { url: string; init: RequestInit }[] = [];
+	const fake = async (url: string, init: RequestInit) => {
+		calls.push({ url, init });
+		return new Response(JSON.stringify(sample), { status: 201 });
+	};
+	const servers = await turnServers({ CF_TURN_KEY_ID: 'kid', CF_TURN_API_TOKEN: 'tok' }, fake as typeof fetch);
+	expect(calls).toHaveLength(1);
+	expect(calls[0].url).toBe('https://rtc.live.cloudflare.com/v1/turn/keys/kid/credentials/generate-ice-servers');
+	expect(calls[0].init.method).toBe('POST');
+	expect((calls[0].init.headers as Record<string, string>).Authorization).toBe('Bearer tok');
+	expect(JSON.parse(String(calls[0].init.body))).toEqual({ ttl: TTL });
+	expect(servers).toEqual([
+		{ urls: ['stun:stun.cloudflare.com:3478'] },
+		{ urls: ['turn:turn.cloudflare.com:3478?transport=udp', 'turn:turn.cloudflare.com:3478?transport=tcp',
+			'turns:turn.cloudflare.com:443?transport=tcp'], username: 'user', credential: 'secret' }
+	]);
+});
+
+test('without a key, or when Cloudflare refuses, the function offers no relay', async () => {
+	let called = false;
+	const fake = (async () => { called = true; return new Response('', { status: 401 }); }) as unknown as typeof fetch;
+	expect(await turnServers({}, fake)).toBeNull();
+	expect(called).toBe(false); // nothing asked without a key
+	expect(await turnServers({ CF_TURN_KEY_ID: 'kid', CF_TURN_API_TOKEN: 'bad' }, fake)).toBeNull();
+	expect(cleanServers('junk')).toBeNull();
+	expect(cleanServers([{ urls: 'http://example.com' }, null, { urls: 'turn:x:53' }])).toBeNull();
+	// The older endpoint's single object is taken too.
+	expect(cleanServers({ urls: 'turn:t:3478', username: 'u', credential: 'c' })).toEqual([{ urls: ['turn:t:3478'], username: 'u', credential: 'c' }]);
+});
+
+test('the function answers only GET from this site, never cached, and 204 without a key', async () => {
+	const call = async (method: string, site?: string) => {
+		const res = { code: 0, headers: {} as Record<string, string>,
+			setHeader(k: string, v: string) { this.headers[k] = v; },
+			status(c: number) { this.code = c; return this; }, end() { return this; }, json() { return this; } };
+		await handler({ method, headers: site ? { 'sec-fetch-site': site } : {} }, res);
+		return res;
+	};
+	const saved = { id: process.env.CF_TURN_KEY_ID, tok: process.env.CF_TURN_API_TOKEN };
+	delete process.env.CF_TURN_KEY_ID; delete process.env.CF_TURN_API_TOKEN;
+	try {
+		expect((await call('POST')).code).toBe(405);
+		expect((await call('GET', 'cross-site')).code).toBe(403); // another site's page
+		const ok = await call('GET', 'same-origin');
+		expect(ok.code).toBe(204);
+		expect(ok.headers['Cache-Control']).toBe('no-store');
+	} finally {
+		if (saved.id !== undefined) process.env.CF_TURN_KEY_ID = saved.id;
+		if (saved.tok !== undefined) process.env.CF_TURN_API_TOKEN = saved.tok;
+	}
+});
+
+// PeerJS replaced by a stand-in that records what it is given, so the
+// settings a session starts with can be read without any network.
+async function recordPeer(page: import('@playwright/test').Page) {
+	await page.route('**/vendor/peerjs.min.js', (r) => r.fulfill({
+		contentType: 'text/javascript',
+		body: 'window.Peer = class { constructor(id, o) { (window.peerOpts ??= []).push(o); } on() {} destroy() {} };'
+	}));
+}
+const opts = (page: import('@playwright/test').Page) =>
+	page.evaluate(() => (window as unknown as { peerOpts?: { config: { iceServers: { urls: string | string[] }[] } }[] }).peerOpts ?? []);
+
+test('a session takes the relay api/turn offers', async ({ page }) => {
+	await recordPeer(page);
+	await page.route('**/api/turn', (r) => r.fulfill({ json: { iceServers: sample.iceServers.slice(1) } }));
+	await open(page, '#mins=20');
+	await menu(page);
+	await page.locator('#btn-remote').click();
+	await expect.poll(async () => (await opts(page)).length).toBe(1);
+	const urls = (await opts(page))[0].config.iceServers.flatMap((s) => s.urls);
+	expect(urls).toContain('stun:stun.l.google.com:19302'); // the direct route first, as before
+	expect(urls).toContain('turns:turn.cloudflare.com:443?transport=tcp');
+});
+
+test('with no relay offered, a session starts as before', async ({ page }) => {
+	await recordPeer(page);
+	await open(page, '#mins=20');
+	await menu(page);
+	await page.locator('#btn-remote').click(); // the test server answers 204, as Vercel does without a key
+	await expect.poll(async () => (await opts(page)).length).toBe(1);
+	expect((await opts(page))[0].config.iceServers).toEqual([
+		{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }
+	]);
+});

@@ -32,13 +32,30 @@ const loadPeer = () => peerLib ??= new Promise((resolve, reject) => {
   document.head.appendChild(script);
 });
 
+// Cloudflare's TURN relay, for devices that can't reach each other directly
+// (mobile data, venue and office networks): its login details come from
+// this site's own api/turn, which holds the key. None there (no key set, or
+// offline, or slow): an empty list, and the devices connect as they can.
+// Asked once a page, and again once the details are half way to expiring.
+const RELAY_WAIT_MS = 3000, RELAY_KEEP_MS = 12 * 3600_000;
+let relay = null, relayAt = 0;
+const relayServers = () => {
+  if (relay && Date.now() - relayAt < RELAY_KEEP_MS) return relay;
+  relayAt = Date.now();
+  return relay = fetch('api/turn', {cache: 'no-store', signal: AbortSignal.timeout(RELAY_WAIT_MS)})
+    .then(r => r.status === 200 ? r.json() : null)
+    .then(j => Array.isArray(j?.iceServers) ? j.iceServers : [])
+    .catch(() => []);
+};
+const STUN = [{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun1.l.google.com:19302'}];
+
 // The kiosk registers as "tick-CODE"; clients get an id of their own and dial
 // that one. onFail gets the error's type ("unavailable-id" when another
 // kiosk already holds the code).
 export function peerTransport(code, isClient, onReady, onFail) {
-  loadPeer().then(() => {
+  Promise.all([loadPeer(), relayServers()]).then(([, turn]) => {
     const peer = new window.Peer(isClient ? undefined : 'tick-' + code, {
-      config: { iceServers: [{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun1.l.google.com:19302'}] }
+      config: { iceServers: [...STUN, ...turn] }
     });
     let conns = [];
     const t = { connected: false, onmessage: null,

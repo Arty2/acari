@@ -5,7 +5,7 @@
 // VERSION names the cache. It must equal <meta name="version"> in index.html
 // (scripts/gates.sh checks): a new version is a new file here, which is what
 // makes a browser fetch the new app, all of it at once, and drop the old.
-const VERSION = '0.6.1';
+const VERSION = '0.6.2';
 const CACHE = 'tick-' + VERSION;
 // Every file the app is made of. The gates fail if app/ and this list differ.
 const FILES = [

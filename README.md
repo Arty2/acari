@@ -334,7 +334,7 @@ If the kiosk stops answering for a few seconds, the remote pad says **Disconnect
 
 ### What needs the internet
 
-Tabs in the same browser connect at once, without the internet. Different devices need the internet to find each other. A free service called [PeerJS](https://peerjs.com) introduces them. After that, they talk to each other directly. This may not work on some school or office networks.
+Tabs in the same browser connect at once, without the internet. Different devices need the internet to find each other. A free service called [PeerJS](https://peerjs.com) introduces them. After that, they talk to each other directly. Some networks do not allow that: mobile data, and many school, office, hotel and venue networks. Then the devices talk through a relay instead, if the site has one set up (see [Deployment](#deployment)). Without one, devices on such a network cannot connect.
 
 A web page cannot find devices on the same network without an outside service. Browsers do not let pages search the local network. Two pages can only be introduced by a server that both of them can reach.
 
@@ -454,8 +454,11 @@ Choosing **remote**, or opening a remote pad or a kiosk link, uses these outside
 |---|---|---|---|---|
 | `0.peerjs.com` | [PeerJS](https://peerjs.com), its free public server | Introduces the devices to each other | An ID made from the code | Only tabs in the same browser can connect |
 | `stun.l.google.com`, `stun1.l.google.com` | Google, public STUN servers | Help the devices find a direct route through routers | The devices' network addresses | Devices on different networks may not connect |
+| `turn.cloudflare.com`, `stun.cloudflare.com` | [Cloudflare](https://www.cloudflare.com), its TURN relay, when the site has one set up | Carries the session between two devices that cannot reach each other directly | The devices' network addresses, and the session's messages, encrypted: Cloudflare cannot read them | Devices on mobile data or strict networks cannot connect |
 
-After the introduction, the devices talk to each other directly. The kiosk tells the remote pads which devices are connected, with their addresses (see [Several remote pads](#several-remote-pads)); this stays between the devices. This uses a browser feature called WebRTC. The timer itself never passes through these services. Tabs in the same browser use none of them.
+After the introduction, the devices talk to each other directly, or through the relay when they cannot. The kiosk tells the remote pads which devices are connected, with their addresses (see [Several remote pads](#several-remote-pads)); this stays between the devices. This uses a browser feature called WebRTC. The timer passes through none of these services, except the relay, and that only encrypted. Tabs in the same browser use none of them.
+
+The relay needs login details, which expire after a day. The page asks this site for them (`/api/turn`) when remote control starts. The site gets them from Cloudflare (`rtc.live.cloudflare.com`) with a key that stays on the server.
 
 The PeerJS program (version 1.5.4, [MIT licence](./app/vendor/peerjs.LICENSE)) is part of Acari, in `app/vendor`. It is not fetched from another site.
 
@@ -466,7 +469,7 @@ The live version is hosted by [Vercel](https://vercel.com). Vercel sends the app
 ## Limitations
 
 - **iPhone and iPad**: kiosk mode cannot fill the whole screen.
-- **Remote control between devices**: it needs the internet, and peerjs.com must be reachable.
+- **Remote control between devices**: it needs the internet, and peerjs.com must be reachable. On mobile data and strict networks it also needs the relay to be set up.
 - **Opening the files directly**: Acari must come from a web server, or be installed. A browser will not run it from a folder on the disk, because it is made of several files.
 
 ---
@@ -519,6 +522,14 @@ The version number is written in `<meta name="version">` in `app/index.html`. Th
 ## Deployment
 
 The live version at [acari.vercel.app](https://acari.vercel.app) is published by Vercel, using `vercel.json`. The `app` folder is published as it is, at the root of the site. The tests and documents are not published. Every file is sent with the security headers in `vercel.json`. One of them, the Content-Security-Policy, lets the page run only its own scripts. It also lets the page reach only the services listed in [External services](#external-services-what-leaves-this-computer).
+
+One small part runs on Vercel's servers: `api/turn.js`, which gives the page login details for Cloudflare's TURN relay (see [What needs the internet](#what-needs-the-internet)). To set up the relay:
+
+1. In the Cloudflare dashboard, under **Realtime**, then **TURN Server**, create a TURN key. Note its **Turn Token ID** and **API Token**.
+2. In the Vercel project's **Settings**, under **Environment Variables**, add `CF_TURN_KEY_ID` (the Turn Token ID) and `CF_TURN_API_TOKEN` (the API Token).
+3. Deploy again. `https://acari.vercel.app/api/turn`, opened in a browser, should now show a list of servers instead of an empty page.
+
+Without these, `/api/turn` answers that there is no relay, and remote control works as before. Cloudflare's first 1,000 GB a month are free; a remote session uses about 10 MB an hour for each device that goes through the relay.
 
 ---
 
