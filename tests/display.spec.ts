@@ -62,6 +62,16 @@ test('the share window picks the theme too: shown at once, put back by Cancel, k
 	expect(await light()).toBe(true);
 });
 
+test('Escape always undoes the preview, wherever the focus is in the window', async ({ page }) => {
+	await open(page, '#mins=25');
+	await page.keyboard.press('d');
+	await page.locator('#share-modal input[value="light"]').check();
+	await page.locator('#share-modal .modal-title').click(); // focus leaves the window's fields
+	await page.keyboard.press('Escape');
+	await expect(page.locator('#share-modal')).not.toHaveClass(/open/);
+	expect(await page.evaluate(() => document.body.classList.contains('light'))).toBe(false);
+});
+
 test("Open and Share send the link as picked, and leave the window open for Apply or Cancel", async ({ page, context }) => {
 	await context.grantPermissions(['clipboard-read', 'clipboard-write']);
 	await open(page, '#mins=25&label=Talk');

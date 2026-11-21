@@ -62,6 +62,7 @@ test('the function answers only GET from this site, never cached, and 204 withou
 	try {
 		expect((await call('POST')).code).toBe(405);
 		expect((await call('GET', 'cross-site')).code).toBe(403); // another site's page
+		expect((await call('GET', 'none')).code).toBe(204); // the address typed in, as README § Deployment checks it
 		const ok = await call('GET', 'same-origin');
 		expect(ok.code).toBe(204);
 		expect(ok.headers['Cache-Control']).toBe('no-store');
@@ -103,4 +104,25 @@ test('with no relay offered, a session starts as before', async ({ page }) => {
 	expect((await opts(page))[0].config.iceServers).toEqual([
 		{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }
 	]);
+});
+
+test('a relay answer that failed is asked for again at the next session', async ({ page, errors }) => {
+	await recordPeer(page);
+	let calls = 0;
+	await page.route('**/api/turn', (r) => (++calls === 1 ? r.fulfill({ status: 502, body: '' }) : r.fulfill({ json: { iceServers: sample.iceServers.slice(1) } })));
+	await open(page, '#mins=20');
+	await menu(page);
+	await page.locator('#btn-remote').click();
+	await expect.poll(async () => (await opts(page)).length).toBe(1);
+	await page.locator('#remote-stop').click(); // the session ends
+	await menu(page);
+	await page.locator('#btn-remote').click(); // and a new one starts
+	await expect.poll(async () => (await opts(page)).length).toBe(2);
+	const urls = (await opts(page))[1].config.iceServers.flatMap((s) => s.urls);
+	expect(urls).toContain('turns:turn.cloudflare.com:443?transport=tcp');
+	expect(calls).toBe(2);
+	// The failed answer the browser logs is the point here; nothing else.
+	expect(errors).toHaveLength(1);
+	expect(errors[0]).toMatch(/502/);
+	errors.length = 0;
 });

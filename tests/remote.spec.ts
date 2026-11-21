@@ -939,6 +939,21 @@ test('a running count sends only the heartbeat; a change on the kiosk goes at on
 	await expect(pad.locator('#remote-state-display')).toHaveText(/^29:\d\d$/);
 });
 
+test('a theme only previewed in the Share window is not sent to the other screens', async ({ page, context }) => {
+	const code = await hostWithRemote(page, '#mins=20');
+	await page.keyboard.press('Escape'); // the remote window closed; no pad, so not locked
+	const mirror = await kioskFor(context, code);
+	await page.keyboard.press('d');
+	await page.locator('#share-modal input[value="light"]').check();
+	await together(page, 2_500); // a heartbeat, and any change sent
+	await together(mirror, 600);
+	expect(await mirror.evaluate(() => document.body.classList.contains('light'))).toBe(false);
+	await page.locator('#share-apply').click(); // applied: now it goes
+	await together(page, 2_500);
+	await together(mirror, 600);
+	expect(await mirror.evaluate(() => document.body.classList.contains('light'))).toBe(true);
+});
+
 test('the menu button says whether a session is waiting or connected', async ({ page, context }) => {
 	await open(page, '#mins=20');
 	await menu(page);

@@ -776,7 +776,8 @@ document.addEventListener('keydown', e => {
   // A held key repeats: only separate presses count.
   if (S.locked) { if (e.key === 'Escape') { e.preventDefault(); if (!e.repeat) unlockPress(); } return; }
   if (readOnly()) { if (e.key === 'Escape') { e.preventDefault(); leaveMirror(); } return; }
-  if (isAnyModalOpen()) { if (e.key==='Escape') { e.preventDefault(); document.querySelectorAll('.modal-overlay.open').forEach(m=>closeModal(m.id)); } return; }
+  // The share window puts back what it showed, wherever the focus was.
+  if (isAnyModalOpen()) { if (e.key==='Escape') { e.preventDefault(); closeShareModal(false); document.querySelectorAll('.modal-overlay.open').forEach(m=>closeModal(m.id)); } return; }
   if (editingLabel) { if (e.key==='Enter'||e.key==='Escape') { e.preventDefault(); endLabelEdit(); } return; }
   if (isManualOpen()) { if (e.key==='Escape') { e.preventDefault(); closeManual(); } return; }
   if (e.target instanceof Element && e.target.matches('input, textarea, select')) return;
@@ -918,6 +919,7 @@ function openShareModal() {
   if (readOnly()) return;
   hideToolbar();
   shareBefore = {size: S.size, hide: S.hide, light: isLight()};
+  S.themeHeld = shareBefore.light; // a theme only previewed isn't saved or sent
   $('display-size').value = S.size; $('display-size-out').textContent = S.size + '%';
   for (const box of displayInputs()) box.checked = !S.hide.includes(box.dataset.part);
   for (const r of themeInputs()) r.checked = r.value === (isLight() ? 'light' : 'dark');
@@ -935,6 +937,7 @@ function readShare() {
 const picked = () => ({size: S.size, hide: S.hide, theme: isLight() ? 'light' : 'dark', overlay: $('share-overlay').checked});
 function closeShareModal(keep) {
   if (!shareBefore) return;
+  S.themeHeld = null;
   if (keep) {
     readShare(); setPrefOwn('display');
     // A theme changed here is this screen's own, as the menu's theme makes it.

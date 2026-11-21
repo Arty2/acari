@@ -50,9 +50,11 @@ export default async function handler(req, res) {
   if (req.method !== 'GET') return res.status(405).end();
   // Only for the app's own pages: a browser marks a request another site
   // makes. (A script outside a browser can still ask; the relay's allowance
-  // is what such a one would spend, and the details expire.)
+  // is what such a one would spend, and the details expire.) An address
+  // typed into the browser ('none') is let through: README § Deployment
+  // checks the relay that way.
   const site = req.headers['sec-fetch-site'];
-  if (site && site !== 'same-origin') return res.status(403).end();
+  if (site && site !== 'same-origin' && site !== 'none') return res.status(403).end();
   try {
     const iceServers = await turnServers(process.env);
     if (!iceServers) return res.status(204).end();

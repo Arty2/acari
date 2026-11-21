@@ -37,15 +37,18 @@ const loadPeer = () => peerLib ??= new Promise((resolve, reject) => {
 // this site's own api/turn, which holds the key. None there (no key set, or
 // offline, or slow): an empty list, and the devices connect as they can.
 // Asked once a page, and again once the details are half way to expiring.
+// An answer that didn't come (offline, slow, a server error) isn't kept:
+// the next session asks again, rather than going without for half a day.
 const RELAY_WAIT_MS = 3000, RELAY_KEEP_MS = 12 * 3600_000;
 let relay = null, relayAt = 0;
 const relayServers = () => {
   if (relay && Date.now() - relayAt < RELAY_KEEP_MS) return relay;
   relayAt = Date.now();
+  const forget = () => { relay = null; return []; };
   return relay = fetch('api/turn', {cache: 'no-store', signal: AbortSignal.timeout(RELAY_WAIT_MS)})
-    .then(r => r.status === 200 ? r.json() : null)
-    .then(j => Array.isArray(j?.iceServers) ? j.iceServers : [])
-    .catch(() => []);
+    .then(r => r.status === 200 ? r.json() : r.status === 204 ? null : forget())
+    .then(j => Array.isArray(j) ? j : Array.isArray(j?.iceServers) ? j.iceServers : [])
+    .catch(forget);
 };
 const STUN = [{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun1.l.google.com:19302'}];
 
@@ -57,10 +60,17 @@ export function peerTransport(code, isClient, onReady, onFail) {
     const peer = new window.Peer(isClient ? undefined : 'tick-' + code, {
       config: { iceServers: [...STUN, ...turn] }
     });
+    // A page left in a session for days outlives the relay's logins (a day,
+    // api/turn.js): new ones as the old pass half way, which PeerJS reads
+    // for every connection made from then on. (A minute over: the stored
+    // ones are kept for exactly RELAY_KEEP_MS.)
+    const refresh = setInterval(() => relayServers().then(turn => {
+      if (!peer.destroyed) peer.options.config = {...peer.options.config, iceServers: [...STUN, ...turn]};
+    }), RELAY_KEEP_MS + 60_000);
     let conns = [];
     const t = { connected: false, onmessage: null,
       send(msg) { conns.forEach(c => { try { c.send(msg); } catch {} }); },
-      close() { window.removeEventListener('online', rejoin); peer.destroy(); }
+      close() { clearInterval(refresh); window.removeEventListener('online', rejoin); peer.destroy(); }
     };
     const wireConn = conn => {
       conn.on('open', () => { conns.push(conn); t.connected = true; t.onmessage?.({type:'_peerOpen'}); });

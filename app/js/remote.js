@@ -14,7 +14,7 @@ import { toMins, parseQueue, toEntry, toWarnPair } from './queue.js';
 import { bcTransport, peerTransport, clientLink, peerAddr, deviceName, HEARTBEAT_MS, LOST_MS } from './transport.js';
 import { qrSvg } from './qr.js';
 import { playOTBell, playCallBells } from './sound.js';
-import { S, URL_THEME, fromUrl, setPrefOwn, savePrefs, readOnly, warnings, stateFor,
+import { S, URL_THEME, fromUrl, setPrefOwn, savePrefs, readOnly, warnings, stateFor, ownLight,
   liveRemaining, isFull, isStarted, isLight, drift, replan } from './state.js';
 
 const T = {};
@@ -88,7 +88,7 @@ function stateSnap() {
     untilTarget: S.untilTarget, untilLabel: S.untilLabel, untilLen: S.untilLenSecs, fresh: awaitingRestore, prevCount: S.prevSessions.length,
     warn1: warnings()[0], warn2: warnings()[1], sessionWarn: S.sessionWarn, warnBase: [S.warnSecs1, S.warnSecs2],
     black: S.blackout, watch: S.watchMode, msg: opMsgText,
-    theme: isLight() ? 'light' : 'dark',
+    theme: ownLight() ? 'light' : 'dark', // not one the Share window is only previewing
     started: isStarted(), full: isFull(), remotes: countRole('pad'), kiosks: 1 + countRole('mirror'),
     elapsed: S.T0_ABSSEC === null ? null : absSec() - S.T0_ABSSEC, planEnd: S.planEnd,
     // planEnd is a time by this device's clock, which another device's may
