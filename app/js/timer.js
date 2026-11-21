@@ -10,7 +10,7 @@ import { getCtx, resumeAudio, playDampBell, playOTBell, playPing, playCallBells 
 import { S, DEFAULT_MINS, setPrefOwn, savePrefs, hardReset, fromUrl, readOnly, stateFor,
   isFull, isStarted, currentSession, isLight, projectedEnd, drift, showsDrift, replan,
   HIDEABLE, URL_OVERLAY, toSize } from './state.js';
-import { initRemote, broadcastState, openRemoteModal, leaveMirror, remoteTick, hideMessage, joinFromLink, unlockKiosk,
+import { initRemote, broadcastState, broadcastChanges, openRemoteModal, leaveMirror, remoteTick, hideMessage, joinFromLink, unlockKiosk,
   renderRemoteStatus } from './remote.js';
 
 // ── DOM refs ──────────────────────────────────────────
@@ -952,12 +952,14 @@ function installApp() {
   if (installPrompt) { installPrompt.prompt(); installPrompt = null; return; }
   showHint(isIOS ? 'Share → Add to Home Screen' : 'Install from the browser menu');
 }
-// Wrap renderDigits to broadcast state on each tick (throttled ~2/s)
+// Whatever changed the digits (a key, a swipe, a warning reached) reaches
+// the other devices within half a second; the count running on alone
+// doesn't, as they keep time themselves (remote.js, broadcastChanges).
 const _origRenderDigits = renderDigits;
 renderDigits = rem => {
   _origRenderDigits(rem);
   if (!renderDigits._throttle) {
-    renderDigits._throttle = setTimeout(() => { renderDigits._throttle = null; broadcastState(); }, 500);
+    renderDigits._throttle = setTimeout(() => { renderDigits._throttle = null; broadcastChanges(); }, 500);
   }
 };
 

@@ -915,6 +915,30 @@ test('a remote that said goodbye is not brought back by a ping arriving after it
 	await expect(page.locator('#remote-status')).toHaveText(/✓ remote connected/); // one, not two
 });
 
+test('a running count sends only the heartbeat; a change on the kiosk goes at once', async ({ page, context }) => {
+	// Every update reaches every device, through a relay too: the pads count
+	// by their own clocks, so the time running on alone isn't news.
+	await page.addInitScript(() => {
+		const post = BroadcastChannel.prototype.postMessage;
+		const w = window as unknown as { states: number };
+		w.states = 0;
+		BroadcastChannel.prototype.postMessage = function (m) { if (m?.type === 'state') w.states++; return post.call(this, m); };
+	});
+	const code = await hostWithRemote(page, '#mins=20');
+	const pad = await padFor(context, code);
+	await pad.locator('#rc-toggle').click();
+	await together(page, 1_000);
+	const count = () => page.evaluate(() => (window as unknown as { states: number }).states);
+	const before = await count();
+	await together(page, 10_000);
+	expect(await count() - before).toBeLessThanOrEqual(6); // five heartbeats, and one to spare
+	await unlock(page);
+	await page.keyboard.press('ArrowUp'); // ten minutes more, from the kiosk itself
+	await together(page, 600); // well before the next heartbeat
+	await together(pad, 300);
+	await expect(pad.locator('#remote-state-display')).toHaveText(/^29:\d\d$/);
+});
+
 test('the menu button says whether a session is waiting or connected', async ({ page, context }) => {
 	await open(page, '#mins=20');
 	await menu(page);

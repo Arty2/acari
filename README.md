@@ -529,7 +529,7 @@ One small part runs on Vercel's servers: `api/turn.js`, which gives the page log
 2. In the Vercel project's **Settings**, under **Environment Variables**, add `CF_TURN_KEY_ID` (the Turn Token ID) and `CF_TURN_API_TOKEN` (the API Token).
 3. Deploy again. `https://acari.vercel.app/api/turn`, opened in a browser, should now show a list of servers instead of an empty page.
 
-Without these, `/api/turn` answers that there is no relay, and remote control works as before. Cloudflare's first 1,000 GB a month are free; a remote session uses about 10 MB an hour for each device that goes through the relay.
+Without these, `/api/turn` answers that there is no relay, and remote control works as before. Cloudflare's first 1,000 GB a month are free; a remote session sends about 1.5 MB an hour to each device that goes through the relay.
 
 ---
 

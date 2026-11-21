@@ -100,7 +100,26 @@ const MY_DEV = deviceName();
 const whoList = () => [{id: 'host', role: 'host', dev: MY_DEV},
   ...[...clients].map(([id, c]) => ({id, role: c.role, dev: c.dev, via: c.via, addr: c.addr, net: c.net})),
   ...[...gone].map(([id, g]) => ({id, role: g.role, dev: g.dev, via: g.via, addr: g.addr, net: g.net, gone: true}))];
-export function broadcastState() { remoteTransport?.send(stateSnap()); }
+// Every update goes to every device, through the relay too when one is in
+// use: so only on the heartbeat, on a command, and when something changed
+// that a device can't work out for itself. A running count isn't such a
+// change: each device counts by its own clock between updates. So a state
+// is compared with the count as the second it ends at, and the time since
+// the start as the second it began; lateness, which moves with the clock
+// past the end, waits for the heartbeat.
+let lastSig = '';
+const sigOf = s => JSON.stringify({...s, drift: 0,
+  remaining: !s.running ? s.remaining : s.untilTarget ? 0 : absSec() + s.remaining,
+  elapsed: s.elapsed === null ? null : absSec() - s.elapsed});
+export function broadcastState() {
+  if (!remoteTransport) return;
+  const s = stateSnap(); lastSig = sigOf(s); remoteTransport.send(s);
+}
+export function broadcastChanges() {
+  if (!remoteTransport) return;
+  const s = stateSnap(), sig = sigOf(s);
+  if (sig !== lastSig) { lastSig = sig; remoteTransport.send(s); }
+}
 
 // ── The remote window ─────────────────────────────────────────────
 const btnRemote = $('btn-remote');
