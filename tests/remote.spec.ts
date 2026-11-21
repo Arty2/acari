@@ -100,6 +100,7 @@ test('reopening the remote while a pad is connected still says connected', async
 	await expect(page.locator('#remote-status')).toContainText(/connected/i);
 	// Connecting closed the window and turned on kiosk mode; leave it to reopen.
 	await expect(page.locator('#remote-modal')).not.toHaveClass(/open/);
+	await unlock(page); // a remote is connected: the kiosk is locked
 	await page.keyboard.press('Escape');
 	await menu(page);
 	await page.locator('#btn-remote').click();
@@ -614,6 +615,7 @@ test('Black covers the kiosk in the theme colour; the timer runs on under it, an
 	await expect(digits(page)).toHaveText(/^29:5\d$/);
 	await pad.locator('#rc-black').click();
 	await expect(cover).toBeVisible();
+	await unlock(page); // a remote is connected: the kiosk is locked
 	await page.keyboard.press('Escape'); // on the kiosk itself
 	await expect(cover).toBeHidden();
 	await expect(page.locator('body')).toHaveClass(/kiosk/); // Esc lifted the cover only
@@ -637,6 +639,7 @@ test('the cover lifts with a double click on the kiosk; single clicks reach noth
 	await pad.clock.runFor(200);
 	await pad.locator('#rc-black').click();
 	await expect(page.locator('#blackout')).toBeVisible();
+	await unlock(page); // a remote is connected: the kiosk is locked
 	await page.mouse.click(640, 360); // a single click: no start, no pause
 	await page.clock.runFor(500);
 	await expect(page.locator('#blackout')).toBeVisible();
@@ -657,6 +660,7 @@ test.describe('on a touch screen', () => {
 		await pad.clock.runFor(200);
 		await pad.locator('#rc-black').click();
 		await expect(page.locator('#blackout')).toBeVisible();
+		await unlock(page); // a remote is connected: the kiosk is locked
 		await page.touchscreen.tap(640, 360);
 		await page.clock.runFor(500);
 		await expect(page.locator('#blackout')).toBeVisible();
@@ -794,6 +798,11 @@ test('the pad’s fields are as tall as its buttons, on the page colour rather t
 });
 
 // ── Several remotes, several kiosks ─────────────────────────────────────────
+// Five presses of Escape in a row unlock a kiosk that a remote has locked.
+async function unlock(page: import('@playwright/test').Page) {
+	for (let i = 0; i < 5; i++) await page.keyboard.press('Escape');
+	await expect(page.locator('#status-hint')).toHaveText('unlocked');
+}
 async function padFor(context: import('@playwright/test').BrowserContext, code: string) {
 	const pad = await context.newPage();
 	await visit(pad, '/#remote=' + code);
@@ -807,6 +816,58 @@ async function kioskFor(context: import('@playwright/test').BrowserContext, code
 	return kiosk;
 }
 
+test('a connected remote locks the kiosk: no clicks or keys, until five Escapes or five clicks', async ({ page, context }) => {
+	const code = await hostWithRemote(page, '#mins=20');
+	await padFor(context, code);
+	await together(page, 600);
+	await page.keyboard.press('Space'); // no start
+	await page.mouse.click(640, 360); // no start either
+	await page.keyboard.press('PageDown'); // no theme
+	await page.clock.runFor(500);
+	await expect(digits(page)).not.toHaveClass(/s-run/);
+	await expect(page.locator('body')).not.toHaveClass(/\blight\b/);
+	await page.clock.runFor(1_500); // (that click was a first press towards unlocking)
+	// Escape counts down, so whoever is trying knows it is working...
+	for (let i = 0; i < 2; i++) await page.keyboard.press('Escape');
+	await expect(page.locator('#status-hint')).toHaveText('locked by the remote: 3 more to unlock');
+	// ...but presses too far apart start the count again.
+	await page.clock.runFor(1_500);
+	for (let i = 0; i < 4; i++) await page.keyboard.press('Escape');
+	await expect(page.locator('#status-hint')).toHaveText('locked by the remote: 1 more to unlock');
+	await page.clock.runFor(1_500);
+	for (let i = 0; i < 5; i++) await page.mouse.click(640, 360); // five clicks do it too
+	await expect(page.locator('#status-hint')).toHaveText('unlocked');
+	await expect(digits(page)).not.toHaveClass(/s-run/); // the clicks that unlocked started nothing
+	await page.keyboard.press('Space');
+	await expect(digits(page)).toHaveClass(/s-run/);
+	// A second remote beside the first leaves it unlocked.
+	await padFor(context, code);
+	await together(page, 600);
+	await page.keyboard.press('Space');
+	await expect(digits(page)).not.toHaveClass(/s-run/); // paused, from the kiosk
+});
+
+test('the kiosk unlocks three minutes after its last remote goes, and locks when one comes back', async ({ page, context }) => {
+	const code = await hostWithRemote(page, '#mins=20');
+	const pad = await padFor(context, code);
+	await together(page, 600);
+	await pad.close();
+	await together(page, 7_000); // gone, by its silence
+	await page.keyboard.press('Space');
+	await page.clock.runFor(200);
+	await expect(digits(page)).not.toHaveClass(/s-run/); // still locked: it may come back
+	await page.clock.fastForward(3 * 60_000);
+	await together(page, 2_500); // a heartbeat, which looks at the time
+	await page.keyboard.press('Space');
+	await expect(digits(page)).toHaveClass(/s-run/);
+	await page.keyboard.press('Space'); // paused again
+	await padFor(context, code);
+	await together(page, 600);
+	await page.keyboard.press('Space');
+	await page.clock.runFor(200);
+	await expect(digits(page)).not.toHaveClass(/s-run/); // locked again
+});
+
 test('the menu button says whether a session is waiting or connected', async ({ page, context }) => {
 	await open(page, '#mins=20');
 	await menu(page);
@@ -819,6 +880,7 @@ test('the menu button says whether a session is waiting or connected', async ({ 
 	await pad.close();
 	await together(page, 7_000); // three heartbeats without it
 	await expect(page.locator('#btn-remote')).toHaveText('remote: waiting');
+	await unlock(page); // a remote is connected: the kiosk is locked
 	await page.keyboard.press('Escape'); // out of kiosk mode, to the menu
 	await menu(page);
 	await page.locator('#btn-remote').click();
@@ -1128,6 +1190,7 @@ test('the preview says PAUSED and OVERTIME, takes the kiosk theme, and dims unde
 	const bg = (loc: import('@playwright/test').Locator) => loc.evaluate((e) => getComputedStyle(e).backgroundColor);
 	const padBg = await bg(pad.locator('#remote-pad'));
 	expect(await bg(pad.locator('#rc-preview'))).toBe(padBg); // both dark
+	await unlock(page); // a remote is connected: the kiosk is locked
 	await page.keyboard.press('PageDown'); // the kiosk turns light
 	await both(600);
 	expect(await bg(pad.locator('#rc-preview'))).not.toBe(padBg);
@@ -1432,6 +1495,7 @@ test('a message goes with the remote session: Reset in the remote window takes i
 	await pad.locator('#rc-msg-input').fill('Wrap up');
 	await pad.locator('#rc-msg-send').click();
 	await expect(page.locator('#op-msg')).toBeVisible();
+	await unlock(page); // a remote is connected: the kiosk is locked
 	await page.keyboard.press('PageUp'); // out of kiosk mode (Escape would hide the message itself)
 	await menu(page);
 	await page.locator('#btn-remote').click();
@@ -1477,6 +1541,7 @@ test('the pad\'s queue window sends only what was edited, so a kiosk that moved 
 	const code = await hostWithRemote(page, '#mins=20&label=Talk&next=QA>10');
 	const pad = await padFor(context, code);
 	await pad.locator('#rc-queue-open').click();
+	await unlock(page); // a remote is connected: the kiosk is locked
 	await page.keyboard.press('Escape');
 	await page.keyboard.press('Control+Enter'); // meanwhile the kiosk loads QA
 	await expect(page.locator('#session-label')).toHaveText('QA');
@@ -1538,6 +1603,7 @@ test('Escape on the kiosk hides a message, for when no pad is left to hide it', 
 	await pad.locator('#rc-msg-input').fill('Wrap up');
 	await pad.locator('#rc-msg-send').click();
 	await expect(page.locator('#op-msg')).toBeVisible();
+	await unlock(page); // a remote is connected: the kiosk is locked
 	await page.keyboard.press('Escape');
 	await expect(page.locator('#op-msg')).toBeHidden();
 	await expect(page.locator('body')).toHaveClass(/kiosk/); // that Escape didn't also leave kiosk mode
@@ -1622,6 +1688,7 @@ test('Escape closes the menu before it hides a message', async ({ page, context 
 	await pad.locator('#rc-msg-input').fill('Wrap up');
 	await pad.locator('#rc-msg-send').click();
 	await expect(page.locator('#op-msg')).toBeVisible();
+	await unlock(page); // a remote is connected: the kiosk is locked
 	await page.keyboard.press('PageUp'); // out of kiosk mode, for the menu
 	await page.keyboard.press('Tab'); // the menu
 	await expect(page.locator('#toolbar')).toHaveClass(/visible/);

@@ -10,7 +10,7 @@ import { getCtx, resumeAudio, playDampBell, playOTBell, playPing, playCallBells 
 import { S, DEFAULT_MINS, setPrefOwn, savePrefs, hardReset, fromUrl, readOnly, stateFor,
   isFull, isStarted, currentSession, isLight, projectedEnd, drift, showsDrift, replan,
   HIDEABLE, URL_OVERLAY, toSize } from './state.js';
-import { initRemote, broadcastState, openRemoteModal, leaveMirror, remoteTick, hideMessage, joinFromLink,
+import { initRemote, broadcastState, openRemoteModal, leaveMirror, remoteTick, hideMessage, joinFromLink, unlockKiosk,
   renderRemoteStatus } from './remote.js';
 
 // ── DOM refs ──────────────────────────────────────────
@@ -53,6 +53,26 @@ function renderBlackBtn() {
 }
 // Lifted on the kiosk itself (Esc, double tap, double click): tell the remote.
 function liftBlackout() { if (readOnly()) return; setBlackout(false); broadcastState(); }
+
+// Five taps, clicks or presses of Escape in a row unlock a kiosk a remote has
+// locked (remote.js), each within UNLOCK_GAP_MS of the one before. Counted
+// down on screen, so whoever is trying knows it is working.
+const UNLOCK_PRESSES = 5, UNLOCK_GAP_MS = 1000;
+let unlockCount = 0, unlockAt = 0;
+function unlockPress() {
+  const now = Date.now();
+  unlockCount = now - unlockAt < UNLOCK_GAP_MS ? unlockCount + 1 : 1;
+  unlockAt = now;
+  if (unlockCount >= UNLOCK_PRESSES) { unlockCount = 0; unlockKiosk(); lockHint('unlocked'); return; }
+  if (unlockCount >= 2) lockHint(`locked by the remote: ${UNLOCK_PRESSES - unlockCount} more to unlock`);
+}
+// Kiosk mode hides hints (the audience is watching); these show all the
+// same, to whoever is tapping, for as long as a hint shows.
+let lockHintTid = null;
+function lockHint(msg) {
+  document.body.classList.add('lock-hint'); showHint(msg);
+  clearTimeout(lockHintTid); lockHintTid = setTimeout(() => document.body.classList.remove('lock-hint'), 2200);
+}
 let lastCoverTap = 0;
 
 // What only this screen's input and menu keep.
@@ -323,9 +343,9 @@ const showToolbar = () => {
 };
 const toggleMenu = () => toolbar.classList.contains('visible') ? hideToolbar() : showToolbar();
 
-btnMenu.addEventListener('click', e => { e.stopPropagation(); toggleMenu(); });
+btnMenu.addEventListener('click', e => { e.stopPropagation(); if (S.locked) { unlockPress(); return; } toggleMenu(); });
 menuBackdrop.addEventListener('click', () => hideToolbar());
-btnTick.addEventListener('click', e => { e.stopPropagation(); isManualOpen() ? closeManual() : openManual(); });
+btnTick.addEventListener('click', e => { e.stopPropagation(); if (S.locked) { unlockPress(); return; } isManualOpen() ? closeManual() : openManual(); });
 
 // Reset hide timer whenever pointer moves within the toolbar
 toolbar.addEventListener('pointermove', () => { clearTimeout(tbTid); tbTid = setTimeout(hideToolbar, 5000); });
@@ -687,10 +707,12 @@ document.addEventListener('touchstart', e => {
 }, {passive:true});
 
 document.addEventListener('touchend', e => {
-  // A read-only kiosk takes one gesture: a double tap fills the screen.
+  // A read-only kiosk takes one gesture: a double tap fills the screen. A
+  // locked one counts taps towards unlocking, and takes nothing else.
   if (readOnly()) {
     if (isUIChrome(e.target) && !e.target.closest('#blackout')) return;
     e.preventDefault();
+    if (S.locked) { unlockPress(); return; }
     const now = Date.now();
     if (now - lastTapT < 380) { lastTapT = 0; toggleFullscreen(); } else lastTapT = now;
     return;
@@ -723,6 +745,9 @@ document.addEventListener('touchend', e => {
 }, {passive:false});
 
 // ── Mouse ─────────────────────────────────────────────
+// A locked kiosk's mouse: clicks count towards unlocking (a touch is counted
+// at touchend, whose preventDefault keeps it from clicking too).
+document.addEventListener('click', e => { if (S.locked && !isTouching && !e.target.closest('#btn-menu, #btn-tick')) unlockPress(); });
 const isStageTarget = e => !readOnly() && !isTouching && !editingLabel && !isUIChrome(e.target);
 let clickTid=null;
 app.addEventListener('click', e => {
@@ -745,6 +770,8 @@ document.addEventListener('keydown', e => {
   if (e.defaultPrevented) return;
   // A read-only kiosk follows another screen; the one key it takes is Escape,
   // which stops following and makes it an ordinary timer again.
+  // A locked kiosk counts Escape towards unlocking, and takes no other key.
+  if (S.locked) { if (e.key === 'Escape') { e.preventDefault(); unlockPress(); } return; }
   if (readOnly()) { if (e.key === 'Escape') { e.preventDefault(); leaveMirror(); } return; }
   if (isAnyModalOpen()) { if (e.key==='Escape') { e.preventDefault(); document.querySelectorAll('.modal-overlay.open').forEach(m=>closeModal(m.id)); } return; }
   if (editingLabel) { if (e.key==='Enter'||e.key==='Escape') { e.preventDefault(); endLabelEdit(); } return; }
@@ -819,7 +846,7 @@ tbBtn('btn-sound',        cycleSoundMode);
 tbBtn('btn-clock-watch',  toggleWatchMode);
 
 // Double-click on app also toggles kiosk (mouse equivalent of double-tap)
-app.addEventListener('dblclick', e => { if (!isUIChrome(e.target)) readOnly() ? toggleFullscreen() : toggleKiosk(); });
+app.addEventListener('dblclick', e => { if (!isUIChrome(e.target) && !S.locked) readOnly() ? toggleFullscreen() : toggleKiosk(); });
 
 ;(()=>{
   // Held for a second: the theater bells, as from the pad's Bell; the
@@ -933,7 +960,7 @@ renderDigits = rem => {
   }
 };
 
-$('blackout').addEventListener('dblclick', () => readOnly() ? toggleFullscreen() : liftBlackout());
+$('blackout').addEventListener('dblclick', () => { if (!S.locked) readOnly() ? toggleFullscreen() : liftBlackout(); });
 
 // ── Updating to a new version ──────────────────────────────────────
 // main.js reloads into a new version only when this says it's a good moment:

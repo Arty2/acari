@@ -36,6 +36,27 @@ const clients = new Map(); // id → {role, seen, dev, via, addr, net, conn}
 const countRole = r => [...clients.values()].filter(c => c.role === r).length;
 let everRemote = false;
 
+// ── The lock ──────────────────────────────────────────────────────
+// While a remote pad drives this kiosk, the kiosk itself takes no input: a
+// presenter brushing the screen or a stray key mustn't move the timer the
+// operator is running. It locks when a remote connects to a kiosk that had
+// none, and unlocks when none has been there for UNLOCK_AFTER_MS, when the
+// session ends, or by hand: five taps, clicks or presses of Escape in a row,
+// for a kiosk whose remote is gone and won't come back.
+const UNLOCK_AFTER_MS = 3 * 60_000;
+let padsGoneAt = 0;
+function setLocked(on) {
+  if (S.locked === on) return;
+  S.locked = on;
+  T.hideToolbar(); T.applyState(S.uiState);
+}
+export const unlockKiosk = () => setLocked(false);
+function checkLock() {
+  if (countRole('pad')) { padsGoneAt = 0; return; }
+  padsGoneAt ||= Date.now();
+  if (S.locked && Date.now() - padsGoneAt >= UNLOCK_AFTER_MS) setLocked(false);
+}
+
 // ── State snapshot sent host→clients ──────────────────────────────
 function stateSnap() {
   return { type:'state', hid: HID, since: hostSince, uiState: S.uiState, remaining: liveRemaining(), totalSecs: S.totalSecs,
@@ -127,18 +148,22 @@ function startHosting(fresh) {
 }
 
 let lastBeatAt = 0;
-function heartbeat() { lastBeatAt = Date.now(); pruneClients(); broadcastState(); }
+function heartbeat() { lastBeatAt = Date.now(); pruneClients(); checkLock(); broadcastState(); }
 function stopHosting() {
   rcGeneration++; clearInterval(rcHeartbeat);
   showOpMsg(''); // a message from a pad goes with the session: no pad is left to hide it
   remoteTransport?.close(); remoteTransport = null;
-  clients.clear(); everRemote = false;
+  clients.clear(); everRemote = false; padsGoneAt = 0;
+  setLocked(false);
   if (S.role === 'host') S.role = 'solo';
   renderRemoteStatus();
 }
 function stopRemote() { stopHosting(); rcHostCode = ''; closeModal('remote-modal'); }
 
-function clientsChanged() {
+function clientsChanged(newPad) {
+  // A remote arriving where there was none locks the kiosk; one more beside
+  // a remote already there leaves it as it is (unlocked by hand, it stays so).
+  if (newPad && countRole('pad') === 1) setLocked(true);
   // The first remote to connect turns this screen into the kiosk. Losing
   // the remote later leaves it that way: the audience screen shouldn't
   // suddenly sprout buttons because a phone went to sleep.
@@ -166,7 +191,7 @@ function noteClient(msg, conn) {
     if (!a || cur?.conn !== conn) return; // gone, or come back another way
     cur.addr = a.addr; cur.net = a.net; broadcastState();
   });
-  if (!old) clientsChanged();
+  if (!old) clientsChanged(c.role === 'pad');
 }
 function pruneClients() {
   let gone = false;

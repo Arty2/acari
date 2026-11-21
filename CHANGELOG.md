@@ -9,6 +9,7 @@ to a release, six at the very most. Plain text and `code` spans only.
 ## 0.6.0 — 2026-11-21
 
 - Remote pad: a count of kiosks and remotes left of `Connected`; tap it to list each device and its address.
+- The kiosk is locked while a remote is connected; `Esc` or a tap 5 times in a row unlocks it.
 
 ## 0.5.0 — 2026-11-21
 

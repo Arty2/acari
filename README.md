@@ -242,6 +242,8 @@ With remote control, another device can start, pause and change the timer. The o
 2. On the other device, scan the QR code. Without a camera, open Acari on that device, choose **remote**, then **Join**, type the code, and choose **Remote**.
 3. The other device now shows a remote pad. The timer screen changes to kiosk mode. It stays in kiosk mode if the remote pad goes away.
 
+While a remote pad is connected, the kiosk is **locked**: it takes no clicks, taps or keys, so a brush against the screen or a stray key cannot change the timer. Only the remote pads control it. The kiosk unlocks by itself 3 minutes after the last remote pad goes away. To unlock it sooner, press `Escape` 5 times in a row, or tap or click it 5 times in a row. After the second press, the kiosk shows how many more are needed. It locks again the next time a remote pad connects after none was left.
+
 While remote control is on, the menu button reads **remote: waiting** until a remote pad connects. After that it reads **remote: connected**.
 
 The remote window has these buttons:
@@ -278,7 +280,7 @@ The buttons:
 - **Queue** opens the queue window, with the current session. A countdown to a time of day can be set there.
 - **Prev** goes back to the session before. The current session goes back to the front of the queue. **Next** loads the next session.
 - **Theme** changes the kiosk between the dark and the light theme.
-- **Black** covers the kiosk in its background colour. In the light theme, the button reads **White**. The timer keeps running under the cover. Changes from the remote pad do not show until the button is pressed again. The button is lit while the kiosk is covered, and the picture on the remote pad is dimmed. On the kiosk itself, `Escape`, a double-tap or a double-click also lifts the cover. Single taps and clicks do nothing.
+- **Black** covers the kiosk in its background colour. In the light theme, the button reads **White**. The timer keeps running under the cover. Changes from the remote pad do not show until the button is pressed again. The button is lit while the kiosk is covered, and the picture on the remote pad is dimmed. On the kiosk itself, once it is unlocked, `Escape`, a double-tap or a double-click also lifts the cover. Single taps and clicks do nothing.
 - **Bell** rings the bell on the kiosk. Holding **Bell** for about one second rings a theater bell three times instead. A theater bell calls the audience back to their seats.
 
 While **Timer** shows the clock, **Reset**, **Start** and the minute buttons do not work. Buttons that do not work are greyed out. On a phone, the buttons vibrate when pressed. On phones narrower than about 420 pixels, some buttons show words without icons, and the queue box has its own row.
@@ -294,7 +296,7 @@ The button next to the box changes:
 - With a new message typed, it reads **Send**, in orange.
 - When the kiosk already shows what is in the box, it reads **Hide**. **Hide** takes the message down. The text stays in the box, so it can be sent again.
 
-A message stays on the kiosk until it is hidden. It also goes away when remote control ends, or when `Escape` is pressed on the kiosk.
+A message stays on the kiosk until it is hidden. It also goes away when remote control ends, or when `Escape` is pressed on the kiosk once it is unlocked.
 
 ### Several remote pads
 
@@ -303,7 +305,7 @@ Any number of remote pads can join the same code. All of them control the timer.
 With more than one kiosk or more than one remote pad, a remote pad shows a count to the left of **Connected** in its top bar: an eye with the number of kiosks, and an open palm with the number of remote pads. Tapping it opens a list of every kiosk and remote pad. Each one shows:
 
 - the device and browser, such as **iPhone · Safari**;
-- its role: **main** for the kiosk that holds the timer, and **read only** for the other kiosks. The main kiosk still takes clicks and keys; the others only follow it. A green dot marks the remote pad in hand;
+- its role: **main** for the kiosk that holds the timer, and **read only** for the other kiosks, which only follow the main one. A green dot marks the remote pad in hand;
 - how it is connected: **This browser** for a tab in the same browser, or its network address and whether it is **Local** (on the same network) or across the **Internet**.
 
 The addresses are the ones the devices already see to talk to each other. They are shown only to the devices in the session. A browser may hide a device's local address; then only **Local** is shown.

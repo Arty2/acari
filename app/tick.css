@@ -292,6 +292,7 @@ body.black-local.kiosk #btn-menu{display:flex}
 body.kiosk #toolbar{display:none!important}
 body.kiosk #key-buffer{display:none}
 body.kiosk #status-hint{display:none}
+body.kiosk.lock-hint #status-hint{display:block}
 body.kiosk #swipe-hint{display:none}
 
 /* Session queue — list of upcoming sessions below timer */
