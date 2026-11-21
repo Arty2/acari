@@ -1390,13 +1390,14 @@ test('the count opens a list of the kiosks and remotes, each with its device and
 	await expect(list.locator('.who-row')).toHaveCount(4);
 	await expect(list.locator('.who-row').nth(0)).toContainText('main');
 	await expect(list.locator('.who-row').nth(1)).toContainText('read only');
-	// This pad is marked as itself, and only it.
-	await expect(list.locator('.who-row.me')).toHaveCount(1);
-	await expect(list.locator('.who-row.me .who-me-dot')).toBeVisible(); // a dot, not a word
+	await expect(list.locator('.who-row.main')).toHaveCount(1); // framed in the address's colour
+	// This pad is marked as itself, by a dot, and only it.
 	await expect(list.locator('.who-me-dot')).toHaveCount(1);
-	// The device as its browser names it, and all in this browser here.
-	await expect(list.locator('.who-dev').first()).toHaveText(/Chrome|Linux|Browser/);
-	for (const sub of await list.locator('.who-sub').allTextContents()) expect(sub).toBe('This browser');
+	// All in this browser here: no address, then how it is reached, and the
+	// device as its browser names it.
+	await expect(list.locator('.who-addr')).toHaveText(Array(4).fill('This browser'));
+	for (const sub of await list.locator('.who-sub').allTextContents()) expect(sub).toMatch(/^Local · \S/);
+	await expect(list.locator('.who-net').first()).toHaveCSS('text-transform', 'uppercase');
 	await pad.keyboard.press('Escape');
 	await expect(pad.locator('#rc-who-modal')).not.toHaveClass(/open/);
 });
@@ -1408,8 +1409,66 @@ test("a device's name in the list is text, whatever it says", async ({ page, con
 	await pad.evaluate((c) => new BroadcastChannel('tick-rc-' + c).postMessage({type: 'hello', role: 'pad', cid: 'evil', dev: '<img src=x onerror="alert(1)">'}), code);
 	await together(page, 600);
 	await pad.locator('#rc-others').click();
-	await expect(pad.locator('.who-dev', {hasText: '<img'})).toHaveCount(1);
+	await expect(pad.locator('.who-sub', {hasText: '<img'})).toHaveCount(1);
 	await expect(pad.locator('#rc-who-list img')).toHaveCount(0);
+});
+
+test('with one kiosk and one remote, no count: Connected opens the list', async ({ page, context }) => {
+	const code = await hostWithRemote(page);
+	const pad = await padFor(context, code);
+	await together(page, 600);
+	await expect(pad.locator('#rc-others')).toBeHidden();
+	await pad.locator('#remote-status-bar').click();
+	await expect(pad.locator('#rc-who-modal')).toHaveClass(/open/);
+	await expect(pad.locator('#rc-who-list .who-row')).toHaveCount(2);
+});
+
+test('a device pressed in the list flashes its screen orange, and only it', async ({ page, context }) => {
+	const code = await hostWithRemote(page);
+	const pad = await padFor(context, code);
+	const other = await padFor(context, code);
+	await together(page, 600);
+	await pad.locator('#remote-status-bar').click();
+	const rows = pad.locator('#rc-who-list .who-row');
+	await rows.nth(0).click(); // the kiosk
+	await expect(page.locator('#blackout')).toHaveClass(/flash/);
+	await expect(page.locator('#blackout')).toBeVisible();
+	await expect(other.locator('#blackout')).not.toHaveClass(/flash/);
+	await page.clock.runFor(1_500); // the flash runs its course, and the cover is put away
+	await expect(page.locator('#blackout')).toBeHidden();
+	// The other remote, and this one, which flashes itself.
+	const otherRow = pad.locator('#rc-who-list li', {hasNot: pad.locator('.who-me-dot')}).filter({has: pad.locator('.dev-pad')});
+	await otherRow.locator('.who-row').click();
+	await expect(other.locator('#blackout')).toHaveClass(/flash/);
+	await expect(pad.locator('#blackout')).not.toHaveClass(/flash/);
+	await pad.locator('#rc-who-list .who-row', {has: pad.locator('.who-me-dot')}).click();
+	await expect(pad.locator('#blackout')).toHaveClass(/flash/);
+});
+
+test('a device that has gone stays in the list, dashed, for ten minutes', async ({ page, context }) => {
+	const code = await hostWithRemote(page);
+	const pad = await padFor(context, code);
+	const other = await padFor(context, code);
+	await kioskFor(context, code);
+	await together(page, 600);
+	await other.close(); // says goodbye
+	await together(page, 2_100);
+	await pad.locator('#remote-status-bar').click();
+	const gone = pad.locator('#rc-who-list .who-row.gone');
+	await expect(gone).toHaveCount(1);
+	await expect(gone).toContainText('disconnected');
+	await expect(gone).toBeDisabled(); // nothing to flash
+	await expect(gone).toHaveCSS('border-top-style', 'dashed');
+	await expect(pad.locator('.who-head')).toHaveText(['Kiosks · 2', 'Remotes · 1']); // counts those here
+	// Last in its section, after those still here.
+	await expect(pad.locator('#rc-who-list .who-list').nth(1).locator('li').last().locator('.who-row')).toHaveClass(/gone/);
+	await page.clock.fastForward(10 * 60_000);
+	await together(page, 2_500);
+	await together(pad, 600);
+	// (The jump also lost the read-only kiosk for a moment, which came back
+	// under a new id and so left an entry of its own: only the remote is asked
+	// after here.)
+	await expect(pad.locator('#rc-who-list .who-list').nth(1).locator('.who-row.gone')).toHaveCount(0);
 });
 
 test('the pad asks to keep its screen awake', async ({ page }) => {

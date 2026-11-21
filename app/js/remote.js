@@ -8,7 +8,7 @@
 //   #remote=CODE  opens a remote pad (main.js loads pad.js instead of timer.js)
 //   #kiosk=CODE   opens a kiosk for that code: read-only while another kiosk
 //                 holds the timer, and the host itself when none does
-import { $, absSec, codeParam, makeCode, remoteUrl, kioskUrl, go, copyText, loadPrefs,
+import { $, absSec, codeParam, makeCode, remoteUrl, kioskUrl, go, copyText, loadPrefs, flashScreen,
   openModal, closeModal, wireBtn, backdropClose, CODE_RE } from './util.js';
 import { toMins, parseQueue, toEntry, toWarnPair } from './queue.js';
 import { bcTransport, peerTransport, clientLink, peerAddr, deviceName, HEARTBEAT_MS, LOST_MS } from './transport.js';
@@ -34,6 +34,25 @@ let rcGeneration = 0, rcHeartbeat = null;
 // (this browser, or WebRTC and from where), for a pad's list of who is there.
 const clients = new Map(); // id → {role, seen, dev, via, addr, net, conn}
 const countRole = r => [...clients.values()].filter(c => c.role === r).length;
+// Devices that were here and have gone, for the pads' list: the last
+// GONE_MAX, each for GONE_MS, or until it comes back. Kept in memory only,
+// for this session; nothing is written down.
+const GONE_MAX = 8, GONE_MS = 10 * 60_000;
+const gone = new Map(); // id → {role, dev, via, addr, net, at}
+function forget(cid) {
+  const c = clients.get(cid);
+  if (!c) return false;
+  clients.delete(cid);
+  gone.delete(cid); gone.set(cid, {role: c.role, dev: c.dev, via: c.via, addr: c.addr, net: c.net, at: Date.now()});
+  while (gone.size > GONE_MAX) gone.delete(gone.keys().next().value);
+  return true;
+}
+// A device back under a new id (its page was reloaded) replaces its old
+// entry, where its address says it is the same one.
+function dropGhosts(c) {
+  if (!c.addr) return;
+  for (const [id, g] of gone) if (g.role === c.role && g.dev === c.dev && g.addr === c.addr) gone.delete(id);
+}
 let everRemote = false;
 
 // ── The lock ──────────────────────────────────────────────────────
@@ -73,8 +92,9 @@ function stateSnap() {
 }
 // Who is there, for a pad's list: this kiosk first, then the others.
 const MY_DEV = deviceName();
-const whoList = () => [{role: 'host', dev: MY_DEV},
-  ...[...clients].map(([id, c]) => ({id, role: c.role, dev: c.dev, via: c.via, addr: c.addr, net: c.net}))];
+const whoList = () => [{id: 'host', role: 'host', dev: MY_DEV},
+  ...[...clients].map(([id, c]) => ({id, role: c.role, dev: c.dev, via: c.via, addr: c.addr, net: c.net})),
+  ...[...gone].map(([id, g]) => ({id, role: g.role, dev: g.dev, via: g.via, addr: g.addr, net: g.net, gone: true}))];
 export function broadcastState() { remoteTransport?.send(stateSnap()); }
 
 // ── The remote window ─────────────────────────────────────────────
@@ -153,7 +173,7 @@ function stopHosting() {
   rcGeneration++; clearInterval(rcHeartbeat);
   showOpMsg(''); // a message from a pad goes with the session: no pad is left to hide it
   remoteTransport?.close(); remoteTransport = null;
-  clients.clear(); everRemote = false; padsGoneAt = 0;
+  clients.clear(); gone.clear(); everRemote = false; padsGoneAt = 0;
   setLocked(false);
   if (S.role === 'host') S.role = 'solo';
   renderRemoteStatus();
@@ -184,19 +204,21 @@ function noteClient(msg, conn) {
     dev: typeof msg.dev === 'string' ? msg.dev.slice(0, 32) : old?.dev ?? '',
     via: !conn || old?.via === 'bc' ? 'bc' : 'p2p', addr: old?.addr ?? '', net: old?.net ?? '', conn: conn ?? old?.conn};
   clients.set(cid, c);
+  gone.delete(cid);
   if (clients.size > 64) clients.delete(clients.keys().next().value);
   // Where it is, asked of the connection once it is known to be WebRTC.
   if (c.via === 'p2p' && conn && conn !== old?.conn) peerAddr(conn).then(a => {
     const cur = clients.get(cid);
     if (!a || cur?.conn !== conn) return; // gone, or come back another way
-    cur.addr = a.addr; cur.net = a.net; broadcastState();
+    cur.addr = a.addr; cur.net = a.net; dropGhosts(cur); broadcastState();
   });
   if (!old) clientsChanged(c.role === 'pad');
 }
 function pruneClients() {
-  let gone = false;
-  for (const [cid, c] of clients) if (Date.now() - c.seen >= LOST_MS) { clients.delete(cid); gone = true; }
-  if (gone) renderRemoteStatus();
+  let lost = false;
+  for (const [cid, c] of clients) if (Date.now() - c.seen >= LOST_MS) lost = forget(cid) || lost;
+  for (const [id, g] of gone) if (Date.now() - g.at >= GONE_MS) gone.delete(id);
+  if (lost) renderRemoteStatus();
 }
 
 const seenCmdIds = new Set();
@@ -213,7 +235,14 @@ function handleHostMessage(msg, conn) {
   if (msg.type === 'hello') { noteClient(msg, conn); broadcastState(); return; }
   if (msg.type === 'ping')  { noteClient(msg, conn); return; }
   if (msg.type === '_peerOpen') { broadcastState(); return; }
-  if (msg.type === 'bye') { if (clients.delete(msg.cid)) { renderRemoteStatus(); broadcastState(); } return; }
+  if (msg.type === 'bye') { if (forget(msg.cid)) { renderRemoteStatus(); broadcastState(); } return; }
+  // A pad asks a device to flash, to find which screen is which: this one,
+  // or another, which the message is passed on to.
+  if (msg.type === 'flash') {
+    if (msg.id === 'host') flashScreen();
+    else if (typeof msg.id === 'string') remoteTransport?.send({type: 'flash', id: msg.id.slice(0, 16)});
+    return;
+  }
   // A pad that kept the timer while it couldn't reach this kiosk (or that is
   // handing a new kiosk the timer) sends its version, and it wins.
   if (msg.type === 'sync') { applySync(msg.snap); broadcastState(); return; }
@@ -366,6 +395,7 @@ function startMirror(code, peerTaken) {
     }
     if (msg.type === 'ring')  playOTBell();
     if (msg.type === 'callbells') playCallBells();
+    if (msg.type === 'flash' && msg.id === mirrorLink?.cid) flashScreen();
   });
   mirrorCheck = () => {
     const quiet = Date.now() - (mirrorHeardAt || mirrorSince);

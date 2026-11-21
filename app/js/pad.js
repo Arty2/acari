@@ -2,7 +2,7 @@
 // timer, sends it commands, and keeps the timer going if the kiosk is lost.
 // Loaded by main.js instead of timer.js.
 import { $, pad, fmt, nextUntilMs, codeParam, remoteUrl, kioskUrl, go, copyText, haptic,
-  openModal, closeModal, wireBtn, backdropClose, CODE_RE } from './util.js';
+  openModal, closeModal, wireBtn, backdropClose, flashScreen, CODE_RE } from './util.js';
 import { parseQueue, parseLength, parseWarn, queueStr, queueRows, toMins, warnStr, warnPoints,
   scheduleEnd, driftOf, driftParts, driftClass } from './queue.js';
 import { clientLink, LOST_MS } from './transport.js';
@@ -124,8 +124,8 @@ function rcApplyState(snap) {
 }
 
 // ── Who is there ──────────────────────────────────────────────────
-// More than this pad and one kiosk: the bar counts kiosks and remotes, and
-// a press lists them, from the kiosk's own list (a kiosk before 0.6.0 sends
+// More than this pad and one kiosk: the bar counts kiosks and remotes. A
+// press on the count, or on Connected, lists them, from the kiosk's own list (a kiosk before 0.6.0 sends
 // the counts only). Names and addresses come from other devices: text only.
 const whoBtn = $('rc-others');
 const el = (tag, cls, text) => Object.assign(document.createElement(tag), {className: cls, textContent: text ?? ''});
@@ -148,11 +148,12 @@ const icon = kind => {
 const plural = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
 function renderWho(snap) {
   const kiosks = Math.max(1, snap.kiosks | 0), remotes = Math.max(1, snap.remotes | 0);
-  const show = !kioskLost() && (kiosks > 1 || remotes > 1);
+  const lost = kioskLost();
+  const show = !lost && (kiosks > 1 || remotes > 1);
   whoBtn.hidden = !show;
-  if (!show) { closeModal('rc-who-modal'); return; }
+  if (lost) { closeModal('rc-who-modal'); return; }
   const label = `${plural(kiosks, 'kiosk')}, ${plural(remotes, 'remote')}`;
-  if (whoBtn.title !== label) {
+  if (show && whoBtn.title !== label) {
     // An eye and a palm, each with its count.
     whoBtn.replaceChildren(icon('kiosk'), el('span', 'who-n', String(kiosks)),
       icon('pad'), el('span', 'who-n', String(remotes)));
@@ -164,12 +165,14 @@ const NET = {lan: 'Local', net: 'Internet', relay: 'Relayed'};
 // The kiosk's own address is not in its list (it can't see itself from
 // outside): this pad asks its connection, when the window opens.
 let hostWhere = null;
-const where = (w, viaBc) => viaBc ? 'This browser'
-  : w ? [w.addr, NET[w.net]].filter(Boolean).join(' · ') : 'WebRTC';
 let whoKey = '';
+// One row a device, as a button: its address in colour, then how it is
+// reached and what it is; its role at the end. A press flashes that device's
+// screen, to tell which is which. One that has gone stays a while, dashed,
+// and can't be flashed.
 function renderWhoList(snap) {
   // Drawn again only when something in it changed (the pad draws 4 times a
-  // second), so an address can be selected.
+  // second).
   const key = JSON.stringify([snap.who, snap.kiosks, snap.remotes, hostWhere]);
   if (key === whoKey) return;
   whoKey = key;
@@ -179,40 +182,55 @@ function renderWhoList(snap) {
     return;
   }
   const str = (v, n) => typeof v === 'string' ? v.slice(0, n) : '';
-  const who = snap.who.slice(0, 66).filter(w => w && typeof w === 'object');
+  const who = snap.who.slice(0, 80).filter(w => w && typeof w === 'object');
   const me = who.find(w => w.id === link?.cid);
-  const row = (w, tag, mine) => {
-    const li = el('li', 'who-row' + (mine ? ' me' : ''));
+  const row = w => {
+    const mine = w === me, host = w.role === 'host', gone = !!w.gone;
+    // Where it is: the kiosk's own by this pad's connection to it; a device
+    // in this browser has no address to show; a browser may hide one.
+    const bc = host ? me?.via === 'bc' : w.via === 'bc';
+    const at = host ? hostWhere : w.via === 'p2p' ? {addr: str(w.addr, 45), net: str(w.net, 8)} : null;
+    const title = bc ? 'This browser' : at?.addr || 'Address hidden';
+    const net = bc ? 'Local' : NET[at?.net] ?? '';
+    const btn = el('button', 'who-row' + (host ? ' main' : '') + (gone ? ' gone' : ''));
+    btn.type = 'button'; btn.disabled = gone;
     const top = el('div', 'who-top');
-    top.append(icon(w.role === 'pad' ? 'pad' : 'kiosk'), el('span', 'who-dev', str(w.dev, 32) || 'Unknown device'));
+    top.append(icon(w.role === 'pad' ? 'pad' : 'kiosk'), el('span', 'who-addr', title));
     // This pad: a dot where the others have their role.
     if (mine) top.append(Object.assign(el('span', 'who-me-dot'), {title: 'This remote'}));
-    else if (tag) top.append(el('span', 'who-tag', tag));
-    const host = w.role === 'host';
-    const place = host ? where(hostWhere, me?.via === 'bc') : where(w.via === 'p2p' ? {addr: str(w.addr, 45), net: str(w.net, 8)} : null, w.via === 'bc');
-    // Each part whole on its line: a narrow phone breaks between them only.
+    else top.append(el('span', 'who-tag', gone ? 'disconnected' : host ? 'main' : w.role === 'mirror' ? 'read only' : ''));
     const sub = el('div', 'who-sub');
-    for (const [i, part] of place.split(' · ').entries()) sub.append(...(i ? [' · '] : []), el('span', '', part));
-    li.append(top, sub);
+    if (net) sub.append(el('span', 'who-net', net), ' · ');
+    sub.append(el('span', '', str(w.dev, 32) || 'Unknown device'));
+    btn.append(top, sub);
+    btn.setAttribute('aria-label', `${title}, ${net ? net + ', ' : ''}${str(w.dev, 32)}${gone ? ', disconnected' : ': flash its screen'}`);
+    if (!gone) btn.addEventListener('click', () => {
+      haptic();
+      if (mine) flashScreen(); else link?.send({type: 'flash', id: str(w.id, 16)});
+    });
+    const li = el('li', ''); li.append(btn);
     return li;
   };
-  const section = (title, rows) => {
-    if (!rows.length) return [];
-    const ul = el('ul', 'who-list'); ul.append(...rows);
-    return [el('div', 'who-head', `${title} · ${rows.length}`), ul];
+  // Those here first, then those gone; the count is of those here.
+  const section = (title, ws) => {
+    if (!ws.length) return [];
+    const ul = el('ul', 'who-list');
+    ul.append(...ws.filter(w => !w.gone).map(row), ...ws.filter(w => w.gone).map(row));
+    return [el('div', 'who-head', `${title} · ${ws.filter(w => !w.gone).length}`), ul];
   };
-  const kiosks = who.filter(w => w.role === 'host' || w.role === 'mirror');
-  const pads = who.filter(w => w.role === 'pad');
   list.replaceChildren(
-    ...section('Kiosks', kiosks.map(w => row(w, w.role === 'host' ? 'main' : 'read only'))),
-    ...section('Remotes', pads.map(w => row(w, '', w === me))));
+    ...section('Kiosks', who.filter(w => w.role === 'host' || w.role === 'mirror')),
+    ...section('Remotes', who.filter(w => w.role === 'pad')));
 }
-whoBtn.addEventListener('click', () => {
+// The count, or the status itself, opens the list while connected.
+const openWho = () => {
+  if (!model || kioskLost()) return;
   haptic();
-  if (!model) return;
   whoKey = ''; renderWhoList(model); openModal('rc-who-modal');
   link?.peerAddr().then(a => { hostWhere = a; if (model) renderWhoList(model); });
-});
+};
+whoBtn.addEventListener('click', openWho);
+statusBar.addEventListener('click', openWho);
 wireBtn('rc-who-close', () => closeModal('rc-who-modal'));
 backdropClose('rc-who-modal', () => closeModal('rc-who-modal'));
 
@@ -547,6 +565,8 @@ function rcOnMessage(msg) {
     clearTimeout(oldKioskMsgTid);
     if (msg.text && model && !('msg' in model)) oldKioskMsgTid = setTimeout(() => previewMsg(''), 6000);
   }
+  // Asked for from a pad's list, to find this one among the others.
+  if (msg.type === 'flash' && msg.id === link?.cid) flashScreen();
   if (msg.type === '_peerOpen') { lastHeardAt = Date.now(); rcHeard = true; rcSetStatus('conn', 'Connected'); }
 }
 setInterval(() => {

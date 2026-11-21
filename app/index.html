@@ -286,7 +286,7 @@
       <li>While a remote pad is connected, this screen is locked: it takes no clicks, taps or keys. It unlocks 3 minutes after the last remote pad goes away. <kbd>Esc</kbd> 5 times in a row, or 5 taps or clicks in a row, unlock it sooner.</li>
       <li>While remote control is on, the menu button reads <strong>remote: waiting</strong> or <strong>remote: connected</strong>.</li>
       <li>In the remote window, <strong>Copy</strong> copies the link for a remote pad. <strong>Open</strong> opens one in a new tab. <strong>Reset</strong> ends remote control. Typing another code into the code box and pressing <kbd>Enter</kbd> makes this screen a kiosk for that other timer.</li>
-      <li>Any number of remote pads can control one timer. With more than one kiosk or remote pad, a remote pad counts them to the left of <strong>Connected</strong>. Tapping the count lists each device and its address. Its top bar also shows the code. Typing another code there switches the remote pad to that timer.</li>
+      <li>Any number of remote pads can control one timer. With more than one kiosk or remote pad, a remote pad counts them to the left of <strong>Connected</strong>. Tapping <strong>Connected</strong> lists each device and its address, and those that disconnected in the last 10 minutes. Tapping a device flashes its screen orange. Its top bar also shows the code. Typing another code there switches the remote pad to that timer.</li>
     </ul>
     <h2>Remote pad</h2>
     <ul>
@@ -436,7 +436,8 @@
          remotes counted, and a press lists them. Then the connection. -->
     <div class="rc-top-left">
       <button id="rc-others" hidden></button>
-      <span id="remote-status-bar">connecting&#x2026;</span>
+      <!-- A button: while connected, it lists the kiosks and remotes. -->
+      <button id="remote-status-bar" type="button">connecting&#x2026;</button>
       <!-- How far the schedule runs late or early: "+3 min late". -->
       <span id="rc-drift" hidden></span>
     </div>

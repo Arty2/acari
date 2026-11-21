@@ -536,6 +536,10 @@ kbd{background:var(--fg);color:var(--bg);padding:0.08em 0.4em;font-family:var(--
    while it shows so that both fit. */
 #blackout{position:fixed;inset:0;z-index:600;background:var(--bg);cursor:none}
 #blackout[hidden]{display:none}
+/* Flashed to say "this one": orange three times, then as it was (hidden, or
+   the cover). Over the remote pad too, which has the same element. */
+#blackout.flash,#blackout.flash[hidden]{display:block;animation:dev-flash 1.2s steps(1,end)}
+@keyframes dev-flash{0%,34%,68%{background:var(--c-warn)}17%,51%,85%,100%{background:var(--bg)}}
 /* Lit, and staying lit under the pointer. */
 .rc-btn.on,.rc-btn.on:not(:disabled):hover{background:var(--fg);color:var(--bg);border-color:var(--fg)}
 /* Stop, play and pause drawn in CSS rather than taken from the font: the
@@ -673,22 +677,32 @@ body.op-msg-on #timer-display:has(.disp-h){font-size:clamp(calc(32px * var(--siz
 #rc-others .who-n + .dev-ico{margin-left:0.25rem}
 /* The eye and the palm (pad.js): lines in the text's colour. */
 .dev-ico{display:inline-block;flex-shrink:0;width:1.15em;height:1.15em;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-/* The list: kiosks, then remotes, each device on two lines. */
+/* The list: kiosks, then remotes, each device a button on two lines: its
+   address in green, with its icon (and the main kiosk's frame) to match;
+   then how it is reached, in capitals, and what it is. */
 #rc-who-list{display:flex;flex-direction:column;gap:0.6rem}
 .who-head{font-size:clamp(14px,3.6vw,16px);letter-spacing:0.2em;text-transform:uppercase;color:var(--dim);margin-top:0.3rem}
 .who-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:0.4rem}
-.who-row{border:1px solid var(--dim);padding:0.6rem 0.75rem;display:flex;flex-direction:column;gap:0.3rem;min-width:0}
-.who-row.me{border-color:var(--c-watch)}
+.who-row{
+  width:100%;box-sizing:border-box;text-align:left;cursor:pointer;
+  background:none;border:1px solid var(--dim);color:var(--fg);font-family:var(--font);
+  padding:0.6rem 0.75rem;display:flex;flex-direction:column;gap:0.3rem;min-width:0;
+  touch-action:manipulation;-webkit-tap-highlight-color:transparent;
+}
+.who-row:active:not(:disabled){background:rgba(128,128,128,0.15)}
+.who-row.main{border-color:var(--c-watch)}
+/* Gone: dashed, as the pad's preview is while its kiosk is lost, and dim. */
+.who-row.gone{border-style:dashed;cursor:default}
 .who-top{display:flex;align-items:center;gap:0.55rem;min-width:0;font-size:clamp(17px,4.4vw,20px)}
-.who-top .dev-ico{color:var(--dim)}
-.who-row.me .who-top .dev-ico{color:var(--c-watch)}
-.who-dev{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.who-top .dev-ico,.who-addr{color:var(--c-watch)}
+.who-row.gone .dev-ico,.who-row.gone .who-addr{color:var(--dim)}
+.who-addr{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
 .who-tag{flex-shrink:0;font-size:clamp(12px,3.2vw,14px);letter-spacing:0.12em;text-transform:uppercase;color:var(--dim)}
 /* This pad's own row: a solid dot at the end of its top line. */
 .who-me-dot{flex-shrink:0;width:0.5em;height:0.5em;border-radius:50%;background:var(--c-watch);margin-left:auto}
-/* The address can be copied by hand: selectable, and broken anywhere. */
 .who-sub span{white-space:nowrap}
-.who-sub{font-size:clamp(13px,3.4vw,15px);color:var(--dim);overflow-wrap:anywhere;font-variant-numeric:tabular-nums;user-select:text;-webkit-user-select:text}
+.who-sub{font-size:clamp(13px,3.4vw,15px);color:var(--dim);overflow-wrap:anywhere}
+.who-net{text-transform:uppercase;letter-spacing:0.12em}
 /* Centred over the preview (the status bar is as wide as it, and as a
    sticky or relative box it holds this), whatever the status on the left
    and the code on the right take. */
@@ -723,7 +737,9 @@ body.op-msg-on #timer-display:has(.disp-h){font-size:clamp(calc(32px * var(--siz
   color:var(--dim);min-height:1.2em;
   display:inline-block;max-width:100%;
 }
-#remote-status-bar.conn{color:var(--c-watch)}
+#remote-status-bar.conn{color:var(--c-watch);cursor:pointer}
+/* A button that reads as the status line it is. */
+button#remote-status-bar{background:none;border:0;padding:0;font-family:var(--font);text-align:left;cursor:default;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 /* Beside the code box and kiosk button a phone leaves little room: tighter
    spacing keeps the longest message ("⚠️ Disconnected") whole at 320 px. */
 @media(max-width:420px){#remote-status-bar{letter-spacing:0.06em}}

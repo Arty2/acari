@@ -302,13 +302,19 @@ A message stays on the kiosk until it is hidden. It also goes away when remote c
 
 Any number of remote pads can join the same code. All of them control the timer. The remote window on the kiosk counts them.
 
-With more than one kiosk or more than one remote pad, a remote pad shows a count to the left of **Connected** in its top bar: an eye with the number of kiosks, and an open palm with the number of remote pads. Tapping it opens a list of every kiosk and remote pad. Each one shows:
+With more than one kiosk or more than one remote pad, a remote pad shows a count to the left of **Connected** in its top bar: an eye with the number of kiosks, and an open palm with the number of remote pads.
 
-- the device and browser, such as **iPhone · Safari**;
-- its role: **main** for the kiosk that holds the timer, and **read only** for the other kiosks, which only follow the main one. A green dot marks the remote pad in hand;
-- how it is connected: **This browser** for a tab in the same browser, or its network address and whether it is **Local** (on the same network) or across the **Internet**.
+Tapping **Connected**, or the count, opens a list of every kiosk and remote pad. Each one shows:
 
-The addresses are the ones the devices already see to talk to each other. They are shown only to the devices in the session. A browser may hide a device's local address; then only **Local** is shown.
+- its network address, in green, with its eye or palm. A tab in the same browser shows **This browser**. A browser may hide a device's local address; then it shows **Address hidden**;
+- under that, whether it is **LOCAL** (on the same network) or across the **INTERNET**, then the device and browser, such as **iPhone · Safari**;
+- its role: **MAIN** for the kiosk that holds the timer, framed in green, and **READ ONLY** for the other kiosks, which only follow it. A green dot marks the remote pad in hand.
+
+Tapping a device in the list flashes its screen orange a few times, to tell which screen is which.
+
+A device that has disconnected stays in the list for 10 minutes, with a dashed frame and the word **DISCONNECTED**, after those still connected. It cannot be flashed. The kiosk remembers the last 8 for the session only; nothing is saved.
+
+The addresses are the ones the devices already see to talk to each other. They are shown only to the devices in the session.
 
 ### Several screens
 
