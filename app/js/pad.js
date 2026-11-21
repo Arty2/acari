@@ -192,7 +192,7 @@ function renderWhoList(snap) {
     const at = host ? hostWhere : w.via === 'p2p' ? {addr: str(w.addr, 45), net: str(w.net, 8)} : null;
     const title = bc ? 'This browser' : at?.addr || 'Address hidden';
     const net = bc ? 'Local' : NET[at?.net] ?? '';
-    const btn = el('button', 'who-row' + (host ? ' main' : '') + (gone ? ' gone' : ''));
+    const btn = el('button', 'who-row' + (host ? ' main' : '') + (gone ? ' gone' : '') + (mine ? ' me' : ''));
     btn.type = 'button'; btn.disabled = gone;
     const top = el('div', 'who-top');
     top.append(icon(w.role === 'pad' ? 'pad' : 'kiosk'), el('span', 'who-addr', title));

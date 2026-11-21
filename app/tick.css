@@ -678,8 +678,9 @@ body.op-msg-on #timer-display:has(.disp-h){font-size:clamp(calc(32px * var(--siz
 /* The eye and the palm (pad.js): lines in the text's colour. */
 .dev-ico{display:inline-block;flex-shrink:0;width:1.15em;height:1.15em;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 /* The list: kiosks, then remotes, each device a button on two lines: its
-   address in green, with its icon (and the main kiosk's frame) to match;
-   then how it is reached, in capitals, and what it is. */
+   address in ink, with its icon (and the main kiosk's frame) to match; then
+   how it is reached, in capitals, and what it is. This pad alone is in green;
+   one that has gone is in red. */
 #rc-who-list{display:flex;flex-direction:column;gap:0.6rem}
 .who-head{font-size:clamp(14px,3.6vw,16px);letter-spacing:0.2em;text-transform:uppercase;color:var(--dim);margin-top:0.3rem}
 .who-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:0.4rem}
@@ -690,12 +691,13 @@ body.op-msg-on #timer-display:has(.disp-h){font-size:clamp(calc(32px * var(--siz
   touch-action:manipulation;-webkit-tap-highlight-color:transparent;
 }
 .who-row:active:not(:disabled){background:rgba(128,128,128,0.15)}
-.who-row.main{border-color:var(--c-watch)}
+.who-row.main{border-color:var(--fg)}
 /* Gone: dashed, as the pad's preview is while its kiosk is lost, and dim. */
 .who-row.gone{border-style:dashed;cursor:default}
 .who-top{display:flex;align-items:center;gap:0.55rem;min-width:0;font-size:clamp(17px,4.4vw,20px)}
-.who-top .dev-ico,.who-addr{color:var(--c-watch)}
-.who-row.gone .dev-ico,.who-row.gone .who-addr{color:var(--dim)}
+.who-top .dev-ico,.who-addr{color:var(--fg)}
+.who-row.me .dev-ico,.who-row.me .who-addr{color:var(--c-watch)}
+.who-row.gone .dev-ico,.who-row.gone .who-addr,.who-row.gone .who-tag{color:var(--c-ot)}
 .who-addr{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
 .who-tag{flex-shrink:0;font-size:clamp(12px,3.2vw,14px);letter-spacing:0.12em;text-transform:uppercase;color:var(--dim)}
 /* This pad's own row: a solid dot at the end of its top line. */
