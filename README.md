@@ -300,7 +300,7 @@ A message stays on the kiosk until it is hidden. It also goes away when remote c
 
 Any number of remote pads can join the same code. All of them control the timer. The remote window on the kiosk counts them.
 
-With more than one kiosk or more than one remote pad, a remote pad shows a count to the left of **Connected** in its top bar: a small screen with the number of kiosks, and a small phone with the number of remote pads. Tapping it opens a list of every kiosk and remote pad. Each one shows:
+With more than one kiosk or more than one remote pad, a remote pad shows a count to the left of **Connected** in its top bar: an eye with the number of kiosks, and an open palm with the number of remote pads. Tapping it opens a list of every kiosk and remote pad. Each one shows:
 
 - the device and browser, such as **iPhone · Safari**;
 - its role: **main** for the kiosk that holds the timer, **read only** for the other kiosks, and **this remote** for the remote pad in hand;

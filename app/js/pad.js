@@ -129,6 +129,21 @@ function rcApplyState(snap) {
 // the counts only). Names and addresses come from other devices: text only.
 const whoBtn = $('rc-others');
 const el = (tag, cls, text) => Object.assign(document.createElement(tag), {className: cls, textContent: text ?? ''});
+// A kiosk is an eye (it shows the timer); a remote is an open palm (it
+// works it). Lines in the text's colour, on a 24-unit grid.
+const ICONS = {
+  kiosk: ['M2.5 12C5 7.5 8.3 5.5 12 5.5s7 2 9.5 6.5c-2.5 4.5-5.8 6.5-9.5 6.5S5 16.5 2.5 12Z', 'M12 9.2a2.8 2.8 0 1 0 0 5.6a2.8 2.8 0 1 0 0-5.6Z'],
+  pad: ['M7 12.5V6.5', 'M10.5 11V3.5', 'M14 11V4', 'M17.5 12V6.5',
+    'M7 12.5V15.5C7 19.3 9.3 21.5 12.5 21.5S17.5 19.3 17.5 16V12', 'M7 15.5L4 12'],
+};
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const icon = kind => {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('class', 'dev-ico dev-' + kind);
+  for (const d of ICONS[kind]) { const p = document.createElementNS(SVG_NS, 'path'); p.setAttribute('d', d); svg.append(p); }
+  return svg;
+};
 const plural = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
 function renderWho(snap) {
   const kiosks = Math.max(1, snap.kiosks | 0), remotes = Math.max(1, snap.remotes | 0);
@@ -137,9 +152,9 @@ function renderWho(snap) {
   if (!show) { closeModal('rc-who-modal'); return; }
   const label = `${plural(kiosks, 'kiosk')}, ${plural(remotes, 'remote')}`;
   if (whoBtn.title !== label) {
-    // A screen and a phone, drawn in CSS, each with its count.
-    whoBtn.replaceChildren(el('i', 'dev-ico dev-kiosk'), el('span', 'who-n', String(kiosks)),
-      el('i', 'dev-ico dev-pad'), el('span', 'who-n', String(remotes)));
+    // An eye and a palm, each with its count.
+    whoBtn.replaceChildren(icon('kiosk'), el('span', 'who-n', String(kiosks)),
+      icon('pad'), el('span', 'who-n', String(remotes)));
     whoBtn.title = label; whoBtn.setAttribute('aria-label', label + ': list them');
   }
   if ($('rc-who-modal').classList.contains('open')) renderWhoList(snap);
@@ -170,7 +185,7 @@ function renderWhoList(snap) {
   const row = (w, tag, mine) => {
     const li = el('li', 'who-row' + (mine ? ' me' : ''));
     const top = el('div', 'who-top');
-    top.append(el('i', 'dev-ico ' + (w.role === 'pad' ? 'dev-pad' : 'dev-kiosk')), el('span', 'who-dev', str(w.dev, 32) || 'Unknown device'));
+    top.append(icon(w.role === 'pad' ? 'pad' : 'kiosk'), el('span', 'who-dev', str(w.dev, 32) || 'Unknown device'));
     if (tag) top.append(el('span', 'who-tag', tag));
     const host = w.role === 'host';
     const place = host ? where(hostWhere, me?.via === 'bc') : where(w.via === 'p2p' ? {addr: str(w.addr, 45), net: str(w.net, 8)} : null, w.via === 'bc');

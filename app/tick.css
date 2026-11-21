@@ -660,8 +660,8 @@ body.op-msg-on #timer-display:has(.disp-h){font-size:clamp(calc(32px * var(--siz
 /* The small one in the bar is light on dark, like the bar around it; the
    large one in its window stays dark on white, for scanning. */
 #rc-new-kiosk svg{filter:invert(1)}
-/* Who is there, left of the status: a screen and its count, a phone and
-   its count. A button: it lists them. */
+/* Who is there, left of the status: an eye and the kiosks' count, a palm
+   and the remotes'. A button: it lists them. */
 #rc-others{
   display:inline-flex;align-items:center;gap:0.3rem;margin-right:0.5rem;
   font-family:var(--font);font-size:clamp(13px,3.2vw,16px);letter-spacing:0.04em;line-height:1.2;
@@ -670,11 +670,8 @@ body.op-msg-on #timer-display:has(.disp-h){font-size:clamp(calc(32px * var(--siz
 }
 #rc-others[hidden]{display:none}
 #rc-others .who-n + .dev-ico{margin-left:0.25rem}
-/* A kiosk is a screen on its side, a remote a phone upright: outlines in the
-   text's colour, so they follow it. */
-.dev-ico{display:inline-block;flex-shrink:0;box-sizing:border-box;border:1.5px solid currentColor;border-radius:2px}
-.dev-kiosk{width:0.95em;height:0.68em}
-.dev-pad{width:0.55em;height:0.85em;border-radius:2.5px}
+/* The eye and the palm (pad.js): lines in the text's colour. */
+.dev-ico{display:inline-block;flex-shrink:0;width:1.15em;height:1.15em;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 /* The list: kiosks, then remotes, each device on two lines. */
 #rc-who-list{display:flex;flex-direction:column;gap:0.6rem}
 .who-head{font-size:clamp(14px,3.6vw,16px);letter-spacing:0.2em;text-transform:uppercase;color:var(--dim);margin-top:0.3rem}
