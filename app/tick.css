@@ -604,8 +604,11 @@ body.op-msg-on #timer-display:has(.disp-h){font-size:clamp(calc(32px * var(--siz
   background:var(--bg);
 }
 .rc-top-right{display:flex;align-items:center;gap:0.5rem}
-/* Status, then the count of other remotes, as words in a line. */
+/* The count of who is there, then the status, as words in a line. */
 .rc-top-left{min-width:0;white-space:nowrap}
+/* A narrow phone has no room for both: the count, green and shown only while
+   connected, says Connected for it. Any other status still shows. */
+@media(max-width:380px){#rc-others:not([hidden]) + #remote-status-bar.conn{display:none}}
 .rc-top-left > *{vertical-align:middle}
 /* The kiosk as the pad sees it, in a frame of the ink colour: a picture of
    the screen being controlled. */
@@ -657,9 +660,36 @@ body.op-msg-on #timer-display:has(.disp-h){font-size:clamp(calc(32px * var(--siz
 /* The small one in the bar is light on dark, like the bar around it; the
    large one in its window stays dark on white, for scanning. */
 #rc-new-kiosk svg{filter:invert(1)}
-/* Other remotes on this timer, as "+1": a count, not a control. */
-#rc-others{display:inline-block;margin-left:0.2rem;font-size:clamp(13px,3.2vw,16px);letter-spacing:0.06em;color:var(--c-watch);border:1px solid var(--c-watch);padding:0.15rem 0.4rem;line-height:1.2}
+/* Who is there, left of the status: a screen and its count, a phone and
+   its count. A button: it lists them. */
+#rc-others{
+  display:inline-flex;align-items:center;gap:0.3rem;margin-right:0.5rem;
+  font-family:var(--font);font-size:clamp(13px,3.2vw,16px);letter-spacing:0.04em;line-height:1.2;
+  color:var(--c-watch);background:none;border:1px solid var(--c-watch);padding:0.2rem 0.45rem;cursor:pointer;
+  touch-action:manipulation;-webkit-tap-highlight-color:transparent;
+}
 #rc-others[hidden]{display:none}
+#rc-others .who-n + .dev-ico{margin-left:0.25rem}
+/* A kiosk is a screen on its side, a remote a phone upright: outlines in the
+   text's colour, so they follow it. */
+.dev-ico{display:inline-block;flex-shrink:0;box-sizing:border-box;border:1.5px solid currentColor;border-radius:2px}
+.dev-kiosk{width:0.95em;height:0.68em}
+.dev-pad{width:0.55em;height:0.85em;border-radius:2.5px}
+/* The list: kiosks, then remotes, each device on two lines. */
+#rc-who-list{display:flex;flex-direction:column;gap:0.6rem}
+.who-head{font-size:clamp(14px,3.6vw,16px);letter-spacing:0.2em;text-transform:uppercase;color:var(--dim);margin-top:0.3rem}
+.who-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:0.4rem}
+.who-row{border:1px solid var(--dim);padding:0.6rem 0.75rem;display:flex;flex-direction:column;gap:0.3rem;min-width:0}
+.who-row.me{border-color:var(--c-watch)}
+.who-top{display:flex;align-items:center;gap:0.55rem;min-width:0;font-size:clamp(17px,4.4vw,20px)}
+.who-top .dev-ico{color:var(--dim)}
+.who-row.me .who-top .dev-ico{color:var(--c-watch)}
+.who-dev{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.who-tag{flex-shrink:0;font-size:clamp(12px,3.2vw,14px);letter-spacing:0.12em;text-transform:uppercase;color:var(--dim)}
+.who-row.me .who-tag{color:var(--c-watch)}
+/* The address can be copied by hand: selectable, and broken anywhere. */
+.who-sub span{white-space:nowrap}
+.who-sub{font-size:clamp(13px,3.4vw,15px);color:var(--dim);overflow-wrap:anywhere;font-variant-numeric:tabular-nums;user-select:text;-webkit-user-select:text}
 /* Centred over the preview (the status bar is as wide as it, and as a
    sticky or relative box it holds this), whatever the status on the left
    and the code on the right take. */

@@ -826,21 +826,21 @@ test('the menu button says whether a session is waiting or connected', async ({ 
 	await expect(page.locator('#btn-remote')).toHaveText('remote');
 });
 
-test('two remotes control one timer, and each shows +1 for the other', async ({ page, context }) => {
+test('two remotes control one timer, and each counts the kiosk and both remotes', async ({ page, context }) => {
 	const code = await hostWithRemote(page);
 	const first = await padFor(context, code);
-	await expect(first.locator('#rc-others')).toBeHidden(); // alone: no number
+	await expect(first.locator('#rc-others')).toBeHidden(); // one kiosk, one remote: no count
 	const second = await padFor(context, code);
 	await together(page, 600);
 	for (const pad of [first, second]) {
 		await expect(pad.locator('#rc-others')).toBeVisible();
-		await expect(pad.locator('#rc-others')).toHaveText('+1');
-		await expect(pad.locator('#rc-others')).toHaveAttribute('aria-label', '1 other remote');
+		await expect(pad.locator('#rc-others')).toHaveText('12');
+		await expect(pad.locator('#rc-others')).toHaveAttribute('aria-label', '1 kiosk, 2 remotes: list them');
 	}
 	await expect(page.locator('#remote-status')).toHaveText(/2 remotes connected/);
 	const third = await padFor(context, code);
 	await together(page, 600);
-	await expect(first.locator('#rc-others')).toHaveText('+2');
+	await expect(first.locator('#rc-others')).toHaveText('13');
 
 	await first.locator('#rc-toggle').click(); // one starts...
 	await expect(digits(page)).toHaveClass(/s-run/);
@@ -1281,7 +1281,7 @@ test('on a wide screen the status bar spans the preview: connection over its lef
 	expect(qr.y + qr.height).toBeLessThanOrEqual(p.y);
 });
 
-test('the count of other remotes sits right after the status; the add-a-kiosk button is a small QR code', async ({ page, context }) => {
+test('the count of who is there sits right before the status; the add-a-kiosk button is a small QR code', async ({ page, context }) => {
 	const code = await hostWithRemote(page);
 	const pad = await context.newPage();
 	await pad.setViewportSize({ width: 320, height: 640 });
@@ -1289,13 +1289,19 @@ test('the count of other remotes sits right after the status; the add-a-kiosk bu
 	await pad.clock.runFor(200);
 	await padFor(context, code);
 	await together(page, 600);
-	const [status, others, codeBox, qr] = await Promise.all(['#remote-status-bar', '#rc-others', '#rc-code-input', '#rc-new-kiosk'].map(async (s) => (await pad.locator(s).boundingBox())!));
-	await expect(pad.locator('#rc-others')).toHaveText('+1');
-	await expect(pad.locator('#rc-others')).toHaveCSS('display', 'inline-block');
-	expect(others.x).toBeGreaterThanOrEqual(status.x + status.width); // after the status...
-	expect(others.x - (status.x + status.width)).toBeLessThan(20); // ...right after
+	const [others, codeBox, qr] = await Promise.all(['#rc-others', '#rc-code-input', '#rc-new-kiosk'].map(async (s) => (await pad.locator(s).boundingBox())!));
+	await expect(pad.locator('#rc-others')).toHaveText('12');
+	// At 320 px the count stands in for "Connected", which has no room beside it.
+	await expect(pad.locator('#remote-status-bar')).toBeHidden();
 	expect(others.x + others.width).toBeLessThan(codeBox.x); // not over by the code
-	expect(Math.abs(others.y + others.height / 2 - (status.y + status.height / 2))).toBeLessThan(3); // one line
+	// A little wider, both: the count right before the status, on one line.
+	await pad.setViewportSize({ width: 390, height: 640 });
+	const [s2, o2, c2] = await Promise.all(['#remote-status-bar', '#rc-others', '#rc-code-input'].map(async (s) => (await pad.locator(s).boundingBox())!));
+	expect(o2.x + o2.width).toBeLessThanOrEqual(s2.x);
+	expect(s2.x - (o2.x + o2.width)).toBeLessThan(20);
+	expect(s2.x + s2.width).toBeLessThan(c2.x);
+	expect(Math.abs(o2.y + o2.height / 2 - (s2.y + s2.height / 2))).toBeLessThan(3);
+	await pad.setViewportSize({ width: 320, height: 640 });
 	// The button holds a real QR code for the kiosk link, not a picture of a screen.
 	await expect(pad.locator('#rc-new-kiosk')).toHaveText('');
 	const mini = (await pad.locator('#rc-new-kiosk svg').boundingBox())!;
@@ -1305,6 +1311,41 @@ test('the count of other remotes sits right after the status; the add-a-kiosk bu
 	await expect(pad.locator('#rc-kiosk-qr svg')).toBeVisible();
 	const [small, large] = await pad.evaluate(() => ['#rc-new-kiosk svg path', '#rc-kiosk-qr svg path'].map((s) => document.querySelector(s)!.getAttribute('d')));
 	expect(small).toBe(large); // the same code, small and large
+});
+
+test('the count opens a list of the kiosks and remotes, each with its device and connection', async ({ page, context }) => {
+	const code = await hostWithRemote(page);
+	const pad = await padFor(context, code);
+	await padFor(context, code);
+	await kioskFor(context, code);
+	await together(page, 2_100); // a heartbeat, with everyone in it
+	await expect(pad.locator('#rc-others')).toHaveAttribute('aria-label', '2 kiosks, 2 remotes: list them');
+	await pad.locator('#rc-others').click();
+	const list = pad.locator('#rc-who-list');
+	await expect(pad.locator('#rc-who-modal')).toHaveClass(/open/);
+	await expect(list.locator('.who-head')).toHaveText(['Kiosks · 2', 'Remotes · 2']);
+	await expect(list.locator('.who-row')).toHaveCount(4);
+	await expect(list.locator('.who-row').nth(0)).toContainText('main');
+	await expect(list.locator('.who-row').nth(1)).toContainText('read only');
+	// This pad is marked as itself, and only it.
+	await expect(list.locator('.who-row.me')).toHaveCount(1);
+	await expect(list.locator('.who-row.me')).toContainText('this remote');
+	// The device as its browser names it, and all in this browser here.
+	await expect(list.locator('.who-dev').first()).toHaveText(/Chrome|Linux|Browser/);
+	for (const sub of await list.locator('.who-sub').allTextContents()) expect(sub).toMatch(/^this browser · just now$/);
+	await pad.keyboard.press('Escape');
+	await expect(pad.locator('#rc-who-modal')).not.toHaveClass(/open/);
+});
+
+test("a device's name in the list is text, whatever it says", async ({ page, context }) => {
+	const code = await hostWithRemote(page);
+	const pad = await padFor(context, code);
+	// Another "remote" that names itself in markup.
+	await pad.evaluate((c) => new BroadcastChannel('tick-rc-' + c).postMessage({type: 'hello', role: 'pad', cid: 'evil', dev: '<img src=x onerror="alert(1)">'}), code);
+	await together(page, 600);
+	await pad.locator('#rc-others').click();
+	await expect(pad.locator('.who-dev', {hasText: '<img'})).toHaveCount(1);
+	await expect(pad.locator('#rc-who-list img')).toHaveCount(0);
 });
 
 test('the pad asks to keep its screen awake', async ({ page }) => {

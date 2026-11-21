@@ -120,14 +120,85 @@ function rcApplyState(snap) {
   tg.classList.toggle('hi-start', !snap.running);
   // In overtime the count is past its end: pausing it would hide how far.
   tg.disabled = watch || (!!snap.running && snap.uiState === 'ot');
-  // Other remotes on the same timer, as a number: "+1" is one besides this.
-  const others = kioskLost() ? 0 : Math.max(0, (snap.remotes | 0) - 1);
-  const badge = $('rc-others');
-  badge.hidden = !others;
-  badge.textContent = '+' + others;
-  badge.title = others === 1 ? '1 other remote' : others + ' other remotes';
-  badge.setAttribute('aria-label', badge.title);
+  renderWho(snap);
 }
+
+// ── Who is there ──────────────────────────────────────────────────
+// More than this pad and one kiosk: the bar counts kiosks and remotes, and
+// a press lists them, from the kiosk's own list (a kiosk before 0.6.0 sends
+// the counts only). Names and addresses come from other devices: text only.
+const whoBtn = $('rc-others');
+const el = (tag, cls, text) => Object.assign(document.createElement(tag), {className: cls, textContent: text ?? ''});
+const plural = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
+function renderWho(snap) {
+  const kiosks = Math.max(1, snap.kiosks | 0), remotes = Math.max(1, snap.remotes | 0);
+  const show = !kioskLost() && (kiosks > 1 || remotes > 1);
+  whoBtn.hidden = !show;
+  if (!show) { closeModal('rc-who-modal'); return; }
+  const label = `${plural(kiosks, 'kiosk')}, ${plural(remotes, 'remote')}`;
+  if (whoBtn.title !== label) {
+    // A screen and a phone, drawn in CSS, each with its count.
+    whoBtn.replaceChildren(el('i', 'dev-ico dev-kiosk'), el('span', 'who-n', String(kiosks)),
+      el('i', 'dev-ico dev-pad'), el('span', 'who-n', String(remotes)));
+    whoBtn.title = label; whoBtn.setAttribute('aria-label', label + ': list them');
+  }
+  if ($('rc-who-modal').classList.contains('open')) renderWhoList(snap);
+}
+// How long, as a person would say it.
+const ago = s => !Number.isFinite(s) || s < 60 ? 'just now' : s < 3600 ? `${Math.floor(s / 60)} min` : `${Math.floor(s / 3600)} h ${Math.floor(s % 3600 / 60)} min`;
+const NET = {lan: 'local network', net: 'internet', relay: 'relayed'};
+// The kiosk's own address is not in its list (it can't see itself from
+// outside): this pad asks its connection, when the window opens.
+let hostWhere = null;
+const where = (w, viaBc) => viaBc ? 'this browser'
+  : w ? [w.addr, NET[w.net]].filter(Boolean).join(' · ') : 'WebRTC';
+let whoKey = '';
+function renderWhoList(snap) {
+  // Drawn again only when something in it changed (the pad draws 4 times a
+  // second), so an address can be selected.
+  const key = JSON.stringify([snap.who, snap.kiosks, snap.remotes, hostWhere]);
+  if (key === whoKey) return;
+  whoKey = key;
+  const list = $('rc-who-list');
+  if (!Array.isArray(snap.who)) {
+    list.replaceChildren(el('p', 'rm-note', `${plural(Math.max(1, snap.kiosks | 0), 'kiosk')} and ${plural(Math.max(1, snap.remotes | 0), 'remote')}. The kiosk needs updating to list them.`));
+    return;
+  }
+  const str = (v, n) => typeof v === 'string' ? v.slice(0, n) : '';
+  const who = snap.who.slice(0, 66).filter(w => w && typeof w === 'object');
+  const me = who.find(w => w.id === link?.cid);
+  const row = (w, tag, mine) => {
+    const li = el('li', 'who-row' + (mine ? ' me' : ''));
+    const top = el('div', 'who-top');
+    top.append(el('i', 'dev-ico ' + (w.role === 'pad' ? 'dev-pad' : 'dev-kiosk')), el('span', 'who-dev', str(w.dev, 32) || 'Unknown device'));
+    if (tag) top.append(el('span', 'who-tag', tag));
+    const host = w.role === 'host';
+    const place = host ? where(hostWhere, me?.via === 'bc') : where(w.via === 'p2p' ? {addr: str(w.addr, 45), net: str(w.net, 8)} : null, w.via === 'bc');
+    // Each part whole on its line: a narrow phone breaks between them only.
+    const sub = el('div', 'who-sub');
+    for (const [i, part] of [...place.split(' · '), ago(w.age)].entries()) sub.append(...(i ? [' · '] : []), el('span', '', part));
+    li.append(top, sub);
+    return li;
+  };
+  const section = (title, rows) => {
+    if (!rows.length) return [];
+    const ul = el('ul', 'who-list'); ul.append(...rows);
+    return [el('div', 'who-head', `${title} · ${rows.length}`), ul];
+  };
+  const kiosks = who.filter(w => w.role === 'host' || w.role === 'mirror');
+  const pads = who.filter(w => w.role === 'pad');
+  list.replaceChildren(
+    ...section('Kiosks', kiosks.map(w => row(w, w.role === 'host' ? 'main' : 'read only'))),
+    ...section('Remotes', pads.map(w => row(w, w === me ? 'this remote' : '', w === me))));
+}
+whoBtn.addEventListener('click', () => {
+  haptic();
+  if (!model) return;
+  whoKey = ''; renderWhoList(model); openModal('rc-who-modal');
+  link?.peerAddr().then(a => { hostWhere = a; if (model) renderWhoList(model); });
+});
+wireBtn('rc-who-close', () => closeModal('rc-who-modal'));
+backdropClose('rc-who-modal', () => closeModal('rc-who-modal'));
 
 function rcSetStatus(s, msg) {
   statusBar.textContent = msg;
@@ -285,7 +356,7 @@ wireBtn('rc-kiosk-share', () => {
   navigator.share({title: 'Acari kiosk', url: newKioskUrl}).catch(e => { if (e?.name !== 'AbortError') copyText(newKioskUrl); });
 });
 backdropClose('rc-kiosk-modal', () => closeModal('rc-kiosk-modal'));
-document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeModal('rc-kiosk-modal'); closeModal('next-modal'); } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeModal('rc-kiosk-modal'); closeModal('rc-who-modal'); closeModal('next-modal'); } });
 
 // ── The pad's copy of the timer ──────────────────────────────────
 // The last state the kiosk sent (model) and when (modelAt); a running count

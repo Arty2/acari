@@ -6,6 +6,10 @@ heading to the new number and adds its lines there, never a section of its own.
 Features only — not fixes, not why, not how; that is the README's. Three lines
 to a release, six at the very most. Plain text and `code` spans only.
 
+## 0.6.0 — 2026-11-21
+
+- Remote pad: a count of kiosks and remotes left of `Connected`; tap it to list each device, its address and how long it has been there.
+
 ## 0.5.0 — 2026-11-21
 
 - A session in the queue can have its own warnings: in the queue window, or written `Talk>45!5,1`.

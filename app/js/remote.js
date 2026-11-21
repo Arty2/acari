@@ -11,7 +11,7 @@
 import { $, absSec, codeParam, makeCode, remoteUrl, kioskUrl, go, copyText, loadPrefs,
   openModal, closeModal, wireBtn, backdropClose, CODE_RE } from './util.js';
 import { toMins, parseQueue, toEntry, toWarnPair } from './queue.js';
-import { bcTransport, peerTransport, clientLink, HEARTBEAT_MS, LOST_MS } from './transport.js';
+import { bcTransport, peerTransport, clientLink, peerAddr, deviceName, HEARTBEAT_MS, LOST_MS } from './transport.js';
 import { qrSvg } from './qr.js';
 import { playOTBell, playCallBells } from './sound.js';
 import { S, URL_THEME, fromUrl, setPrefOwn, savePrefs, readOnly, warnings, stateFor,
@@ -30,7 +30,9 @@ let awaitingRestore = false;
 let rcGeneration = 0, rcHeartbeat = null;
 // Who is there: every pad and read-only kiosk says hello with an id, and then
 // that it is alive. Silence for LOST_MS takes it off the list.
-const clients = new Map(); // id → {role, seen}
+// Each also says what device it is, and the kiosk notes how it reached it
+// (this browser, or WebRTC and from where), for a pad's list of who is there.
+const clients = new Map(); // id → {role, seen, since, dev, via, addr, net}
 const countRole = r => [...clients.values()].filter(c => c.role === r).length;
 let everRemote = false;
 
@@ -46,7 +48,15 @@ function stateSnap() {
     elapsed: S.T0_ABSSEC === null ? null : absSec() - S.T0_ABSSEC, planEnd: S.planEnd,
     // planEnd is a time by this device's clock, which another device's may
     // not match: it makes the plan again by its own, from this.
-    drift: drift() };
+    drift: drift(), who: whoList() };
+}
+// Who is there, for a pad's list: this kiosk first, then the others. Ages,
+// not times, in seconds: the pad's clock may not match this one.
+const MY_DEV = deviceName();
+function whoList() {
+  const now = Date.now(), age = t => Math.round((now - t) / 1000);
+  return [{role: 'host', dev: MY_DEV, age: age(hostSince)},
+    ...[...clients].map(([id, c]) => ({id, role: c.role, dev: c.dev, via: c.via, addr: c.addr, net: c.net, age: age(c.since)}))];
 }
 export function broadcastState() { remoteTransport?.send(stateSnap()); }
 
@@ -90,7 +100,7 @@ function startHosting(fresh) {
 
   // BroadcastChannel — assigned at once, so a hello is answered.
   const bc = bcTransport(code);
-  bc.onmessage = handleHostMessage;
+  bc.onmessage = msg => handleHostMessage(msg, null);
   remoteTransport = { send(m){bc.send(m);}, close(){bc.close();} };
   // Announce, for clients already waiting on this code, and keep a
   // heartbeat: a client that hears nothing for a while says the kiosk is
@@ -105,7 +115,7 @@ function startHosting(fresh) {
       // Stopped (or restarted) while PeerJS was loading: this peer belongs
       // to a code nobody is using any more.
       if (gen !== rcGeneration) { t.close(); return; }
-      t.onmessage = handleHostMessage;
+      t.onmessage = (msg, conn) => handleHostMessage(msg, conn);
       remoteTransport = {
         send(m) { bc.send(m); t.send(m); },
         close() { bc.close(); t.close(); },
@@ -144,12 +154,23 @@ function clientsChanged() {
   }
   renderRemoteStatus(); broadcastState();
 }
-function noteClient(msg) {
+// conn: the WebRTC connection the message came on; null for this browser's
+// BroadcastChannel. A device heard both ways is in this browser.
+function noteClient(msg, conn) {
   const cid = typeof msg.cid === 'string' ? msg.cid.slice(0, 16) : 'anon';
-  const isNew = !clients.has(cid);
-  clients.set(cid, {role: msg.role === 'mirror' ? 'mirror' : 'pad', seen: Date.now()});
+  const old = clients.get(cid);
+  const c = {role: msg.role === 'mirror' ? 'mirror' : 'pad', seen: Date.now(), since: old?.since ?? Date.now(),
+    dev: typeof msg.dev === 'string' ? msg.dev.slice(0, 32) : old?.dev ?? '',
+    via: !conn || old?.via === 'bc' ? 'bc' : 'p2p', addr: old?.addr ?? '', net: old?.net ?? '', conn: conn ?? old?.conn};
+  clients.set(cid, c);
   if (clients.size > 64) clients.delete(clients.keys().next().value);
-  if (isNew) clientsChanged();
+  // Where it is, asked of the connection once it is known to be WebRTC.
+  if (c.via === 'p2p' && conn && conn !== old?.conn) peerAddr(conn).then(a => {
+    const cur = clients.get(cid);
+    if (!a || cur?.conn !== conn) return; // gone, or come back another way
+    cur.addr = a.addr; cur.net = a.net; broadcastState();
+  });
+  if (!old) clientsChanged();
 }
 function pruneClients() {
   let gone = false;
@@ -158,7 +179,7 @@ function pruneClients() {
 }
 
 const seenCmdIds = new Set();
-function handleHostMessage(msg) {
+function handleHostMessage(msg, conn) {
   if (!msg || typeof msg !== 'object' || S.role !== 'host') return;
   // Another kiosk says it holds this code (two tabs took it at once, or one
   // came back after being lost). The one that has held it longest keeps it;
@@ -168,8 +189,8 @@ function handleHostMessage(msg) {
         (msg.since < hostSince || (msg.since === hostSince && String(msg.hid) < HID))) startMirror(rcHostCode);
     return;
   }
-  if (msg.type === 'hello') { noteClient(msg); broadcastState(); return; }
-  if (msg.type === 'ping')  { noteClient(msg); return; }
+  if (msg.type === 'hello') { noteClient(msg, conn); broadcastState(); return; }
+  if (msg.type === 'ping')  { noteClient(msg, conn); return; }
   if (msg.type === '_peerOpen') { broadcastState(); return; }
   if (msg.type === 'bye') { if (clients.delete(msg.cid)) { renderRemoteStatus(); broadcastState(); } return; }
   // A pad that kept the timer while it couldn't reach this kiosk (or that is

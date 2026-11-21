@@ -298,7 +298,16 @@ A message stays on the kiosk until it is hidden. It also goes away when remote c
 
 ### Several remote pads
 
-Any number of remote pads can join the same code. All of them control the timer. When there are others, a remote pad shows how many next to **Connected** in its top bar. **+1** means one other remote pad, **+2** two, and so on. The remote window on the kiosk counts them too.
+Any number of remote pads can join the same code. All of them control the timer. The remote window on the kiosk counts them.
+
+With more than one kiosk or more than one remote pad, a remote pad shows a count to the left of **Connected** in its top bar: a small screen with the number of kiosks, and a small phone with the number of remote pads. Tapping it opens a list of every kiosk and remote pad. Each one shows:
+
+- the device and browser, such as **iPhone · Safari**;
+- its role: **main** for the kiosk that holds the timer, **read only** for the other kiosks, and **this remote** for the remote pad in hand;
+- how it is connected: **this browser** for a tab in the same browser, or its network address and whether it is on the **local network** or across the **internet**;
+- how long it has been connected.
+
+The addresses are the ones the devices already see to talk to each other. They are shown only to the devices in the session. A browser may hide a device's local address; then only **local network** is shown.
 
 ### Several screens
 
@@ -439,7 +448,7 @@ Choosing **remote**, or opening a remote pad or a kiosk link, uses these outside
 | `0.peerjs.com` | [PeerJS](https://peerjs.com), its free public server | Introduces the devices to each other | An ID made from the code | Only tabs in the same browser can connect |
 | `stun.l.google.com`, `stun1.l.google.com` | Google, public STUN servers | Help the devices find a direct route through routers | The devices' network addresses | Devices on different networks may not connect |
 
-After the introduction, the devices talk to each other directly. This uses a browser feature called WebRTC. The timer itself never passes through these services. Tabs in the same browser use none of them.
+After the introduction, the devices talk to each other directly. The kiosk tells the remote pads which devices are connected, with their addresses (see [Several remote pads](#several-remote-pads)); this stays between the devices. This uses a browser feature called WebRTC. The timer itself never passes through these services. Tabs in the same browser use none of them.
 
 The PeerJS program (version 1.5.4, [MIT licence](./app/vendor/peerjs.LICENSE)) is part of Acari, in `app/vendor`. It is not fetched from another site.
 

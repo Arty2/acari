@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="version" content="0.5.0">
+<meta name="version" content="0.6.0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
 <meta name="theme-color" content="#0a0a0a">
 <meta name="mobile-web-app-capable" content="yes">
@@ -285,7 +285,7 @@
       <li>When a remote pad connects, this screen changes to kiosk mode. It stays in kiosk mode if the remote pad goes away.</li>
       <li>While remote control is on, the menu button reads <strong>remote: waiting</strong> or <strong>remote: connected</strong>.</li>
       <li>In the remote window, <strong>Copy</strong> copies the link for a remote pad. <strong>Open</strong> opens one in a new tab. <strong>Reset</strong> ends remote control. Typing another code into the code box and pressing <kbd>Enter</kbd> makes this screen a kiosk for that other timer.</li>
-      <li>Any number of remote pads can control one timer. A remote pad shows <strong>+1</strong>, <strong>+2</strong> and so on for the other remote pads. Its top bar also shows the code. Typing another code there switches the remote pad to that timer.</li>
+      <li>Any number of remote pads can control one timer. With more than one kiosk or remote pad, a remote pad counts them to the left of <strong>Connected</strong>. Tapping the count lists each device, its address and how long it has been connected. Its top bar also shows the code. Typing another code there switches the remote pad to that timer.</li>
     </ul>
     <h2>Remote pad</h2>
     <ul>
@@ -431,11 +431,11 @@
        bar spans the preview, not the window. -->
   <div id="rc-screen">
   <div id="rc-top">
-    <!-- The connection, and right after it the other remotes on the same
-         timer: "+1" is one besides this pad. -->
+    <!-- Who is there, when more than this pad and one kiosk: kiosks and
+         remotes counted, and a press lists them. Then the connection. -->
     <div class="rc-top-left">
+      <button id="rc-others" hidden></button>
       <span id="remote-status-bar">connecting&#x2026;</span>
-      <span id="rc-others" hidden></span>
       <!-- How far the schedule runs late or early: "+3 min late". -->
       <span id="rc-drift" hidden></span>
     </div>
@@ -522,6 +522,15 @@
         <button class="modal-btn" id="rc-kiosk-open">Open</button>
         <button class="modal-btn" id="rc-kiosk-share">Share</button>
       </div>
+    </div>
+  </div>
+  <!-- Who is there: the kiosks and the remotes on this timer, each with its
+       device, how the kiosk reaches it, and how long it has been there. -->
+  <div id="rc-who-modal" class="modal-overlay">
+    <div class="modal-box">
+      <button class="modal-x" id="rc-who-close" aria-label="Close">&#x2715;</button>
+      <div class="modal-title">Connected</div>
+      <div id="rc-who-list"></div>
     </div>
   </div>
 </div>
