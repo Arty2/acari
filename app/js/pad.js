@@ -130,11 +130,12 @@ function rcApplyState(snap) {
 const whoBtn = $('rc-others');
 const el = (tag, cls, text) => Object.assign(document.createElement(tag), {className: cls, textContent: text ?? ''});
 // A kiosk is an eye (it shows the timer); a remote is an open palm (it
-// works it). Lines in the text's colour, on a 24-unit grid.
+// works it). Lines in the text's colour, on a 24-unit grid, each centred on
+// it, so that both sit on the middle of the line beside them.
 const ICONS = {
   kiosk: ['M2.5 12C5 7.5 8.3 5.5 12 5.5s7 2 9.5 6.5c-2.5 4.5-5.8 6.5-9.5 6.5S5 16.5 2.5 12Z', 'M12 9.2a2.8 2.8 0 1 0 0 5.6a2.8 2.8 0 1 0 0-5.6Z'],
-  pad: ['M7 12.5V6.5', 'M10.5 11V3.5', 'M14 11V4', 'M17.5 12V6.5',
-    'M7 12.5V15.5C7 19.3 9.3 21.5 12.5 21.5S17.5 19.3 17.5 16V12', 'M7 15.5L4 12'],
+  pad: ['M8.25 12V6', 'M11.75 10.5V3', 'M15.25 10.5V3.5', 'M18.75 11.5V6',
+    'M8.25 12V15C8.25 18.8 10.55 21 13.75 21S18.75 18.8 18.75 15.5V11.5', 'M8.25 15L5.25 11.5'],
 };
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const icon = kind => {
@@ -159,13 +160,11 @@ function renderWho(snap) {
   }
   if ($('rc-who-modal').classList.contains('open')) renderWhoList(snap);
 }
-// How long, as a person would say it.
-const ago = s => !Number.isFinite(s) || s < 60 ? 'just now' : s < 3600 ? `${Math.floor(s / 60)} min` : `${Math.floor(s / 3600)} h ${Math.floor(s % 3600 / 60)} min`;
-const NET = {lan: 'local network', net: 'internet', relay: 'relayed'};
+const NET = {lan: 'Local', net: 'Internet', relay: 'Relayed'};
 // The kiosk's own address is not in its list (it can't see itself from
 // outside): this pad asks its connection, when the window opens.
 let hostWhere = null;
-const where = (w, viaBc) => viaBc ? 'this browser'
+const where = (w, viaBc) => viaBc ? 'This browser'
   : w ? [w.addr, NET[w.net]].filter(Boolean).join(' · ') : 'WebRTC';
 let whoKey = '';
 function renderWhoList(snap) {
@@ -186,12 +185,14 @@ function renderWhoList(snap) {
     const li = el('li', 'who-row' + (mine ? ' me' : ''));
     const top = el('div', 'who-top');
     top.append(icon(w.role === 'pad' ? 'pad' : 'kiosk'), el('span', 'who-dev', str(w.dev, 32) || 'Unknown device'));
-    if (tag) top.append(el('span', 'who-tag', tag));
+    // This pad: a dot where the others have their role.
+    if (mine) top.append(Object.assign(el('span', 'who-me-dot'), {title: 'This remote'}));
+    else if (tag) top.append(el('span', 'who-tag', tag));
     const host = w.role === 'host';
     const place = host ? where(hostWhere, me?.via === 'bc') : where(w.via === 'p2p' ? {addr: str(w.addr, 45), net: str(w.net, 8)} : null, w.via === 'bc');
     // Each part whole on its line: a narrow phone breaks between them only.
     const sub = el('div', 'who-sub');
-    for (const [i, part] of [...place.split(' · '), ago(w.age)].entries()) sub.append(...(i ? [' · '] : []), el('span', '', part));
+    for (const [i, part] of place.split(' · ').entries()) sub.append(...(i ? [' · '] : []), el('span', '', part));
     li.append(top, sub);
     return li;
   };
@@ -204,7 +205,7 @@ function renderWhoList(snap) {
   const pads = who.filter(w => w.role === 'pad');
   list.replaceChildren(
     ...section('Kiosks', kiosks.map(w => row(w, w.role === 'host' ? 'main' : 'read only'))),
-    ...section('Remotes', pads.map(w => row(w, w === me ? 'this remote' : '', w === me))));
+    ...section('Remotes', pads.map(w => row(w, '', w === me))));
 }
 whoBtn.addEventListener('click', () => {
   haptic();

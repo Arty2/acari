@@ -1329,10 +1329,11 @@ test('the count opens a list of the kiosks and remotes, each with its device and
 	await expect(list.locator('.who-row').nth(1)).toContainText('read only');
 	// This pad is marked as itself, and only it.
 	await expect(list.locator('.who-row.me')).toHaveCount(1);
-	await expect(list.locator('.who-row.me')).toContainText('this remote');
+	await expect(list.locator('.who-row.me .who-me-dot')).toBeVisible(); // a dot, not a word
+	await expect(list.locator('.who-me-dot')).toHaveCount(1);
 	// The device as its browser names it, and all in this browser here.
 	await expect(list.locator('.who-dev').first()).toHaveText(/Chrome|Linux|Browser/);
-	for (const sub of await list.locator('.who-sub').allTextContents()) expect(sub).toMatch(/^this browser · just now$/);
+	for (const sub of await list.locator('.who-sub').allTextContents()) expect(sub).toBe('This browser');
 	await pad.keyboard.press('Escape');
 	await expect(pad.locator('#rc-who-modal')).not.toHaveClass(/open/);
 });

@@ -683,7 +683,8 @@ body.op-msg-on #timer-display:has(.disp-h){font-size:clamp(calc(32px * var(--siz
 .who-row.me .who-top .dev-ico{color:var(--c-watch)}
 .who-dev{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .who-tag{flex-shrink:0;font-size:clamp(12px,3.2vw,14px);letter-spacing:0.12em;text-transform:uppercase;color:var(--dim)}
-.who-row.me .who-tag{color:var(--c-watch)}
+/* This pad's own row: a solid dot at the end of its top line. */
+.who-me-dot{flex-shrink:0;width:0.5em;height:0.5em;border-radius:50%;background:var(--c-watch);margin-left:auto}
 /* The address can be copied by hand: selectable, and broken anywhere. */
 .who-sub span{white-space:nowrap}
 .who-sub{font-size:clamp(13px,3.4vw,15px);color:var(--dim);overflow-wrap:anywhere;font-variant-numeric:tabular-nums;user-select:text;-webkit-user-select:text}

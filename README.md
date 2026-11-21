@@ -303,11 +303,10 @@ Any number of remote pads can join the same code. All of them control the timer.
 With more than one kiosk or more than one remote pad, a remote pad shows a count to the left of **Connected** in its top bar: an eye with the number of kiosks, and an open palm with the number of remote pads. Tapping it opens a list of every kiosk and remote pad. Each one shows:
 
 - the device and browser, such as **iPhone · Safari**;
-- its role: **main** for the kiosk that holds the timer, **read only** for the other kiosks, and **this remote** for the remote pad in hand;
-- how it is connected: **this browser** for a tab in the same browser, or its network address and whether it is on the **local network** or across the **internet**;
-- how long it has been connected.
+- its role: **main** for the kiosk that holds the timer, and **read only** for the other kiosks. The main kiosk still takes clicks and keys; the others only follow it. A green dot marks the remote pad in hand;
+- how it is connected: **This browser** for a tab in the same browser, or its network address and whether it is **Local** (on the same network) or across the **Internet**.
 
-The addresses are the ones the devices already see to talk to each other. They are shown only to the devices in the session. A browser may hide a device's local address; then only **local network** is shown.
+The addresses are the ones the devices already see to talk to each other. They are shown only to the devices in the session. A browser may hide a device's local address; then only **Local** is shown.
 
 ### Several screens
 

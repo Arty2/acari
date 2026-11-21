@@ -32,7 +32,7 @@ let rcGeneration = 0, rcHeartbeat = null;
 // that it is alive. Silence for LOST_MS takes it off the list.
 // Each also says what device it is, and the kiosk notes how it reached it
 // (this browser, or WebRTC and from where), for a pad's list of who is there.
-const clients = new Map(); // id → {role, seen, since, dev, via, addr, net}
+const clients = new Map(); // id → {role, seen, dev, via, addr, net, conn}
 const countRole = r => [...clients.values()].filter(c => c.role === r).length;
 let everRemote = false;
 
@@ -50,14 +50,10 @@ function stateSnap() {
     // not match: it makes the plan again by its own, from this.
     drift: drift(), who: whoList() };
 }
-// Who is there, for a pad's list: this kiosk first, then the others. Ages,
-// not times, in seconds: the pad's clock may not match this one.
+// Who is there, for a pad's list: this kiosk first, then the others.
 const MY_DEV = deviceName();
-function whoList() {
-  const now = Date.now(), age = t => Math.round((now - t) / 1000);
-  return [{role: 'host', dev: MY_DEV, age: age(hostSince)},
-    ...[...clients].map(([id, c]) => ({id, role: c.role, dev: c.dev, via: c.via, addr: c.addr, net: c.net, age: age(c.since)}))];
-}
+const whoList = () => [{role: 'host', dev: MY_DEV},
+  ...[...clients].map(([id, c]) => ({id, role: c.role, dev: c.dev, via: c.via, addr: c.addr, net: c.net}))];
 export function broadcastState() { remoteTransport?.send(stateSnap()); }
 
 // ── The remote window ─────────────────────────────────────────────
@@ -159,7 +155,7 @@ function clientsChanged() {
 function noteClient(msg, conn) {
   const cid = typeof msg.cid === 'string' ? msg.cid.slice(0, 16) : 'anon';
   const old = clients.get(cid);
-  const c = {role: msg.role === 'mirror' ? 'mirror' : 'pad', seen: Date.now(), since: old?.since ?? Date.now(),
+  const c = {role: msg.role === 'mirror' ? 'mirror' : 'pad', seen: Date.now(),
     dev: typeof msg.dev === 'string' ? msg.dev.slice(0, 32) : old?.dev ?? '',
     via: !conn || old?.via === 'bc' ? 'bc' : 'p2p', addr: old?.addr ?? '', net: old?.net ?? '', conn: conn ?? old?.conn};
   clients.set(cid, c);

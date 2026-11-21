@@ -8,7 +8,7 @@ to a release, six at the very most. Plain text and `code` spans only.
 
 ## 0.6.0 — 2026-11-21
 
-- Remote pad: a count of kiosks and remotes left of `Connected`; tap it to list each device, its address and how long it has been there.
+- Remote pad: a count of kiosks and remotes left of `Connected`; tap it to list each device and its address.
 
 ## 0.5.0 — 2026-11-21
 
