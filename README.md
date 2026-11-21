@@ -412,7 +412,10 @@ The version number is written in `<meta name="version">` in `app/index.html`. Th
 | `app/index.html` | The page: every screen and window, and the manual |
 | `app/tick.css` | How it looks |
 | `app/js/main.js` | Starts the page as a timer or as a remote pad |
-| `app/js/timer.js` | The timer, its menu and windows, and the kiosk's side of remote control |
+| `app/js/timer.js` | The timer: the count, the screen, the menu and its windows, and the keys and gestures |
+| `app/js/state.js` | What the timer holds, and the settings from the link and the browser that set it up |
+| `app/js/sound.js` | The bells, made by the program |
+| `app/js/remote.js` | The kiosk's side of remote control |
 | `app/js/pad.js` | The remote pad |
 | `app/js/queuewin.js` | The queue window, shared by the timer and the remote pad |
 | `app/js/transport.js` | How kiosks and remote pads talk to each other |

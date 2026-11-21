@@ -88,8 +88,10 @@ test.describe('with the service worker on', () => {
 			if (navigator.serviceWorker.controller) return done();
 			navigator.serviceWorker.addEventListener('controllerchange', () => done(), { once: true });
 		})));
+		// Every file sw.js lists (the test above checks that list is the whole app).
+		const files = readFileSync('app/sw.js', 'utf8').match(/const FILES = \[([^\]]*)\]/)![1].match(/'[^']+'/g)!.length;
 		const cached = await page.evaluate(async () => (await (await caches.open((await caches.keys())[0])).keys()).length);
-		expect(cached).toBe(17);
+		expect(cached).toBe(files);
 
 		await context.setOffline(true);
 		await visit(page, '/#mins=25&label=Offline');
