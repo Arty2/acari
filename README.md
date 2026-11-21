@@ -34,6 +34,8 @@ Open [acari.vercel.app](https://acari.vercel.app) in a browser. Nothing else is 
 - It can make a link that opens the same timer on another device.
 - It can be installed, and it works offline.
 - It has a dark theme and a light theme.
+- The time can be made larger or smaller, and the parts around it hidden. See [Display](#display).
+- It can be put over a live stream, with no background. See [Over a live stream](#over-a-live-stream).
 
 ![The same timer in the light theme](./screenshots/ticker-screenshot_02.png)
 
@@ -89,6 +91,7 @@ Open [acari.vercel.app](https://acari.vercel.app) in a browser. Nothing else is 
 | `Ctrl+↑`, `Ctrl+↓` | Loads the previous or the next preset. |
 | `N` | Opens the queue. |
 | `W` | Opens the warnings. |
+| `D` | Opens the display settings. |
 | `Delete` or `Backspace` | Changes the name of the session. `Enter` saves it. |
 | `` ` `` | Rings the bell. |
 | `Insert` | Turns the bell at the end on or off. |
@@ -114,6 +117,7 @@ The menu has these buttons:
 - **theme** changes between the dark and the light theme.
 - **black** covers the screen in its background colour, as **Black** on a remote pad does. In the light theme it reads **white**. It is lit while the screen is covered. When the screen is covered from this menu, the menu button stays above the cover, so the cover can be taken off the same way.
 - **sound** turns the bell at the end on or off.
+- **display** opens the display settings. See [Display](#display).
 - **install** adds Acari to the device as an app.
 - **share** makes a link to the timer. See [Links that set up the timer](#links-that-set-up-the-timer).
 - **remote** starts remote control. See [Remote control](#remote-control).
@@ -329,6 +333,9 @@ A link to Acari can carry settings after a `#`. The settings are used for that v
 | `next` | `Break>5\|QA>[14:30]` | The queue, written as in [Writing a queue](#writing-a-queue). |
 | `theme` | `dark` or `light` | The theme. |
 | `sound` | `0` or `1` | The bell at the end: off or on. |
+| `size` | `50`–`200` | The size of the time, in percent. See [Display](#display). |
+| `hide` | `top`, `status`, `name`, `queue` | Parts to hide, separated by commas. See [Display](#display). |
+| `overlay` | `1` | A page with no background, for a live stream. See [Over a live stream](#over-a-live-stream). |
 | `remote` | a six-letter code | Opens a remote pad for that code. The **remote** button makes these links. |
 | `kiosk` | a six-letter code | Opens a screen for that code. It is read only if another kiosk has the timer. If none does, it takes the timer over. The small QR code on a remote pad makes these links. |
 
@@ -339,6 +346,30 @@ https://acari.vercel.app/#mins=25&label=Keynote&next=Break>5|QA>10&theme=dark&so
 ```
 
 The **share** button makes a link like this for the timer as it is now. It opens the device's own share window, so the link can be sent with any app. In a browser with no share window, the link is copied instead.
+
+---
+
+## Display
+
+`D`, or **display** in the menu, opens the display settings. They change how this screen shows the timer. Each screen has its own, so a kiosk and a read-only screen can look different.
+
+- **Size of the time** makes the time smaller or larger, from 50% to 200%. The time always stays inside the width of the screen, so a larger size helps most when the parts around it are hidden.
+- **Show** has a box for each part around the time: the top line, the word above the time (PAUSED, OVERTIME and the hints), the session's name, and the queue. A part whose box is empty is hidden. With all four hidden, only the time is left.
+
+The changes show at once. **Save** keeps them in the browser. **Cancel** puts them back as they were.
+
+In a link, `size=150` sets the size, and `hide=top,queue` hides parts. A link's settings are used for that visit only. **share** puts them in the link when they are not as usual.
+
+### Over a live stream
+
+Streaming programs, such as OBS, can show a web page over the video. `overlay=1` in a link makes Acari fit for that:
+
+- The page has no background, so the video shows around the time.
+- The **?** and **⋮** buttons, the hints and the version number are hidden. The menu does not open by itself. `Tab` still opens it.
+- The time has a soft shadow, and the dim greys are lighter, so they can be read over any picture.
+- **Black** hides the time, as it cannot cover the video.
+
+For example: `https://acari.vercel.app/#mins=25&overlay=1&hide=top,status`. The timer can then be controlled from a remote pad.
 
 ---
 

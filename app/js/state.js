@@ -11,6 +11,16 @@ export const URL_LABEL    = (params.get('label') ?? '').slice(0, 32); // as long
 const URL_NEXT_ITEMS      = parseQueue(params.get('next') ?? '');
 export const URL_THEME    = params.get('theme') ?? '';
 const URL_SOUND           = params.has('sound') ? +params.get('sound') : -1;
+// How this screen shows the timer: the counter's size, in percent; the parts
+// it hides; and overlay, a transparent page for streaming software. Each
+// screen's own: not sent to the others in a remote session.
+export const HIDEABLE = ['top', 'status', 'name', 'queue'];
+export const toSize = v => { const n = Math.round(+v); return n >= 50 && n <= 200 ? n : null; };
+export const toHide = a => Array.isArray(a) ? HIDEABLE.filter(k => a.includes(k)) : [];
+const URL_SIZE            = params.has('size') ? toSize(params.get('size')) : null;
+const URL_HIDE            = params.has('hide') ? toHide(params.get('hide').split(',')) : null;
+// From a link only: an overlay is set up once, in the streaming software.
+export const URL_OVERLAY  = params.get('overlay') === '1';
 
 const DEFAULT_PRESETS = [
   {label:'5 min',mins:5},{label:'10 min',mins:10},{label:'25 min',mins:25},
@@ -61,6 +71,7 @@ export const S = {
   // A kiosk run from a remote is started from the remote: no hint to click.
   kioskByRemote: false,
   blackout: false,
+  size: 100, hide: [],
   // This page's part in a remote session: 'solo' (none), 'host' (the kiosk that
   // holds the timer) or 'mirror' (a read-only kiosk that follows the host).
   role: 'solo',
@@ -108,6 +119,7 @@ export const fromUrl = {
   sound: [0,1].includes(URL_SOUND),
   nextQueue: URL_NEXT_ITEMS.length > 0,
   customLabel: !!URL_LABEL,
+  display: URL_SIZE !== null || URL_HIDE !== null,
 };
 export const setPrefOwn = (...keys) => keys.forEach(k => { fromUrl[k] = false; });
 
@@ -123,6 +135,9 @@ export const setPrefOwn = (...keys) => keys.forEach(k => { fromUrl[k] = false; }
   S.warnSecs1 = toWarn(p.warnSecs1);
   S.warnSecs2 = toWarn(p.warnSecs2) ?? S.warnSecs2;
   if (!URL_LABEL && typeof p.customLabel === 'string') S.customLabel = p.customLabel;
+  const d = p.display && typeof p.display === 'object' ? p.display : {};
+  S.size = URL_SIZE ?? toSize(d.size) ?? 100;
+  S.hide = URL_HIDE ?? toHide(d.hide);
 }
 
 export const savePrefs = () => {
@@ -133,6 +148,7 @@ export const savePrefs = () => {
     theme: isLight() ? 'light' : 'dark',
     sound: S.soundMode, nextQueue: S.nextQueue, presets: S.presets,
     warnSecs1: S.warnSecs1, warnSecs2: S.warnSecs2, customLabel: S.customLabel,
+    display: {size: S.size, hide: S.hide},
   };
   for (const k in fromUrl) if (fromUrl[k]) { if (k in storedPrefs) now[k] = storedPrefs[k]; else delete now[k]; }
   try { localStorage.setItem(PREFS_KEY, JSON.stringify(now)); } catch {}

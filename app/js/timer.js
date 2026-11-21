@@ -8,7 +8,8 @@ import { toMins, parseLength, parseWarn, warnStr, toWarnPair, queueStr, entryTim
 import { openQueueWindow } from './queuewin.js';
 import { getCtx, resumeAudio, playDampBell, playOTBell, playPing, playCallBells } from './sound.js';
 import { S, DEFAULT_MINS, setPrefOwn, savePrefs, hardReset, fromUrl, readOnly, stateFor,
-  isFull, isStarted, currentSession, isLight, projectedEnd, drift, showsDrift, replan } from './state.js';
+  isFull, isStarted, currentSession, isLight, projectedEnd, drift, showsDrift, replan,
+  HIDEABLE, URL_OVERLAY, toSize } from './state.js';
 import { initRemote, broadcastState, openRemoteModal, leaveMirror, remoteTick, hideMessage, joinFromLink,
   renderRemoteStatus } from './remote.js';
 
@@ -65,7 +66,8 @@ const COLON_RE = /:/g;
 const withColons = s => s.replace(COLON_RE, '<span class="colon">:</span>');
 const isTouchDev = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
 // A kiosk run from a remote is started from the remote: no hint to click.
-const startHint  = () => S.kioskByRemote || S.role === 'mirror' ? '' : (isTouchDev || hasTouched) ? 'tap to start' : 'click or enter to start';
+// Nor on an overlay: whoever starts it isn't looking at the stream.
+const startHint  = () => S.kioskByRemote || S.role === 'mirror' || URL_OVERLAY ? '' : (isTouchDev || hasTouched) ? 'tap to start' : 'click or enter to start';
 
 // ── UI state machine ──────────────────────────────────
 function applyState(s, transientMs) {
@@ -517,6 +519,10 @@ function shareTimer() {
   }
   p.set('theme', isLight() ? 'light' : 'dark');
   p.set('sound', S.soundMode);
+  // How this screen shows it, where that isn't as designed.
+  if (S.size !== 100) p.set('size', S.size);
+  if (S.hide.length) p.set('hide', S.hide.join(','));
+  if (URL_OVERLAY) p.set('overlay', 1);
   // After "#": the link's settings never reach the server that serves the page.
   const url = `${location.origin}${location.pathname}#${p}`;
   const copy = () => copyText(url).then(() => showHint('URL copied'));
@@ -747,6 +753,7 @@ document.addEventListener('keydown', e => {
   }
   if (/^[nN]$/.test(e.key)&&!e.altKey) { e.preventDefault(); openNextModal();  return; }
   if (/^[wW]$/.test(e.key)&&!e.altKey) { e.preventDefault(); openWarnModal();  return; }
+  if (/^[dD]$/.test(e.key)&&!e.altKey) { e.preventDefault(); openDisplayModal(); return; }
   if (/^[0-9]$/.test(e.key)&&!e.altKey){ e.preventDefault(); kbPushDigit(e.key); return; }
   switch(e.key) {
     case 'Enter':     e.preventDefault(); keyBuf ? kbCommit() : (fullReset(DEFAULT_MINS),startTimer()); break;
@@ -802,6 +809,7 @@ tbBtn('btn-fullscreen',   toggleKiosk);
 tbBtn('btn-theme',        toggleTheme);
 tbBtn('btn-black',        () => { setBlackout(!S.blackout, true); broadcastState(); });
 tbBtn('btn-warn',         openWarnModal);
+tbBtn('btn-display',      () => { hideToolbar(); openDisplayModal(); });
 tbBtn('btn-sound',        cycleSoundMode);
 tbBtn('btn-clock-watch',  toggleWatchMode);
 
@@ -855,6 +863,44 @@ backdropClose('warn-modal', () => closeModal('warn-modal'));
     if (e.key === 'Enter')  { e.preventDefault(); saveWarnModal(); }
     if (e.key === 'Escape') { e.preventDefault(); closeModal('warn-modal'); }
   });
+});
+
+// ── Display window ────────────────────────────────────
+// The counter's size and the parts around it, for this screen. Shown as
+// they change, so the effect can be judged on the screen itself; Cancel puts
+// back what was there.
+function applyDisplay() {
+  document.documentElement.style.setProperty('--size', String(S.size / 100));
+  for (const part of HIDEABLE) document.body.classList.toggle('hide-' + part, S.hide.includes(part));
+}
+const displayInputs = () => [...document.querySelectorAll('#display-modal [data-part]')];
+let displayBefore = null;
+function openDisplayModal() {
+  if (readOnly()) return;
+  displayBefore = {size: S.size, hide: S.hide};
+  $('display-size').value = S.size; $('display-size-out').textContent = S.size + '%';
+  for (const box of displayInputs()) box.checked = !S.hide.includes(box.dataset.part);
+  openModal('display-modal'); $('display-size').focus();
+}
+function readDisplay() {
+  S.size = toSize($('display-size').value) ?? 100;
+  S.hide = displayInputs().filter(b => !b.checked).map(b => b.dataset.part);
+  $('display-size-out').textContent = S.size + '%';
+  applyDisplay();
+}
+function closeDisplayModal(keep) {
+  if (!displayBefore) return;
+  if (keep) { readDisplay(); setPrefOwn('display'); savePrefs(); showHint('display saved'); }
+  else { ({size: S.size, hide: S.hide} = displayBefore); applyDisplay(); }
+  displayBefore = null; closeModal('display-modal');
+}
+$('display-modal').addEventListener('input', readDisplay);
+wireBtn('display-save',   () => closeDisplayModal(true));
+wireBtn('display-cancel', () => closeDisplayModal(false));
+backdropClose('display-modal', () => closeDisplayModal(false));
+$('display-modal').addEventListener('keydown', e => {
+  if (e.key === 'Enter')  { e.preventDefault(); closeDisplayModal(true); }
+  if (e.key === 'Escape') { e.preventDefault(); closeDisplayModal(false); }
 });
 
 // ── Install ───────────────────────────────────────────
@@ -927,7 +973,10 @@ initRemote({ applyState, renderDigits: rem => renderDigits(rem), renderSessionQu
   enterUntilMode, exitUntilMode, toggleWatchMode, toggleTheme, enterKiosk, exitKiosk, hideToolbar,
   showHint, setBlackout, renderBlackBtn, setStart, showName });
 sessionQueue.addEventListener('click', e => { e.stopPropagation(); openNextModal(); });
-renderPresets(); renderSessionQueue(); renderBlackBtn(); applyState('idle'); showToolbar(); renderDigits(S.remaining);
+document.documentElement.classList.toggle('overlay', URL_OVERLAY);
+applyDisplay();
+// The menu shows itself at first, to say it is there; not on a stream.
+renderPresets(); renderSessionQueue(); renderBlackBtn(); applyState('idle'); if (!URL_OVERLAY) showToolbar(); renderDigits(S.remaining);
 renderRemoteStatus();
 
 // A kiosk opened for a code: it follows the kiosk that holds it, or holds it.

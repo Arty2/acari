@@ -72,6 +72,7 @@
     <!-- Out of the menu for now; W still opens the warnings. -->
     <button class="tb-btn" id="btn-warn" hidden>warn</button>
     <button class="tb-btn" id="btn-sound" aria-pressed="false"><span class="ico ico-bell-off" aria-hidden="true"></span><span class="lbl">sound</span></button>
+    <button class="tb-btn" id="btn-display">display</button>
   </div>
   <!-- The last row, on a line of its own and only as wide as it needs:
        install apart, then share beside remote and kiosk. -->
@@ -155,6 +156,29 @@
   </div>
 </div>
 
+<!-- How this screen shows the timer: the counter's size, and the parts
+     around it. Changes show at once; Cancel puts them back. -->
+<div id="display-modal" class="modal-overlay">
+  <div class="modal-box">
+    <div class="modal-title">Display</div>
+    <div>
+      <label for="display-size">Size of the time: <output id="display-size-out" for="display-size">100%</output></label>
+      <input type="range" id="display-size" min="50" max="200" step="10" value="100">
+    </div>
+    <fieldset class="display-show">
+      <legend>Show</legend>
+      <label><input type="checkbox" data-part="top" checked> The top line</label>
+      <label><input type="checkbox" data-part="status" checked> PAUSED, OVERTIME and hints</label>
+      <label><input type="checkbox" data-part="name" checked> The session's name</label>
+      <label><input type="checkbox" data-part="queue" checked> The queue</label>
+    </fieldset>
+    <div class="modal-actions">
+      <button class="modal-btn" id="display-cancel">Cancel</button>
+      <button class="modal-btn primary-next" id="display-save">Save</button>
+    </div>
+  </div>
+</div>
+
 <div id="manual">
   <!-- The title and the X on one line, as wide as the text under them. -->
   <div id="manual-h1-fixed"><div class="manual-bar"><h1>Manual</h1><button id="manual-close" aria-label="Close manual">&#x2715;</button></div></div>
@@ -179,7 +203,7 @@
       <li><kbd>Ctrl+Enter</kbd> loads the next session now. It waits until it is started.</li>
       <li><kbd>&#x2191;</kbd> adds 10 minutes. <kbd>&#x2193;</kbd> takes away 5. <kbd>&#x2190;</kbd> adds 1. <kbd>&#x2192;</kbd> takes away 1.</li>
       <li><kbd>Ctrl+&#x2191;</kbd> and <kbd>Ctrl+&#x2193;</kbd> load the previous or the next preset.</li>
-      <li><kbd>N</kbd> opens the queue. <kbd>W</kbd> opens the warnings.</li>
+      <li><kbd>N</kbd> opens the queue. <kbd>W</kbd> opens the warnings. <kbd>D</kbd> opens the display settings.</li>
       <li><kbd>Delete</kbd> or <kbd>Backspace</kbd> changes the name of the session.</li>
       <li><kbd>`</kbd> rings the bell. <kbd>Insert</kbd> turns the bell at the end on or off. Holding the <strong>sound</strong> button for one second rings the theater bells.</li>
       <li><kbd>Page Up</kbd> turns kiosk mode on or off. <kbd>Page Down</kbd> changes the theme.</li>
@@ -207,6 +231,11 @@
       <li>At the <strong>second warning</strong>, the numbers also flash. At first this is 60 seconds (1 minute) before the end.</li>
       <li>A warning set to 0 is turned off. The settings are saved.</li>
       <li>A session in the queue can have warnings of its own, in the <strong>warn</strong> box of the queue window. <code>5, 1</code> warns 5 minutes and 1 minute before the end. <code>0:30</code> is 30 seconds. One number sets the first warning only; <code>, 1</code> sets the second only. A session with an empty box warns as <kbd>W</kbd> sets.</li>
+    </ul>
+    <h2>Display</h2>
+    <ul>
+      <li><kbd>D</kbd> or <strong>display</strong> in the menu sets the size of the time, from 50% to 200%, and which parts around it show: the top line, PAUSED and the hints, the session's name, the queue. <strong>Save</strong> keeps them for this screen.</li>
+      <li>In a link: <code>size=150</code>, <code>hide=top,queue</code>. <code>overlay=1</code> takes the background away, for a streaming program such as OBS; <kbd>Tab</kbd> still opens the menu.</li>
     </ul>
     <h2>Kiosk mode</h2>
     <ul>
@@ -323,6 +352,21 @@
           <td style="padding:0.35rem 0.5rem 0.35rem 0;white-space:nowrap"><code>sound</code></td>
           <td style="padding:0.35rem 0.5rem;white-space:nowrap"><code>0&nbsp;|&nbsp;1</code></td>
           <td style="padding:0.35rem 0 0.35rem 0.5rem">The bell at the end: <code>0</code> is off, <code>1</code> is on.</td>
+        </tr>
+        <tr style="border-bottom:1px solid rgba(128,128,128,0.15)">
+          <td style="padding:0.35rem 0.5rem 0.35rem 0;white-space:nowrap"><code>size</code></td>
+          <td style="padding:0.35rem 0.5rem;white-space:nowrap"><code>50&#x2013;200</code></td>
+          <td style="padding:0.35rem 0 0.35rem 0.5rem">The size of the time, in percent.</td>
+        </tr>
+        <tr style="border-bottom:1px solid rgba(128,128,128,0.15)">
+          <td style="padding:0.35rem 0.5rem 0.35rem 0;white-space:nowrap"><code>hide</code></td>
+          <td style="padding:0.35rem 0.5rem;white-space:nowrap"><code>top,status,name,queue</code></td>
+          <td style="padding:0.35rem 0 0.35rem 0.5rem">Parts to hide around the time.</td>
+        </tr>
+        <tr style="border-bottom:1px solid rgba(128,128,128,0.15)">
+          <td style="padding:0.35rem 0.5rem 0.35rem 0;white-space:nowrap"><code>overlay</code></td>
+          <td style="padding:0.35rem 0.5rem;white-space:nowrap"><code>1</code></td>
+          <td style="padding:0.35rem 0 0.35rem 0.5rem">No background, for a live stream.</td>
         </tr>
         <tr>
           <td style="padding:0.35rem 0.5rem 0.35rem 0;white-space:nowrap"><code>remote</code></td>

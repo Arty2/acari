@@ -23,6 +23,36 @@ html,body{
 }
 #app{width:100vw;height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer}
 
+/* The Display window's settings, on this screen only. --size scales the
+   counter (1 is as designed): its height term and its bounds grow with it,
+   its width term only shrinks, so a larger time still fits across. */
+:root{--size:1}
+body.hide-top #top-bar,body.hide-name #session-label,body.hide-queue #session-queue{display:none}
+/* Still shown while the name is being typed into it. */
+body.hide-status #label-wrap:not(.editing){display:none}
+/* An overlay for streaming software: no background, so the video shows
+   through; no corner buttons; a soft shadow keeps the digits readable on any
+   picture. Black can't paint a cover there, so it hides the timer instead. */
+html.overlay,html.overlay body,html.overlay body.light{--bg:transparent;background:transparent}
+/* The theme's dim greys are made for its own background; over a picture
+   they are near the light (or dark) ink instead. */
+html.overlay body{--dim:#c4c4c4;--c-idle:#d8d8d8;--c-next:#b9a2ee}
+html.overlay body.light{--dim:#3a3a3a;--c-idle:#222}
+/* The queue is dimmed to sit back on the timer's own background; not here. */
+html.overlay .sq-item{opacity:1}
+html.overlay :is(#btn-menu,#btn-tick,#status-hint,#swipe-hint,#key-buffer,#app-version){display:none!important}
+html.overlay #app{text-shadow:0 0 0.12em rgba(0,0,0,0.7)}
+html.overlay body.light #app{text-shadow:0 0 0.12em rgba(255,255,255,0.8)}
+html.overlay body:has(#blackout:not([hidden])) :is(#app,#top-bar){visibility:hidden}
+
+#display-modal .modal-box{gap:1rem}
+#display-modal label{font-size:11px;letter-spacing:0.2em;text-transform:uppercase;color:var(--dim)}
+#display-size{width:100%;margin-top:0.5rem;accent-color:var(--fg)}
+.display-show{border:none;display:flex;flex-direction:column;gap:0.55rem}
+.display-show legend{font-size:11px;letter-spacing:0.2em;text-transform:uppercase;color:var(--dim);margin-bottom:0.5rem}
+#display-modal .display-show label{display:flex;align-items:center;gap:0.6rem;color:var(--fg);letter-spacing:0.08em;text-transform:none;font-size:13px;cursor:pointer}
+.display-show input{accent-color:var(--fg);width:1rem;height:1rem}
+
 #label-wrap{
   font-size:clamp(16px,13vw,180px);font-weight:800;letter-spacing:0.06em;
   text-transform:uppercase;color:var(--c-idle);
@@ -79,7 +109,7 @@ html,body{
   /* 1.5x the old clamp(80px,19vw,240px), in regular weight. The vh term
      keeps it inside a short screen (a landscape phone, a 16:9 stream) with
      room for the label and queue; vw keeps hours mode inside a portrait one. */
-  font-size:clamp(48px,min(28.5vw,48vh),360px);font-weight:400;letter-spacing:-0.04em;white-space:nowrap;
+  font-size:clamp(calc(48px * var(--size)),min(calc(28.5vw * min(var(--size),1)),calc(48vh * var(--size))),calc(360px * var(--size)));font-weight:400;letter-spacing:-0.04em;white-space:nowrap;
   line-height:1;color:var(--c-run);transition:color 0.3s,font-size 0.3s;font-variant-numeric:tabular-nums;
 }
 #timer-display .colon{display:inline-block;position:relative;top:-0.07em;letter-spacing:0}
@@ -92,7 +122,7 @@ html,body{
 /* Hours make the line about a fifth wider ("16H 39:00"), so it gets a
    smaller vw share to stay on screen in portrait. Without :has() support it
    keeps the larger size, and nowrap keeps it on one line. */
-#timer-display:has(.disp-h){font-size:clamp(40px,min(23vw,48vh),360px)}
+#timer-display:has(.disp-h){font-size:clamp(calc(40px * var(--size)),min(calc(23vw * min(var(--size),1)),calc(48vh * var(--size))),calc(360px * var(--size)))}
 #timer-display .disp-ms{display:inline-block;vertical-align:top;line-height:1}
 /* Watch-mode colon blink via class toggle instead of per-frame style writes */
 #timer-display.colon-off .colon{color:transparent}
@@ -549,8 +579,8 @@ body.op-msg-on #op-msg{display:block;animation:op-in 0.9s ease-out}
    replaced it. It holds steady while a message shows. */
 body.op-msg-on #label-wrap.flash-off{opacity:1}
 @keyframes op-in{0%,30%,60%{filter:brightness(1.6)}15%,45%,100%{filter:none}}
-body.op-msg-on #timer-display{font-size:clamp(40px,min(18vw,26vh),220px)}
-body.op-msg-on #timer-display:has(.disp-h){font-size:clamp(32px,min(15vw,26vh),220px)}
+body.op-msg-on #timer-display{font-size:clamp(calc(40px * var(--size)),min(calc(18vw * min(var(--size),1)),calc(26vh * var(--size))),calc(220px * var(--size)))}
+body.op-msg-on #timer-display:has(.disp-h){font-size:clamp(calc(32px * var(--size)),min(calc(15vw * min(var(--size),1)),calc(26vh * var(--size))),calc(220px * var(--size)))}
 
 /* Remote pad — shown when the link has #remote=CODE */
 #remote-pad{
