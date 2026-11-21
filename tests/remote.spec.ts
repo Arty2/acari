@@ -861,11 +861,58 @@ test('the kiosk unlocks three minutes after its last remote goes, and locks when
 	await page.keyboard.press('Space');
 	await expect(digits(page)).toHaveClass(/s-run/);
 	await page.keyboard.press('Space'); // paused again
-	await padFor(context, code);
+	const back = await padFor(context, code);
 	await together(page, 600);
 	await page.keyboard.press('Space');
 	await page.clock.runFor(200);
 	await expect(digits(page)).not.toHaveClass(/s-run/); // locked again
+	// It leaves at once: the three minutes start again from now, not from the
+	// last time there was no remote.
+	await back.close();
+	await together(page, 9_000);
+	await page.keyboard.press('Space');
+	await page.clock.runFor(200);
+	await expect(digits(page)).not.toHaveClass(/s-run/);
+});
+
+test('locking the kiosk puts away a window that was open on it', async ({ page, context }) => {
+	const code = await hostWithRemote(page, '#mins=20');
+	const pad = await padFor(context, code);
+	await together(page, 600);
+	await unlock(page);
+	await page.keyboard.press('PageUp'); // out of kiosk mode
+	await pad.close();
+	await together(page, 7_000); // no remote now
+	await page.keyboard.press('w');
+	await expect(page.locator('#warn-modal')).toHaveClass(/open/);
+	await padFor(context, code); // one comes back, and the kiosk locks
+	await together(page, 600);
+	await expect(page.locator('#warn-modal')).not.toHaveClass(/open/);
+});
+
+test('a held Escape does not unlock the kiosk: only separate presses count', async ({ page, context }) => {
+	const code = await hostWithRemote(page, '#mins=20');
+	await padFor(context, code);
+	await together(page, 600);
+	for (let i = 0; i < 8; i++) await page.keyboard.down('Escape'); // the key repeating
+	await page.keyboard.up('Escape');
+	await page.keyboard.press('Space');
+	await page.clock.runFor(200);
+	await expect(digits(page)).not.toHaveClass(/s-run/);
+});
+
+test('a remote that said goodbye is not brought back by a ping arriving after it', async ({ page, context }) => {
+	const code = await hostWithRemote(page, '#mins=20');
+	const pad = await padFor(context, code);
+	await together(page, 600);
+	await pad.evaluate((c) => {
+		const ch = new BroadcastChannel('tick-rc-' + c);
+		ch.postMessage({type: 'hello', role: 'pad', cid: 'late', dev: 'Late'});
+		ch.postMessage({type: 'bye', cid: 'late'});
+		ch.postMessage({type: 'ping', role: 'pad', cid: 'late', dev: 'Late'}); // by the other way, late
+	}, code);
+	await together(page, 600);
+	await expect(page.locator('#remote-status')).toHaveText(/✓ remote connected/); // one, not two
 });
 
 test('the menu button says whether a session is waiting or connected', async ({ page, context }) => {

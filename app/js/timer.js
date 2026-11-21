@@ -771,7 +771,8 @@ document.addEventListener('keydown', e => {
   // A read-only kiosk follows another screen; the one key it takes is Escape,
   // which stops following and makes it an ordinary timer again.
   // A locked kiosk counts Escape towards unlocking, and takes no other key.
-  if (S.locked) { if (e.key === 'Escape') { e.preventDefault(); unlockPress(); } return; }
+  // A held key repeats: only separate presses count.
+  if (S.locked) { if (e.key === 'Escape') { e.preventDefault(); if (!e.repeat) unlockPress(); } return; }
   if (readOnly()) { if (e.key === 'Escape') { e.preventDefault(); leaveMirror(); } return; }
   if (isAnyModalOpen()) { if (e.key==='Escape') { e.preventDefault(); document.querySelectorAll('.modal-overlay.open').forEach(m=>closeModal(m.id)); } return; }
   if (editingLabel) { if (e.key==='Enter'||e.key==='Escape') { e.preventDefault(); endLabelEdit(); } return; }
@@ -1000,10 +1001,16 @@ resumeAfterUpdate();
 
 // ── Init ──────────────────────────────────────────────
 // What the remote control needs of the timer.
+// Locking the kiosk (remote.js) puts away whatever was open on it: a window,
+// the manual or a label being typed would otherwise still take input.
+const closeWindows = () => {
+  endLabelEdit(); closeDisplayModal(false); closeManual();
+  document.querySelectorAll('.modal-overlay.open').forEach(m => closeModal(m.id));
+};
 initRemote({ applyState, renderDigits: rem => renderDigits(rem), renderSessionQueue, startTimer, pauseTimer,
   doMainAction, fullReset, loadNextTimer, loadPrevTimer, adjustMinutes, adjustLength, setCurrent,
   enterUntilMode, exitUntilMode, toggleWatchMode, toggleTheme, enterKiosk, exitKiosk, hideToolbar,
-  showHint, setBlackout, renderBlackBtn, setStart, showName });
+  showHint, setBlackout, renderBlackBtn, setStart, showName, closeWindows });
 sessionQueue.addEventListener('click', e => { e.stopPropagation(); openNextModal(); });
 document.documentElement.classList.toggle('overlay', URL_OVERLAY);
 applyDisplay();

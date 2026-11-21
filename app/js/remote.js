@@ -39,11 +39,12 @@ const countRole = r => [...clients.values()].filter(c => c.role === r).length;
 // for this session; nothing is written down.
 const GONE_MAX = 8, GONE_MS = 10 * 60_000;
 const gone = new Map(); // id → {role, dev, via, addr, net, at}
-function forget(cid) {
+// bye: it said goodbye, and its link is closed for good.
+function forget(cid, bye = false) {
   const c = clients.get(cid);
   if (!c) return false;
   clients.delete(cid);
-  gone.delete(cid); gone.set(cid, {role: c.role, dev: c.dev, via: c.via, addr: c.addr, net: c.net, at: Date.now()});
+  gone.delete(cid); gone.set(cid, {role: c.role, dev: c.dev, via: c.via, addr: c.addr, net: c.net, at: Date.now(), bye});
   while (gone.size > GONE_MAX) gone.delete(gone.keys().next().value);
   return true;
 }
@@ -67,6 +68,10 @@ let padsGoneAt = 0;
 function setLocked(on) {
   if (S.locked === on) return;
   S.locked = on;
+  // Counted afresh from the next heartbeat with no remote: a time left from
+  // before would unlock at once a kiosk whose remote left that soon.
+  padsGoneAt = 0;
+  if (on) T.closeWindows();
   T.hideToolbar(); T.applyState(S.uiState);
 }
 export const unlockKiosk = () => setLocked(false);
@@ -199,6 +204,9 @@ function clientsChanged(newPad) {
 // BroadcastChannel. A device heard both ways is in this browser.
 function noteClient(msg, conn) {
   const cid = typeof msg.cid === 'string' ? msg.cid.slice(0, 16) : 'anon';
+  // A device heard both ways says goodbye both ways, and a ping still on
+  // its way by the other would bring it back (and lock the kiosk again).
+  if (gone.get(cid)?.bye) return;
   const old = clients.get(cid);
   const c = {role: msg.role === 'mirror' ? 'mirror' : 'pad', seen: Date.now(),
     dev: typeof msg.dev === 'string' ? msg.dev.slice(0, 32) : old?.dev ?? '',
@@ -235,12 +243,14 @@ function handleHostMessage(msg, conn) {
   if (msg.type === 'hello') { noteClient(msg, conn); broadcastState(); return; }
   if (msg.type === 'ping')  { noteClient(msg, conn); return; }
   if (msg.type === '_peerOpen') { broadcastState(); return; }
-  if (msg.type === 'bye') { if (forget(msg.cid)) { renderRemoteStatus(); broadcastState(); } return; }
+  if (msg.type === 'bye') { if (forget(msg.cid, true)) { renderRemoteStatus(); broadcastState(); } return; }
   // A pad asks a device to flash, to find which screen is which: this one,
   // or another, which the message is passed on to.
   if (msg.type === 'flash') {
+    // Passed on once: another kiosk briefly holding the same code mustn't
+    // pass it back, and the two bounce it between them.
     if (msg.id === 'host') flashScreen();
-    else if (typeof msg.id === 'string') remoteTransport?.send({type: 'flash', id: msg.id.slice(0, 16)});
+    else if (typeof msg.id === 'string' && !msg.fwd) remoteTransport?.send({type: 'flash', id: msg.id.slice(0, 16), fwd: true});
     return;
   }
   // A pad that kept the timer while it couldn't reach this kiosk (or that is
