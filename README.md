@@ -256,7 +256,7 @@ The code is in a box. Typing another code and pressing `Enter` makes this screen
 
 ### The remote pad
 
-The top bar of the remote pad shows the connection, how late or early the queue is running, the code of the timer, and a small QR code. On a phone, the word is left out: `+3 MIN` in orange, or `−1 MIN` in green. See [Running late or early](#running-late-or-early). Typing another code into the bar and pressing `Enter` switches the remote pad to that timer.
+The top bar of the remote pad shows the connection, how late or early the queue is running (centred over the picture of the kiosk), the code of the timer, and a small QR code. On a phone, the top bar has no room for it, so it is in the picture's own top line, between the time since start and the clock, without the word: `+3 MIN` in orange, or `−1 MIN` in green. See [Running late or early](#running-late-or-early). Typing another code into the bar and pressing `Enter` switches the remote pad to that timer.
 
 Under the top bar is a small picture of the kiosk, in a frame shaped like a screen (4:3). It shows the same things as the kiosk:
 

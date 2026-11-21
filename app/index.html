@@ -135,19 +135,17 @@
 <div id="warn-modal" class="modal-overlay">
   <div class="modal-box">
     <div class="modal-title">Warning thresholds</div>
+    <!-- Seconds before the end. The placeholders say what an empty box
+         does: the first warning chooses its own time, the second is off. -->
     <div class="modal-row">
       <div style="flex:1">
-        <label>First warning (sec)</label>
+        <label for="warn1-input">First (sec)</label>
         <input type="number" id="warn1-input" class="modal-input" min="0" max="7200" placeholder="auto">
       </div>
       <div style="flex:1">
-        <label>Second warning (sec)</label>
-        <input type="number" id="warn2-input" class="modal-input" min="0" max="7200" placeholder="60">
+        <label for="warn2-input">Second (sec)</label>
+        <input type="number" id="warn2-input" class="modal-input" min="0" max="7200" placeholder="off">
       </div>
-    </div>
-    <div style="font-size:11px;color:var(--dim);text-align:center;letter-spacing:0.08em">
-      e.g. 300 = 5 min &nbsp;&#xB7;&nbsp; 60 = 1 min &nbsp;&#xB7;&nbsp; 0 = off<br>
-      First warning left empty: 2 min, or 5 min for sessions over 10 min
     </div>
     <div class="modal-actions">
       <button class="modal-btn" id="warn-cancel">Cancel</button>

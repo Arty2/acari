@@ -847,7 +847,7 @@ manual.addEventListener('click', e=>{ if(e.target===manual) closeManual(); });
 // ── Warn modal ────────────────────────────────────────
 function openWarnModal() {
   $('warn1-input').value = S.warnSecs1 ?? ''; // empty shows "auto"
-  $('warn2-input').value = S.warnSecs2;
+  $('warn2-input').value = S.warnSecs2 || ''; // off: empty, so the box says "off"
   openModal('warn-modal');
   $('warn1-input').focus();
 }

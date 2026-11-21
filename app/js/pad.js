@@ -27,6 +27,7 @@ $('toolbar').style.display = 'none';
 // elapsed time is the kiosk's, from its snapshots.
 const topBar = $('top-bar'), sessionEl = $('session-timer'), wallClock = $('wall-clock');
 $('rc-preview').prepend(topBar);
+const narrowPad = matchMedia('(max-width:420px)'); // as in tick.css
 topBar.classList.add('in-pad');
 const tickClock = () => { const d = new Date(); wallClock.textContent = `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`; };
 tickClock(); setInterval(tickClock, 250);
@@ -406,6 +407,11 @@ function rcRender() {
   // from before 0.5.0 sends none); only for a queue, as on the kiosk.
   const d = Number.isFinite(model.planEnd) && (model.nextQueue?.length || model.prevCount)
     ? driftOf(model.planEnd, Date.now(), rem, modelEnd(), model.nextQueue) : null;
+  // Centred over the preview, in the status bar; on a phone, whose status
+  // bar has no room in the middle, in the preview's top line instead,
+  // between the time since start and the clock, where the kiosk shows it.
+  const driftHome = narrowPad.matches ? topBar : $('rc-top');
+  if ($('rc-drift').parentElement !== driftHome) driftHome.append($('rc-drift'));
   // The minutes, then the word: a phone has room for the minutes only.
   const driftEl = $('rc-drift'), parts = d === null ? null : driftParts(d), text = parts?.join('') ?? '';
   if (driftEl.title !== text) {

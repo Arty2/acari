@@ -559,3 +559,26 @@ test('a time of day set in the queue window with new sessions starts no lateness
 	await expect(digits(page)).toHaveText(/^4H\s?17:5\d$/); // to 14:30
 	await expect(page.locator('#drift')).toBeHidden(); // B is in the plan, not late
 });
+
+for (const [width, height, inside] of [[1280, 720, false], [390, 844, true]] as const) {
+	test(`on a ${width} px pad the lateness is centred over the preview${inside ? ', in its top line' : ''}`, async ({ page, context }) => {
+		await open(page, '#mins=5' + q('B>5'));
+		await menu(page);
+		await page.locator('#btn-remote').click();
+		const code = (await page.locator('#remote-code-display').inputValue()).trim();
+		const pad = await context.newPage();
+		await pad.setViewportSize({ width, height });
+		await visit(pad, '/#remote=' + code);
+		await pad.clock.runFor(200);
+		await pad.locator('#rc-toggle').click();
+		await together(pad, 1_000);
+		await pad.locator('#rc-toggle').click(); // paused a minute
+		await together(pad, 61_000);
+		const drift = pad.locator('#rc-drift');
+		await expect(drift).toHaveText('+1 min late');
+		await (inside ? expect(drift.locator('.d-word')).toBeHidden() : expect(drift.locator('.d-word')).toBeVisible()); // a phone: the minutes only
+		const [d, p] = await Promise.all([drift, pad.locator('#rc-preview')].map(async (l) => (await l.boundingBox())!));
+		expect(Math.abs(d.x + d.width / 2 - (p.x + p.width / 2))).toBeLessThan(1.5);
+		expect(d.y + d.height <= p.y).toBe(!inside); // above the frame, or within it
+	});
+}

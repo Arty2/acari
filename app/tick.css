@@ -209,7 +209,7 @@ body.mirror #app{cursor:default}
 body.kiosk #btn-tick,body.kiosk #btn-menu,body.kiosk #manual-close-float{display:none}
 
 /* Wall clock — always shown top-right */
-#top-bar.in-pad{position:static;height:auto;padding:0;align-self:stretch;z-index:auto}
+#top-bar.in-pad{position:relative;height:auto;padding:0;align-self:stretch;z-index:auto}
 #top-bar.in-pad #app-version{display:none}
 /* In clock mode the time of day is the screen: the session's running time
    goes, on the kiosk and in the pad's picture of it. */
@@ -632,7 +632,7 @@ body.op-msg-on #timer-display:has(.disp-h){font-size:clamp(calc(32px * var(--siz
 #rc-preview.black::after{content:'';position:absolute;inset:0;background:var(--bg);opacity:0.9;pointer-events:none}
 /* As on the kiosk, the time gives way while a message shows. */
 #rc-preview:has(#rc-msg-preview:not([hidden])) #remote-state-display{font-size:clamp(30px,22cqh,180px)}
-#rc-preview #top-bar.in-pad :is(#session-timer,#wall-clock){font-size:clamp(10px,4.4cqh,16px)}
+#rc-preview #top-bar.in-pad :is(#session-timer,#wall-clock,#rc-drift){font-size:clamp(10px,4.4cqh,16px)}
 #rc-preview #rc-msg-preview{font-size:clamp(11px,5cqh,20px)}
 #rc-preview > *{max-width:100%}
 /* The message on the kiosk, as it shows there: the orange band above the time. */
@@ -660,9 +660,12 @@ body.op-msg-on #timer-display:has(.disp-h){font-size:clamp(calc(32px * var(--siz
 /* Other remotes on this timer, as "+1": a count, not a control. */
 #rc-others{display:inline-block;margin-left:0.2rem;font-size:clamp(13px,3.2vw,16px);letter-spacing:0.06em;color:var(--c-watch);border:1px solid var(--c-watch);padding:0.15rem 0.4rem;line-height:1.2}
 #rc-others[hidden]{display:none}
-#rc-drift{display:inline-block;margin-left:0.6rem;font-size:clamp(13px,3.2vw,16px);letter-spacing:0.12em;text-transform:uppercase;color:var(--dim)}
+/* Centred over the preview (the status bar is as wide as it, and as a
+   sticky or relative box it holds this), whatever the status on the left
+   and the code on the right take. */
+#rc-drift{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);white-space:nowrap;font-size:clamp(13px,3.2vw,16px);letter-spacing:0.12em;text-transform:uppercase;color:var(--dim)}
 #rc-drift[hidden]{display:none}
-@media(max-width:420px){#rc-drift{margin-left:0.4rem;letter-spacing:0.06em}#rc-drift .d-word{display:none}}
+@media(max-width:420px){#rc-drift{letter-spacing:0.06em}#rc-drift .d-word{display:none}}
 .rc-icon-btn{
   background:rgba(128,128,128,0.1);border:1px solid var(--dim);color:var(--fg);cursor:pointer;
   font-size:20px;line-height:1;width:2.4rem;height:2.4rem;padding:0;flex-shrink:0;
@@ -786,7 +789,7 @@ body.op-msg-on #timer-display:has(.disp-h){font-size:clamp(calc(32px * var(--siz
     position:sticky;top:0;z-index:2;background:var(--bg);
     margin:0 -1.5rem;padding:0 1.5rem 0.9rem;
   }
-  #rc-top{position:static}
+  #rc-top{position:relative}
   #rc-body{gap:0} /* the gap is the fixed part's own padding, under the preview */
 }
 /* A narrow phone held sideways: the same, the column's gap taken back. */
@@ -802,7 +805,7 @@ body.op-msg-on #timer-display:has(.disp-h){font-size:clamp(calc(32px * var(--siz
   /* The status bar sits on the preview, as wide as it: the connection over
      its left edge, the code and the QR code over its right. */
   #rc-screen{display:flex;flex-direction:column;gap:0.5rem;flex:1 1 0;min-width:0;max-width:calc((100vh - 6.5rem) * 4 / 3)}
-  #rc-top{position:static;margin:0;padding:0}
+  #rc-top{position:relative;margin:0;padding:0}
   #rc-preview{width:100%;margin:0}
   #rc-controls{flex:0 1 560px;min-width:0}
 }
