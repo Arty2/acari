@@ -1,4 +1,4 @@
-import { test, expect, open, reopen, digits, settle, letStorageSettle, menu, freezeAt, visit } from './fixtures';
+import { test, expect, open, reopen, digits, settle, letStorageSettle, menu, freezeAt, visit, shareLink } from './fixtures';
 
 test('settings in the link set duration, label, queue, theme and sound', async ({ page }) => {
 	await open(page, '#mins=25&label=Keynote&next=Break>5|10&theme=light&sound=1');
@@ -30,7 +30,7 @@ test('share copies a URL that restores the same timer', async ({ page, context }
 	await context.grantPermissions(['clipboard-read', 'clipboard-write']);
 	await open(page, '#mins=12&label=Panel&next=QA>8');
 	await menu(page);
-	await page.locator('#btn-share').click();
+	await shareLink(page);
 	const url = await page.evaluate(() => navigator.clipboard.readText());
 	expect(url).not.toContain('?'); // nothing a server would be sent
 	expect(new URLSearchParams(new URL(url).hash.slice(1)).get('next')).toBe('QA>8');
@@ -152,7 +152,7 @@ test('labels with colons and commas survive a share link', async ({ page, contex
 	await page.locator('.qr-label').first().fill('Q&A: panel, part 2');
 	await page.locator('#next-set').click();
 	await menu(page);
-	await page.locator('#btn-share').click();
+	await shareLink(page);
 	const url = await page.evaluate(() => navigator.clipboard.readText());
 	const other = await context.newPage();
 	await visit(other, url);
@@ -185,7 +185,7 @@ test("share opens the device's share window with the link, where there is one", 
 		Object.defineProperty(navigator, 'share', { configurable: true, value: (data: unknown) => { w.shared = data; return Promise.resolve(); } });
 	});
 	await menu(page);
-	await page.locator('#btn-share').click();
+	await shareLink(page);
 	const shared = await page.evaluate(() => (window as unknown as { shared: { title: string; url: string } }).shared);
 	expect(shared.title).toBe('Acari');
 	expect(new URLSearchParams(new URL(shared.url).hash.slice(1)).get('label')).toBe('Panel');
@@ -200,11 +200,11 @@ test('a share window that fails falls back to copying; one that is closed does n
 	}, name);
 	await stub('AbortError');
 	await menu(page);
-	await page.locator('#btn-share').click();
+	await shareLink(page);
 	await page.clock.runFor(100);
 	await expect(page.locator('#status-hint')).not.toHaveClass(/show/);
 	await stub('NotAllowedError');
-	await page.locator('#btn-share').click();
+	await page.locator('#share-send').click(); // the window stays open for another go
 	await expect(page.locator('#status-hint')).toHaveText(/copied/i);
 	expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('#mins=12');
 });

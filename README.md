@@ -34,7 +34,7 @@ Open [acari.vercel.app](https://acari.vercel.app) in a browser. Nothing else is 
 - It can make a link that opens the same timer on another device.
 - It can be installed, and it works offline.
 - It has a dark theme and a light theme.
-- The time can be made larger or smaller, and the parts around it hidden. See [Display](#display).
+- The time can be made larger or smaller, and the parts around it hidden. See [Share](#share).
 - It can be put over a live stream, with no background. See [Over a live stream](#over-a-live-stream).
 
 ![The same timer in the light theme](./screenshots/ticker-screenshot_02.png)
@@ -91,7 +91,7 @@ Open [acari.vercel.app](https://acari.vercel.app) in a browser. Nothing else is 
 | `Ctrl+↑`, `Ctrl+↓` | Loads the previous or the next preset. |
 | `N` | Opens the queue. |
 | `W` | Opens the warnings. |
-| `D` | Opens the display settings. |
+| `D` | Opens the share window. |
 | `Delete` or `Backspace` | Changes the name of the session. `Enter` saves it. |
 | `` ` `` | Rings the bell. |
 | `Insert` | Turns the bell at the end on or off. |
@@ -117,9 +117,8 @@ The menu has these buttons:
 - **theme** changes between the dark and the light theme.
 - **black** covers the screen in its background colour, as **Black** on a remote pad does. In the light theme it reads **white**. It is lit while the screen is covered. When the screen is covered from this menu, the menu button stays above the cover, so the cover can be taken off the same way.
 - **sound** turns the bell at the end on or off.
-- **display** opens the display settings. See [Display](#display).
 - **install** adds Acari to the device as an app.
-- **share** makes a link to the timer. See [Links that set up the timer](#links-that-set-up-the-timer).
+- **share** opens the share window: how this screen shows the timer, and a link that sets it up elsewhere. See [Share](#share).
 - **remote** starts remote control. See [Remote control](#remote-control).
 - **kiosk** turns kiosk mode on.
 
@@ -137,7 +136,7 @@ The queue is a list of sessions. They run one after another. To open the queue w
 - The last row is empty and dimmed. Typing into it adds a session, and a new empty row appears under it. A name with no length gets 10 minutes. An empty row is left out.
 - **×** removes a session. Dragging a row moves it. On a touch screen, a row is dragged by its handle **⠿**. A swipe anywhere else scrolls the list.
 - A length that cannot be read is outlined in red. The window stays open until it is fixed.
-- **OK** saves the changes. **Cancel** keeps everything as it was.
+- **Apply** keeps the changes. **Cancel** keeps everything as it was.
 - Changing only the name of the current session does not change the time. A new length starts the count again.
 
 When a session ends, the next one loads and starts by itself, and a short sound plays. The queue and the session name are saved in the browser. They are still there the next time Acari opens.
@@ -250,8 +249,8 @@ The remote window has these buttons:
 
 - **Reset** ends remote control and drops the code.
 - **Join** joins another timer, as its remote pad or as one more screen.
-- **Copy** copies the link for a remote pad.
 - **Open** opens a remote pad in a new tab.
+- **Share** sends the link for a remote pad with the device's share window, or copies it where there is none.
 - **✕** closes the window.
 
 The code is in a box. Typing another code and pressing `Enter` makes this screen a kiosk for that other timer. Its address then ends with `#kiosk=` and the code.
@@ -351,8 +350,8 @@ A link to Acari can carry settings after a `#`. The settings are used for that v
 | `next` | `Break>5\|QA>[14:30]` | The queue, written as in [Writing a queue](#writing-a-queue). |
 | `theme` | `dark` or `light` | The theme. |
 | `sound` | `0` or `1` | The bell at the end: off or on. |
-| `size` | `50`–`200` | The size of the time, in percent. See [Display](#display). |
-| `hide` | `top`, `status`, `name`, `queue` | Parts to hide, separated by commas. See [Display](#display). |
+| `size` | `50`–`200` | The size of the time, in percent. See [Share](#share). |
+| `hide` | `top`, `status`, `name`, `queue` | Parts to hide, separated by commas. See [Share](#share). |
 | `overlay` | `1` | A page with no background, for a live stream. See [Over a live stream](#over-a-live-stream). |
 | `remote` | a six-letter code | Opens a remote pad for that code. The **remote** button makes these links. |
 | `kiosk` | a six-letter code | Opens a screen for that code. It is read only if another kiosk has the timer. If none does, it takes the timer over. The small QR code on a remote pad makes these links. |
@@ -363,20 +362,29 @@ For example, this link opens a 25-minute keynote, with a break and questions aft
 https://acari.vercel.app/#mins=25&label=Keynote&next=Break>5|QA>10&theme=dark&sound=1
 ```
 
-The **share** button makes a link like this for the timer as it is now. It opens the device's own share window, so the link can be sent with any app. In a browser with no share window, the link is copied instead.
+**Share** in the share window makes a link like this for the timer as it is now, with the display settings picked there. It opens the device's own share window, so the link can be sent with any app. In a browser with no share window, the link is copied instead. See [Share](#share).
 
 ---
 
-## Display
+## Share
 
-`D`, or **display** in the menu, opens the display settings. They change how this screen shows the timer. Each screen has its own, so a kiosk and a read-only screen can look different.
+`D`, or **share** in the menu, opens the share window. It sets how this screen shows the timer, and makes a link that sets up the same timer, shown the same way, on another screen. Each screen has its own settings, so a kiosk and a read-only screen can look different.
 
 - **Size of the time** makes the time smaller or larger, from 50% to 200%. The time always stays inside the width of the screen, so a larger size helps most when the parts around it are hidden.
 - **Show** has a box for each part around the time: the top line, the word above the time (PAUSED, OVERTIME and the hints), the session's name, and the queue. A part whose box is empty is hidden. With all four hidden, only the time is left.
+- **Theme** is dark or light.
+- **Link only**: **Over a live stream, without a background** puts `overlay=1` in the link. See [Over a live stream](#over-a-live-stream).
 
-The changes show at once. **Save** keeps them in the browser. **Cancel** puts them back as they were.
+The changes show at once. The buttons, from left to right:
 
-In a link, `size=150` sets the size, and `hide=top,queue` hides parts. A link's settings are used for that visit only. **share** puts them in the link when they are not as usual.
+- **Cancel** puts everything back as it was, and closes the window.
+- **Open** opens the link in a new tab.
+- **Apply** keeps the settings on this screen, saved in the browser, and closes the window.
+- **Share** sends the link with the device's share window, or copies it. See [Links that set up the timer](#links-that-set-up-the-timer).
+
+**Open** and **Share** leave the window open, so the settings can still be applied or cancelled. `Enter` applies, and `Escape` cancels.
+
+In a link, `size=150` sets the size, and `hide=top,queue` hides parts. A link's settings are used for that visit only.
 
 ### Over a live stream
 

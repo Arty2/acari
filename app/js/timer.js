@@ -532,23 +532,25 @@ function setLength(mins) {
 // ── Share ─────────────────────────────────────────────
 // The device's own share sheet where there is one; elsewhere the link is
 // copied, as before.
-function shareTimer() {
+// The link that sets up this timer on another screen: its length, name,
+// queue and sound, and how it shows, as picked in the Share window (o).
+function shareUrl(o) {
   const p = new URLSearchParams();
   p.set('mins', Math.max(1, Math.round(S.totalSecs/60)));
   if (S.customLabel) p.set('label', S.customLabel);
-  if (S.nextQueue.length) {
-    const nextStr = queueStr(S.nextQueue);
-    p.set('next', nextStr);
-  }
-  p.set('theme', isLight() ? 'light' : 'dark');
+  if (S.nextQueue.length) p.set('next', queueStr(S.nextQueue));
+  p.set('theme', o.theme);
   p.set('sound', S.soundMode);
-  // How this screen shows it, where that isn't as designed.
-  if (S.size !== 100) p.set('size', S.size);
-  if (S.hide.length) p.set('hide', S.hide.join(','));
-  if (URL_OVERLAY) p.set('overlay', 1);
+  // How it shows, where that isn't as designed.
+  if (o.size !== 100) p.set('size', o.size);
+  if (o.hide.length) p.set('hide', o.hide.join(','));
+  if (o.overlay) p.set('overlay', 1);
   // After "#": the link's settings never reach the server that serves the page.
-  const url = `${location.origin}${location.pathname}#${p}`;
-  const copy = () => copyText(url).then(() => showHint('URL copied'));
+  return `${location.origin}${location.pathname}#${p}`;
+}
+// The device's share sheet, or a copy where there is none.
+function shareLink(url) {
+  const copy = () => copyText(url).then(() => showHint('link copied'));
   if (!navigator.share) return copy();
   // Closing the sheet without choosing (AbortError) is an answer, not a failure.
   navigator.share({title: document.title, url}).catch(e => { if (e?.name !== 'AbortError') copy(); });
@@ -786,7 +788,7 @@ document.addEventListener('keydown', e => {
   }
   if (/^[nN]$/.test(e.key)&&!e.altKey) { e.preventDefault(); openNextModal();  return; }
   if (/^[wW]$/.test(e.key)&&!e.altKey) { e.preventDefault(); openWarnModal();  return; }
-  if (/^[dD]$/.test(e.key)&&!e.altKey) { e.preventDefault(); openDisplayModal(); return; }
+  if (/^[dD]$/.test(e.key)&&!e.altKey) { e.preventDefault(); openShareModal(); return; }
   if (/^[0-9]$/.test(e.key)&&!e.altKey){ e.preventDefault(); kbPushDigit(e.key); return; }
   switch(e.key) {
     case 'Enter':     e.preventDefault(); keyBuf ? kbCommit() : (fullReset(DEFAULT_MINS),startTimer()); break;
@@ -837,12 +839,11 @@ tbBtn('btn-start',        () => S.running ? pauseTimer() : doMainAction());
 tbBtn('btn-q-prev',       () => loadPrevTimer());
 tbBtn('btn-q-next',       () => { if (S.nextQueue.length) { S.running = false; loadNextTimer(); } });
 tbBtn('btn-reset',        ()=>fullReset(), ()=>{ showHint('full reset'); setTimeout(hardReset,600); });
-tbBtn('btn-share',        shareTimer);
+tbBtn('btn-share',        () => openShareModal());
 tbBtn('btn-fullscreen',   toggleKiosk);
 tbBtn('btn-theme',        toggleTheme);
 tbBtn('btn-black',        () => { setBlackout(!S.blackout, true); broadcastState(); });
 tbBtn('btn-warn',         openWarnModal);
-tbBtn('btn-display',      () => { hideToolbar(); openDisplayModal(); });
 tbBtn('btn-sound',        cycleSoundMode);
 tbBtn('btn-clock-watch',  toggleWatchMode);
 
@@ -906,34 +907,55 @@ function applyDisplay() {
   document.documentElement.style.setProperty('--size', String(S.size / 100));
   for (const part of HIDEABLE) document.body.classList.toggle('hide-' + part, S.hide.includes(part));
 }
-const displayInputs = () => [...document.querySelectorAll('#display-modal [data-part]')];
-let displayBefore = null;
-function openDisplayModal() {
+// ── Share window ──────────────────────────────────
+// How this screen shows the timer, and the link that carries it. Changes
+// show at once; Cancel puts them back, Apply keeps them. Open and Share
+// send the link as picked and leave the window open for either.
+const displayInputs = () => [...document.querySelectorAll('#share-modal [data-part]')];
+const themeInputs = () => [...document.querySelectorAll('#share-modal [name="share-theme"]')];
+let shareBefore = null;
+function openShareModal() {
   if (readOnly()) return;
-  displayBefore = {size: S.size, hide: S.hide};
+  hideToolbar();
+  shareBefore = {size: S.size, hide: S.hide, light: isLight()};
   $('display-size').value = S.size; $('display-size-out').textContent = S.size + '%';
   for (const box of displayInputs()) box.checked = !S.hide.includes(box.dataset.part);
-  openModal('display-modal'); $('display-size').focus();
+  for (const r of themeInputs()) r.checked = r.value === (isLight() ? 'light' : 'dark');
+  $('share-overlay').checked = URL_OVERLAY; // a screen opened as one shares as one
+  openModal('share-modal'); $('display-size').focus();
 }
-function readDisplay() {
+function readShare() {
   S.size = toSize($('display-size').value) ?? 100;
   S.hide = displayInputs().filter(b => !b.checked).map(b => b.dataset.part);
   $('display-size-out').textContent = S.size + '%';
   applyDisplay();
+  const light = themeInputs().find(r => r.checked)?.value === 'light';
+  if (light !== isLight()) { document.body.classList.toggle('light', light); renderBlackBtn(); }
 }
-function closeDisplayModal(keep) {
-  if (!displayBefore) return;
-  if (keep) { readDisplay(); setPrefOwn('display'); savePrefs(); showHint('display saved'); }
-  else { ({size: S.size, hide: S.hide} = displayBefore); applyDisplay(); }
-  displayBefore = null; closeModal('display-modal');
+const picked = () => ({size: S.size, hide: S.hide, theme: isLight() ? 'light' : 'dark', overlay: $('share-overlay').checked});
+function closeShareModal(keep) {
+  if (!shareBefore) return;
+  if (keep) {
+    readShare(); setPrefOwn('display');
+    // A theme changed here is this screen's own, as the menu's theme makes it.
+    if (isLight() !== shareBefore.light) { setPrefOwn('theme'); broadcastState(); }
+    savePrefs(); showHint('applied');
+  } else {
+    ({size: S.size, hide: S.hide} = shareBefore); applyDisplay();
+    document.body.classList.toggle('light', shareBefore.light); renderBlackBtn();
+  }
+  shareBefore = null; closeModal('share-modal');
 }
-$('display-modal').addEventListener('input', readDisplay);
-wireBtn('display-save',   () => closeDisplayModal(true));
-wireBtn('display-cancel', () => closeDisplayModal(false));
-backdropClose('display-modal', () => closeDisplayModal(false));
-$('display-modal').addEventListener('keydown', e => {
-  if (e.key === 'Enter')  { e.preventDefault(); closeDisplayModal(true); }
-  if (e.key === 'Escape') { e.preventDefault(); closeDisplayModal(false); }
+$('share-modal').addEventListener('input', readShare);
+wireBtn('share-cancel', () => closeShareModal(false));
+wireBtn('share-open',   () => window.open(shareUrl(picked()), '_blank'));
+wireBtn('share-apply',  () => closeShareModal(true));
+wireBtn('share-send',   () => shareLink(shareUrl(picked())));
+backdropClose('share-modal', () => closeShareModal(false));
+$('share-modal').addEventListener('keydown', e => {
+  // Enter on a button is that button's press; elsewhere it applies.
+  if (e.key === 'Enter' && !(e.target instanceof HTMLButtonElement)) { e.preventDefault(); closeShareModal(true); }
+  if (e.key === 'Escape') { e.preventDefault(); closeShareModal(false); }
 });
 
 // ── Install ───────────────────────────────────────────
@@ -1006,7 +1028,7 @@ resumeAfterUpdate();
 // Locking the kiosk (remote.js) puts away whatever was open on it: a window,
 // the manual or a label being typed would otherwise still take input.
 const closeWindows = () => {
-  endLabelEdit(); closeDisplayModal(false); closeManual();
+  endLabelEdit(); closeShareModal(false); closeManual();
   document.querySelectorAll('.modal-overlay.open').forEach(m => closeModal(m.id));
 };
 initRemote({ applyState, renderDigits: rem => renderDigits(rem), renderSessionQueue, startTimer, pauseTimer,

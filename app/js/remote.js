@@ -554,14 +554,19 @@ $('remote-join-code').addEventListener('keydown', e => { if (e.key === 'Enter') 
 wireBtn('remote-stop',        stopRemote);
 wireBtn('remote-modal-close', () => closeModal('remote-modal'));
 wireBtn('remote-open-tab',    () => window.open(remoteUrl(rcHostCode), '_blank'));
-// Copy: the remote's link; the status line says so for a moment.
+// Share: the remote's link; a copy says so on the status line for a moment.
 let copiedTid = null;
-wireBtn('remote-copy', () => {
+wireBtn('remote-share', () => {
   if (!rcHostCode) return;
-  copyText(remoteUrl(rcHostCode));
-  const el = $('remote-status');
-  el.textContent = '✓ link copied'; el.className = 'connected';
-  clearTimeout(copiedTid); copiedTid = setTimeout(renderRemoteStatus, 1500);
+  const url = remoteUrl(rcHostCode);
+  const copy = () => copyText(url).then(() => {
+    const el = $('remote-status');
+    el.textContent = '✓ link copied'; el.className = 'connected';
+    clearTimeout(copiedTid); copiedTid = setTimeout(renderRemoteStatus, 1500);
+  });
+  // The device's share sheet, as elsewhere; a copy where there is none.
+  if (!navigator.share) { copy(); return; }
+  navigator.share({title: 'Acari remote', url}).catch(e => { if (e?.name !== 'AbortError') copy(); });
 });
 // The code box: another code and Enter make this screen a kiosk for it, by
 // its link, as Join, Kiosk would. Its own code back leaves it as it is.

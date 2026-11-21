@@ -1318,14 +1318,14 @@ test('Clock on the pad turns the kiosk to its clock and back, as the kiosk butto
 	await expect(pad.locator('#remote-label-display')).toHaveText('Keynote');
 });
 
-test("the remote window's Copy copies the remote's link; the code is a field, and another code makes this screen its kiosk", async ({ page, context }) => {
+test("the remote window's Share copies the remote's link where there is no share sheet; the code is a field, and another code makes this screen its kiosk", async ({ page, context }) => {
 	await context.grantPermissions(['clipboard-read', 'clipboard-write']);
 	const code = await hostWithRemote(page);
 	const box = page.locator('#remote-code-display');
 	await expect(box).toHaveValue(code);
 	await box.click(); // a click only puts the cursor there
 	await expect(page.locator('#remote-status')).toHaveText(/waiting/);
-	await page.locator('#remote-copy').click();
+	await page.locator('#remote-share').click();
 	await expect(page.locator('#remote-status')).toHaveText(/copied/);
 	expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(new RegExp('#remote=' + code + '$'));
 	await page.clock.runFor(2_000);
