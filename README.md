@@ -126,8 +126,8 @@ In clock mode, **reset** and **start** do not work.
 
 The queue is a list of sessions. They run one after another. To open the queue window, press `N`, choose **queue** in the menu, or click the list under the timer.
 
-- The first row is the **current session**. This is the session on the screen. It has a name and a length.
-- Under it are the **next sessions**. Each one has a name and a length.
+- The first row is the **current session**. This is the session on the screen. It has a name, a length, and its own warnings.
+- Under it are the **next sessions**. Each one has a name, a length, and its own warnings. See [Warnings for one session](#warnings-for-one-session).
 - A length is a number of minutes, such as `25`. It can also be a time of day, such as `14:30`. Then the session counts down to that time. See [Target time](#target-time).
 - The last row is empty and dimmed. Typing into it adds a session, and a new empty row appears under it. A name with no length gets 10 minutes. An empty row is left out.
 - **×** removes a session. Dragging a row moves it. On a touch screen, a row is dragged by its handle **⠿**. A swipe anywhere else scrolls the list.
@@ -148,11 +148,13 @@ A queue can also be written as text, for example in a link or in the queue box o
 | `Wrap>[14:30]` | A session called Wrap that counts down to 14:30. This is the next 14:30, which may be tomorrow. |
 | `25` | A 25-minute session with no name |
 | `[14:30]` | A countdown to 14:30 with no name |
+| `Talk>45!5,1` | A 45-minute session called Talk that warns 5 minutes and 1 minute before the end. See [Warnings for one session](#warnings-for-one-session). |
 
 For example: `Break>5:00|Q&A>15|Wrap>[23:30]`.
 
 - In text, a time of day goes in brackets, because `5:00` means five minutes. In the queue window, the brackets are not needed.
 - Names can contain commas, colons and `@`. A `|` in a name is written `\|`.
+- A session's own warnings follow a `!`, written as in the queue window but without spaces: `!5,1`, `!5`, `!,0:30`. Warnings that cannot be read are left out, and the session is kept.
 - Lengths are whole minutes. `7:40` counts as 8 minutes.
 
 The list under the timer shows the sessions like this:
@@ -192,6 +194,20 @@ The timer changes colour at two points before the end:
 - At the **second warning**, the numbers also flash. At first this is 1 minute before the end.
 
 `W` changes these points. They are set in seconds. A point set to `0` is turned off. If the box for the first warning is empty, it goes back to 2 or 5 minutes.
+
+### Warnings for one session
+
+A session in the queue can have warnings of its own. They are typed into the **warn** box of its row in the queue window, and the current session has one too. They are written in minutes, like a length:
+
+| Typed | Meaning |
+|---|---|
+| `5, 1` | The first warning 5 minutes before the end, the second 1 minute before |
+| `5` | The first warning 5 minutes before the end. The second is as `W` sets it. |
+| `, 0:30` | The second warning 30 seconds before the end. The first is as `W` sets it. |
+| `3, 0` | The first warning 3 minutes before the end, and no second warning |
+| (empty) | Both as `W` sets them |
+
+A session's own warnings last while it is on the screen. The next session warns at its own points, or as `W` sets. Warnings that cannot be read are outlined in red, and the window stays open until they are fixed. The longest warning is 120 minutes.
 
 ---
 

@@ -1,9 +1,14 @@
 // ── Queue notation ──────────────────────────────────
-// A queue entry is {label, mins} or {label, at:'HH:MM'} — label may be ''.
+// A queue entry is {label, mins} or {label, at:'HH:MM'} — label may be '' —
+// and may carry warn: [first, second], the session's own warning points in
+// seconds before the end, either one null for "as the timer is set".
 // Written as sessions separated by "|", each "name>length":
 //   Break>5   or  Break>5:00    a length, in minutes or as minutes:seconds
 //   Wrap>[23:30]                a countdown to that time of day
 //   15  or  [23:30]             the same with no name
+//   Talk>45!5,1                 warnings 5 and 1 minutes before the end;
+//                               "!0:30" the first only, "!,0:30" the second
+//                               only, "0" turns one off
 // The length follows the last ">", so names may hold colons, commas, "@" and
 // ">"; a "|" in a name is written "\|". Lengths are whole minutes: seconds
 // round to the nearest minute. This is the one reader and the one writer
@@ -24,24 +29,70 @@ const lengthMins = v => {
   const m = v.trim().match(/^(\d{1,3}):([0-5]\d)$/);
   return m ? toMins(Math.max(1, Math.round(+m[1] + m[2] / 60))) : toMins(v);
 };
+// ── Warning points ──────────────────────────────────
+// Written as a length is, minutes or minutes:seconds, up to two hours.
+const MAX_WARN = 7200;
+// One point: seconds, null for none written, undefined for unreadable.
+const warnSecs = v => {
+  const t = v.trim(); if (!t) return null;
+  const m = t.match(/^(\d{1,3})(?::([0-5]\d))?$/); if (!m) return undefined;
+  const secs = +m[1] * 60 + +(m[2] ?? 0);
+  return secs <= MAX_WARN ? secs : undefined;
+};
+// "5,1", "5", ",0:30": [first, second], null when neither is written,
+// undefined when it can't be read.
+export const parseWarn = v => {
+  const parts = String(v).split(',');
+  if (parts.length > 2) return undefined;
+  const [a, b = null] = parts.map(warnSecs);
+  if (a === undefined || b === undefined) return undefined;
+  return a === null && b === null ? null : [a, b];
+};
+const warnPart = s => s === null ? '' : s % 60 ? `${Math.floor(s / 60)}:${p2(s % 60)}` : String(s / 60);
+// And back: sep is "," in a written queue, ", " in a box to type in.
+export const warnStr = (w, sep = ',') => !w ? '' : warnPart(w[0]) + (w[1] === null ? '' : sep + warnPart(w[1]));
+// From saved data or another device: whole seconds in range, or null.
+const toWarn = v => Number.isInteger(v) && v >= 0 && v <= MAX_WARN ? v : null;
+export const toWarnPair = w => {
+  if (!Array.isArray(w)) return null;
+  const pair = [toWarn(w[0]), toWarn(w[1])];
+  return pair[0] === null && pair[1] === null ? null : pair;
+};
+// The points a session warns at: its own; else the timer's, as set with W
+// (base: [first or null, second]); else, for the first, automatic: two
+// minutes before the end, five for a session longer than ten minutes, as
+// two minutes' notice is too little to wrap up a 45-minute talk. The kiosk
+// and a remote pad keeping time for it both decide by this.
+export const warnPoints = (own, base, lenSecs) => [
+  own?.[0] ?? base[0] ?? (lenSecs > 10 * 60 ? 300 : 120),
+  own?.[1] ?? base[1],
+];
+
 // The part after the name: a time of day in brackets, or a length.
 export const parseLength = v => {
   const at = v.trim().match(AT_RE);
   if (at) { const h = +at[1], m = +at[2]; return h <= 23 && m <= 59 ? {at: `${p2(h)}:${p2(m)}`} : null; }
   const mins = lengthMins(v); return mins ? {mins} : null;
 };
+// Warnings that can't be read are left out, and the session kept: a typo in
+// them shouldn't cost the session.
 export const parseEntry = raw => {
   const s = raw.trim(); if (!s) return null;
-  const sep = s.lastIndexOf('>');
-  const len = parseLength(s.slice(sep + 1));
-  return len ? {label: sep > 0 ? s.slice(0, sep).trim().slice(0, 32) : '', ...len} : null;
+  const sep = s.lastIndexOf('>'), rest = s.slice(sep + 1), bang = rest.indexOf('!');
+  const len = parseLength(bang < 0 ? rest : rest.slice(0, bang));
+  if (!len) return null;
+  const warn = bang < 0 ? null : parseWarn(rest.slice(bang + 1));
+  return {label: sep > 0 ? s.slice(0, sep).trim().slice(0, 32) : '', ...len, ...(warn ? {warn} : {})};
 };
 export const parseQueue = str =>
   str.split(/(?<!\\)\|/).map(x => parseEntry(x.replaceAll('\\|', '|'))).filter(Boolean);
 // A session's length as it is written: minutes, or "[HH:MM]".
 export const lengthStr = e => e.at ? `[${e.at}]` : String(e.mins);
-const entryStr = e => (e.label ? String(e.label).replaceAll('|', '\\|') + '>' : '') + lengthStr(e);
-export const queueStr = q => q.map(entryStr).join('|');
+// withWarn false: for a kiosk from before 0.5.0, which would read "25!5"
+// as no length at all, and drop the session.
+const entryStr = (e, withWarn) => (e.label ? String(e.label).replaceAll('|', '\\|') + '>' : '') + lengthStr(e)
+  + (withWarn && e.warn ? '!' + warnStr(e.warn) : '');
+export const queueStr = (q, withWarn = true) => q.map(e => entryStr(e, withWarn)).join('|');
 // How it reads in a line of text: "05:00", or "[HH:MM]".
 export const entryTime = e => e.at ? `[${e.at}]` : p2(e.mins) + ':00';
 
@@ -50,8 +101,9 @@ export const entryTime = e => e.at ? `[${e.at}]` : p2(e.mins) + ':00';
 export const toEntry = e => {
   if (!e || typeof e !== 'object') return null;
   const label = typeof e.label === 'string' ? e.label.trim().slice(0, 32) : '';
-  if (typeof e.at === 'string') { const t = parseLength('[' + e.at + ']'); return t ? {label, at: t.at} : null; }
-  return toMins(e.mins) ? {label, mins: toMins(e.mins)} : null;
+  const warn = toWarnPair(e.warn), w = warn ? {warn} : {};
+  if (typeof e.at === 'string') { const t = parseLength('[' + e.at + ']'); return t ? {label, at: t.at, ...w} : null; }
+  return toMins(e.mins) ? {label, mins: toMins(e.mins), ...w} : null;
 };
 
 // ── A queue row, as the kiosk and the remote pad both list it ─────────

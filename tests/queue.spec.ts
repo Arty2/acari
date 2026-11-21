@@ -232,17 +232,21 @@ test('the queue window ends with an empty row; typing in it makes a session and 
 	await expect(page.locator('.sq-queued')).toHaveText(['Break 05:00', 'QA 10:00']); // a name alone gets 10 minutes
 });
 
-test('the name and length fields span the width of the buttons; handle and × sit in the side padding; the headings start with the fields', async ({ page }) => {
+test('the name, length and warnings fields span the width of the buttons; handle and × sit in the side padding; the headings start with the fields', async ({ page }) => {
 	await open(page, '#mins=20' + q('Break>5'));
 	await page.keyboard.press('n');
 	const box = async (sel: string) => (await page.locator(sel).first().boundingBox())!;
-	const [curName, curLen, name, len, cancel, ok, handle, del] = await Promise.all(
-		['#queue-current-label', '#queue-current-len', '#queue-list .qr-label', '#queue-list .qr-mins', '#next-cancel', '#next-set', '#queue-list .qr-handle', '#queue-list .qr-del'].map(box)
+	const [curName, curLen, curWarn, name, len, warn, cancel, ok, handle, del] = await Promise.all(
+		['#queue-current-label', '#queue-current-len', '#queue-current-warn', '#queue-list .qr-label', '#queue-list .qr-mins', '#queue-list .qr-warn',
+			'#next-cancel', '#next-set', '#queue-list .qr-handle', '#queue-list .qr-del'].map(box)
 	);
 	for (const n of [curName, name]) expect(Math.abs(n.x - cancel.x)).toBeLessThan(1);
-	for (const l of [curLen, len]) expect(Math.abs(l.x + l.width - (ok.x + ok.width))).toBeLessThan(1);
+	for (const w of [curWarn, warn]) expect(Math.abs(w.x + w.width - (ok.x + ok.width))).toBeLessThan(1);
+	// Length and warnings in the same columns, above and below.
+	expect(Math.abs(curLen.x - len.x)).toBeLessThan(1);
+	expect(Math.abs(curWarn.x - warn.x)).toBeLessThan(1);
 	expect(handle.x + handle.width).toBeLessThanOrEqual(name.x);
-	expect(del.x).toBeGreaterThanOrEqual(len.x + len.width);
+	expect(del.x).toBeGreaterThanOrEqual(warn.x + warn.width);
 	const modal = await box('#next-modal .modal-box');
 	expect(handle.x).toBeGreaterThanOrEqual(modal.x);
 	expect(del.x + del.width).toBeLessThanOrEqual(modal.x + modal.width);
@@ -361,4 +365,91 @@ test('text dragged from one field to another moves no row', async ({ page }) => 
 	await row(2).dispatchEvent('drop');
 	const names = await page.locator('#queue-list .qr-row:not(.qr-ghost) .qr-label').evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value));
 	expect(names).toEqual(['A', 'B', 'C']);
+});
+
+// A session's own warnings: "!" after its length, written as lengths are,
+// minutes or minutes:seconds; the first, then the second after a comma.
+test('a session\'s own warnings are written after "!", shown in the window, and written back the same', async ({ page, context }) => {
+	await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+	await open(page, '#mins=20' + q('Talk>45!5,1|Break>5|Panel>[10:30]!,0:30|Typo>5!x'), '2026-11-14T10:12:00');
+	await page.keyboard.press('n');
+	const warns = await page.locator('#queue-list .qr-row:not(.qr-ghost) .qr-warn').evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value));
+	expect(warns).toEqual(['5, 1', '', ', 0:30', '']); // a typo costs the warnings, not the session
+	await page.locator('#next-cancel').click();
+	await menu(page);
+	await page.locator('#btn-share').click();
+	const url = await page.evaluate(() => navigator.clipboard.readText());
+	expect(new URLSearchParams(new URL(url).hash.slice(1)).get('next')).toBe('Talk>45!5,1|Break>5|Panel>[10:30]!,0:30|Typo>5');
+});
+
+test('a queued session warns at its own points; the one after it, at those set with W', async ({ page }) => {
+	await open(page, '#mins=1' + q('Talk>20!3,0:30|Break>20'));
+	await page.keyboard.press('Space');
+	await page.clock.fastForward(61_000); // Talk loads and starts
+	await page.clock.runFor(100);
+	await expect(page.locator('#session-label')).toHaveText('Talk');
+	await page.clock.fastForward(15 * 60_000 + 1_000); // 4:59 left: past the automatic 5 minutes
+	await page.clock.runFor(100);
+	await expect(digits(page)).toHaveClass(/s-run/);
+	await page.clock.fastForward(2 * 60_000); // 2:59 left
+	await page.clock.runFor(100);
+	await expect(digits(page)).toHaveClass(/s-warn\b/);
+	await page.clock.fastForward(2 * 60_000); // 0:59 left: past the usual second warning
+	await page.clock.runFor(100);
+	await expect(digits(page)).toHaveClass(/s-warn\b/);
+	await page.clock.fastForward(30_000); // 0:29 left
+	await page.clock.runFor(100);
+	await expect(digits(page)).toHaveClass(/s-warn2/);
+	await page.clock.fastForward(30_000); // Break loads and starts
+	await page.clock.runFor(100);
+	await expect(page.locator('#session-label')).toHaveText('Break');
+	await page.clock.fastForward(15 * 60_000 + 1_000); // 4:59 left
+	await page.clock.runFor(100);
+	await expect(digits(page)).toHaveClass(/s-warn\b/);
+});
+
+test('the current session\'s warnings are set in the queue window; ones that can\'t be read are outlined, and OK waits', async ({ page }) => {
+	await open(page, '#mins=20');
+	await page.keyboard.press('n');
+	const warn = page.locator('#queue-current-warn');
+	await expect(warn).toHaveValue('');
+	await warn.fill('7 min');
+	await warn.press('Enter');
+	await expect(page.locator('#next-modal')).toHaveClass(/open/);
+	await expect(warn).toHaveClass(/bad/);
+	await warn.fill('7, 0');
+	await warn.press('Enter');
+	await expect(page.locator('#next-modal')).not.toHaveClass(/open/);
+	await page.keyboard.press('Space');
+	await page.clock.fastForward(12 * 60_000 + 1_000); // 7:59 left
+	await page.clock.runFor(100);
+	await expect(digits(page)).toHaveClass(/s-run/);
+	await page.clock.fastForward(60_000); // 6:59 left
+	await page.clock.runFor(100);
+	await expect(digits(page)).toHaveClass(/s-warn\b/);
+	await page.clock.fastForward(6 * 60_000); // 0:59 left; the second is off
+	await page.clock.runFor(100);
+	await expect(digits(page)).toHaveClass(/s-warn\b/);
+	await page.keyboard.press('n');
+	await expect(warn).toHaveValue('7, 0');
+});
+
+test('a remote pad sends warnings with the queue, and shows them in its queue window', async ({ page, context }) => {
+	await open(page, '#mins=20');
+	await menu(page);
+	await page.locator('#btn-remote').click();
+	const code = (await page.locator('#remote-code-display').inputValue()).trim();
+	const pad = await context.newPage();
+	await visit(pad, '/#remote=' + code);
+	await pad.clock.runFor(200);
+	const box = pad.locator('#rc-queue-input');
+	await box.fill('Talk>20!3|Break>5');
+	await box.press('Enter');
+	await page.clock.runFor(200);
+	await pad.clock.runFor(200);
+	await expect(box).toHaveValue('Talk>20!3|Break>5'); // back from the kiosk as it was sent
+	await pad.locator('#rc-queue-open').click();
+	await expect(pad.locator('#queue-list .qr-row').first().locator('.qr-warn')).toHaveValue('3');
+	await expect(pad.locator('#queue-current-warn')).toHaveValue('');
+	await pad.locator('#next-cancel').click();
 });

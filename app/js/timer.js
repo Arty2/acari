@@ -3,7 +3,7 @@
 // pad. Its state is in state.js; the bells are in sound.js; the kiosk's side
 // of the remote control is in remote.js.
 import { $, pad, absSec, fmt, nextUntilMs, copyText, openModal, closeModal, isAnyModalOpen, wireBtn, backdropClose } from './util.js';
-import { toMins, parseLength, queueStr, entryTime, toEntry, queueRows, tickQueueRows } from './queue.js';
+import { toMins, parseLength, parseWarn, warnStr, toWarnPair, queueStr, entryTime, toEntry, queueRows, tickQueueRows } from './queue.js';
 import { openQueueWindow } from './queuewin.js';
 import { getCtx, resumeAudio, playDampBell, playOTBell, playPing, playCallBells } from './sound.js';
 import { S, DEFAULT_MINS, setPrefOwn, savePrefs, hardReset, fromUrl, readOnly, stateFor,
@@ -144,7 +144,7 @@ function renderPresets() {
     const onLoad = e => {
       e.stopPropagation();
       if (p.mins > 0) {
-        activePresetIdx = i; exitUntilMode(); exitWatchMode(); fullReset(p.mins);
+        activePresetIdx = i; S.sessionWarn = null; exitUntilMode(); exitWatchMode(); fullReset(p.mins);
         if (p.label) { S.customLabel = p.label; applyState(S.uiState); }
         renderPresets();
       } else openPresetModal(i);
@@ -321,6 +321,7 @@ function loadNextTimer(silent) {
   // call startTimer(), which would be a no-op if the old timer still ran.
   S.running = false; S.lastRenderedSec = null;
   exitUntilMode(); const entry = S.nextQueue.shift();
+  S.sessionWarn = entry.warn ?? null; // its own warnings, or the ones set with W
   S.customLabel = entry.label || '';
   if (entry.at) {
     // "[HH:MM]": a countdown to that time of day, which runs from the start.
@@ -342,6 +343,7 @@ function loadPrevTimer() {
   if (!S.prevSessions.length) return false;
   S.preWatchRunning = false;
   const entry = S.prevSessions.at(-1);
+  S.sessionWarn = entry.warn ?? null;
   S.prevSessions = S.prevSessions.slice(0, -1);
   if (!S.untilTarget && currentSession().mins) S.nextQueue = [currentSession(), ...S.nextQueue];
   S.running = false; S.lastRenderedSec = null;
@@ -432,7 +434,7 @@ function loadPresetByDirection(dir) {
   if (!filled.length) return;
   const cur = filled.findIndex(p => p.idx === activePresetIdx);
   const p = filled[(cur + dir + filled.length) % filled.length];
-  activePresetIdx = p.idx; exitUntilMode(); exitWatchMode(); fullReset(p.mins);
+  activePresetIdx = p.idx; S.sessionWarn = null; exitUntilMode(); exitWatchMode(); fullReset(p.mins);
   if (p.label) { S.customLabel = p.label; applyState(S.uiState); }
   renderPresets(); showHint(p.label || p.mins+' min');
 }
@@ -510,9 +512,9 @@ function shareTimer() {
 const curLenStr = () => S.untilTarget ? `[${S.untilLabel.replace(/^\u25B6\s*/, '')}]` : String(toMins(S.totalSecs / 60) || '');
 const openNextModal = () => {
   if (readOnly()) return;
-  openQueueWindow({label: S.customLabel, len: curLenStr()}, S.nextQueue, ({label, len, queue}) => {
+  openQueueWindow({label: S.customLabel, len: curLenStr(), warn: warnStr(S.sessionWarn, ', ')}, S.nextQueue, ({label, len, warn, queue}) => {
     // Only what was edited: the timer may have moved on while it was open.
-    setCurrent(label, len);
+    setCurrent(label, len, warn);
     if (queue) S.nextQueue = queue;
     // Only an edited field becomes the user's own: a share link's name and
     // queue, left alone, aren't saved over the ones stored on this device.
@@ -522,12 +524,14 @@ const openNextModal = () => {
     showHint(S.customLabel || (S.nextQueue.length ? `next: ${S.nextQueue.map(e=>e.label||entryTime(e)).join(', ')}` : 'queue set'));
   });
 };
-// The current session's name, and its length if one was given (null: as it
-// is). A time of day starts a countdown to it; minutes set the length, and a
-// running count carries on from the new one; an empty box ends a countdown to
-// a time, back to the length it had before.
-function setCurrent(label, len) {
+// The current session's name, its length and its own warnings, each null
+// for "as it is". A time of day starts a countdown to it; minutes set the
+// length, and a running count carries on from the new one; an empty box
+// ends a countdown to a time, back to the length it had before. Warnings
+// that can't be read change nothing; none written: the ones set with W.
+function setCurrent(label, len, warn = null) {
   if (typeof label === 'string') S.customLabel = label.slice(0, 32); // null: as it is
+  if (typeof warn === 'string') { const w = parseWarn(warn); if (w !== undefined) S.sessionWarn = w; }
   if (len === null || len === undefined) return;
   const L = String(len).trim() ? parseLength(String(len)) : null;
   if (L?.at) {
@@ -866,13 +870,14 @@ $('blackout').addEventListener('dblclick', () => readOnly() ? toggleFullscreen()
 export const canUpdate = () => !isStarted() && !S.watchMode && !S.kioskMode && !S.blackout && S.role === 'solo'
   && !isAnyModalOpen() && !isManualOpen() && !editingLabel && !keyBuf && !toolbar.classList.contains('visible');
 // What a reload would otherwise lose, kept for the reloaded page in this tab:
-// the length on screen (not saved anywhere), and the name, queue, theme and
-// sound as they are (a link's own, in the address, would come back instead).
+// the length on screen and its own warnings (not saved anywhere), and the
+// name, queue, theme and sound as they are (a link's own, in the address,
+// would come back instead).
 const RESUME_KEY = 'tick_resume';
 export function beforeUpdate() {
   try {
     sessionStorage.setItem(RESUME_KEY, JSON.stringify({
-      mins: toMins(S.totalSecs / 60), label: S.customLabel, queue: S.nextQueue, sound: S.soundMode,
+      mins: toMins(S.totalSecs / 60), label: S.customLabel, warn: S.sessionWarn, queue: S.nextQueue, sound: S.soundMode,
       theme: isLight() ? 'light' : 'dark', fromUrl: {...fromUrl},
     }));
   } catch {}
@@ -883,6 +888,7 @@ function resumeAfterUpdate() {
   if (!r || typeof r !== 'object') return;
   const mins = toMins(r.mins); if (mins) S.totalSecs = S.remaining = S.resumeVal = mins * 60;
   if (typeof r.label === 'string') S.customLabel = r.label.slice(0, 32);
+  S.sessionWarn = toWarnPair(r.warn);
   if (Array.isArray(r.queue)) S.nextQueue = r.queue.map(toEntry).filter(Boolean);
   if (r.sound === 0 || r.sound === 1) S.soundMode = r.sound;
   if (r.theme === 'light' || r.theme === 'dark') document.body.classList.toggle('light', r.theme === 'light');

@@ -3,7 +3,7 @@
 // settings in the link and the ones saved in the browser, which set it up.
 // Functions here only read the state; what changes it is in timer.js.
 import { params, PREFS_KEY, loadPrefs, absSec } from './util.js';
-import { toMins, parseQueue, toEntry } from './queue.js';
+import { toMins, parseQueue, toEntry, warnPoints } from './queue.js';
 
 // ── Settings in the link ──────────────────────────────
 export const DEFAULT_MINS = toMins(params.get('mins')) || 10;
@@ -12,10 +12,6 @@ const URL_NEXT_ITEMS      = parseQueue(params.get('next') ?? '');
 export const URL_THEME    = params.get('theme') ?? '';
 const URL_SOUND           = params.has('sound') ? +params.get('sound') : -1;
 
-// warnSecs1 null = automatic: AUTO_WARN_SHORT before the end, or AUTO_WARN_LONG
-// for a session longer than LONG_SESSION — two minutes' notice is too little
-// to wrap up a 45-minute talk. A number set in the warn window replaces it.
-const AUTO_WARN_SHORT = 120, AUTO_WARN_LONG = 300, LONG_SESSION = 10 * 60;
 const DEFAULT_PRESETS = [
   {label:'5 min',mins:5},{label:'10 min',mins:10},{label:'25 min',mins:25},
   {label:'',mins:0},{label:'',mins:0},
@@ -39,7 +35,10 @@ export const S = {
   // A countdown to a time of day: its target (ms), its label, and its length
   // when it was set (the time to it then).
   untilTarget: null, untilLabel: '', untilLenSecs: 0,
-  warnSecs1: null, warnSecs2: 60,
+  // The warnings set with W, for every session: warnSecs1 null is automatic
+  // (see warnPoints in queue.js). sessionWarn: the current session's own,
+  // from the queue, [first, second] with null for "as set with W"; or null.
+  warnSecs1: null, warnSecs2: 60, sessionWarn: null,
   // The bell at the end: on (1) or off (0); bellRecord is set once it rang.
   soundMode: 0, bellRecord: null,
   customLabel: URL_LABEL,
@@ -68,8 +67,12 @@ export const readOnly = () => S.role === 'mirror';
 // The length of the countdown under way: totalSecs, or for a target time the
 // time to it when it was set.
 export const sessionLen = () => S.untilTarget ? S.untilLenSecs : S.totalSecs;
-export const firstWarnSecs = () => S.warnSecs1 ?? (sessionLen() > LONG_SESSION ? AUTO_WARN_LONG : AUTO_WARN_SHORT);
-export const stateFor = rem => rem < 0 ? 'ot' : (S.warnSecs2 > 0 && rem <= S.warnSecs2) ? 'warn2' : (firstWarnSecs() > 0 && rem <= firstWarnSecs()) ? 'warn' : 'run';
+// The warning points in effect: [first, second], in seconds before the end.
+export const warnings = () => warnPoints(S.sessionWarn, [S.warnSecs1, S.warnSecs2], sessionLen());
+export const stateFor = rem => {
+  const [w1, w2] = warnings();
+  return rem < 0 ? 'ot' : (w2 > 0 && rem <= w2) ? 'warn2' : (w1 > 0 && rem <= w1) ? 'warn' : 'run';
+};
 // The count, worked out from the clock rather than kept by the frames.
 export const liveRemaining = () => !S.running ? S.remaining
   : S.untilTarget ? Math.round((S.untilTarget - Date.now())/1000) : S.resumeVal - (absSec() - S.resumeAbsSec);
@@ -77,7 +80,7 @@ export const liveRemaining = () => !S.running ? S.remaining
 export const isFull = () => !S.running && !S.untilTarget && S.remaining === S.totalSecs;
 // Started: a session is under way (running, paused, or counting to a time).
 export const isStarted = () => S.running || S.T0_ABSSEC !== null || !!S.untilTarget;
-export const currentSession = () => ({label: S.customLabel, mins: toMins(S.totalSecs / 60)});
+export const currentSession = () => ({label: S.customLabel, mins: toMins(S.totalSecs / 60), ...(S.sessionWarn ? {warn: S.sessionWarn} : {})});
 export const isLight = () => document.body.classList.contains('light');
 
 // ── Prefs ─────────────────────────────────────────────

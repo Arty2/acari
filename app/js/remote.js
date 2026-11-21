@@ -10,11 +10,11 @@
 //                 holds the timer, and the host itself when none does
 import { $, absSec, codeParam, makeCode, remoteUrl, kioskUrl, go, copyText, loadPrefs,
   openModal, closeModal, wireBtn, backdropClose, CODE_RE } from './util.js';
-import { toMins, parseQueue, toEntry } from './queue.js';
+import { toMins, parseQueue, toEntry, toWarnPair } from './queue.js';
 import { bcTransport, peerTransport, clientLink, HEARTBEAT_MS, LOST_MS } from './transport.js';
 import { qrSvg } from './qr.js';
 import { playOTBell, playCallBells } from './sound.js';
-import { S, URL_THEME, fromUrl, setPrefOwn, savePrefs, readOnly, firstWarnSecs, stateFor,
+import { S, URL_THEME, fromUrl, setPrefOwn, savePrefs, readOnly, warnings, stateFor,
   liveRemaining, isFull, isStarted, isLight } from './state.js';
 
 const T = {};
@@ -39,7 +39,8 @@ function stateSnap() {
   return { type:'state', hid: HID, since: hostSince, uiState: S.uiState, remaining: liveRemaining(), totalSecs: S.totalSecs,
     customLabel: S.customLabel, running: S.running, nextQueue: S.nextQueue.slice(),
     untilTarget: S.untilTarget, untilLabel: S.untilLabel, untilLen: S.untilLenSecs, fresh: awaitingRestore, prevCount: S.prevSessions.length,
-    warn1: firstWarnSecs(), warn2: S.warnSecs2, black: S.blackout, watch: S.watchMode, msg: opMsgText,
+    warn1: warnings()[0], warn2: warnings()[1], sessionWarn: S.sessionWarn, warnBase: [S.warnSecs1, S.warnSecs2],
+    black: S.blackout, watch: S.watchMode, msg: opMsgText,
     theme: isLight() ? 'light' : 'dark',
     started: isStarted(), full: isFull(), remotes: countRole('pad'), kiosks: 1 + countRole('mirror'),
     elapsed: S.T0_ABSSEC === null ? null : absSec() - S.T0_ABSSEC };
@@ -213,6 +214,8 @@ function applySync(snap) {
   // is out of reach, so its copy may be one another pad has since hidden.
   if (Array.isArray(snap.nextQueue)) S.nextQueue = snap.nextQueue.map(toEntry).filter(Boolean);
   if (typeof snap.customLabel === 'string') S.customLabel = snap.customLabel.slice(0, 32);
+  // The session's own warnings, before the count below is coloured by them.
+  if ('sessionWarn' in snap) S.sessionWarn = toWarnPair(snap.sessionWarn);
   // A cover put on from this kiosk's menu stays this kiosk's (menu above it)
   // when a sync only carries it over unchanged.
   if (typeof snap.black === 'boolean') T.setBlackout(snap.black, snap.black === S.blackout && document.body.classList.contains('black-local'));
@@ -244,12 +247,13 @@ function execRemoteCmd(cmd) {
   if (cmd === 'black') { T.setBlackout(!S.blackout); return; }
   if (cmd === 'watch') { T.toggleWatchMode(); return; }
   if (cmd === 'theme') { T.toggleTheme(); return; }
-  // The current session, from a pad's queue window: {label, len}, len null
-  // for "as it is". Checked like any other input from a pad.
+  // The current session, from a pad's queue window: {label, len, warn}, len
+  // and warn null for "as they are". Checked like any other input from a pad.
   if (cmd.startsWith('setCurrent:')) {
     let c = null; try { c = JSON.parse(cmd.slice(11)); } catch {}
     if (!c || typeof c !== 'object') return;
-    T.setCurrent(typeof c.label === 'string' ? c.label : null, typeof c.len === 'string' ? c.len.slice(0, 12) : null);
+    const str = (v, n) => typeof v === 'string' ? v.slice(0, n) : null;
+    T.setCurrent(str(c.label, 32), str(c.len, 12), str(c.warn, 16));
     // Only a name the pad changed becomes the device's own: a link's, left
     // alone, isn't saved over the stored one.
     if (typeof c.label === 'string') setPrefOwn('customLabel');
@@ -285,7 +289,9 @@ const FIRST_WAIT_MS = 600; // long enough for a kiosk in this browser to answer
 function startMirror(code, peerTaken) {
   stopHosting(); leaveMirror(true);
   S.role = 'mirror'; rcHostCode = code;
-  ownWarn ??= [S.warnSecs1, S.warnSecs2];
+  // It warns when the host does (adoptSnap); its own, kept, come back if it stops following.
+  ownWarn ??= [S.warnSecs1, S.warnSecs2, S.sessionWarn];
+  S.sessionWarn = null;
   document.body.classList.add('mirror');
   $('kiosk-tag').textContent = 'read only';
   closeModal('remote-modal'); T.hideToolbar();
@@ -335,7 +341,7 @@ export function leaveMirror(keep) {
   rcHostCode = ''; showOpMsg('');
   document.body.classList.toggle('light', (URL_THEME || loadPrefs().theme) === 'light'); // its own theme again
   T.setBlackout(false); // after the theme, so the menu's button names its own colour
-  if (ownWarn) { [S.warnSecs1, S.warnSecs2] = ownWarn; ownWarn = null; }
+  if (ownWarn) { [S.warnSecs1, S.warnSecs2, S.sessionWarn] = ownWarn; ownWarn = null; }
   history.replaceState(null, '', location.pathname);
   T.exitKiosk(); T.applyState(S.uiState); renderRemoteStatus();
 }

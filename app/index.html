@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="version" content="0.4.5">
+<meta name="version" content="0.5.0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
 <meta name="theme-color" content="#0a0a0a">
 <meta name="mobile-web-app-capable" content="yes">
@@ -94,12 +94,13 @@
     <div class="modal-title">Queue</div>
     <div>
       <label class="qw-head" for="queue-current-label">Current session</label>
-      <!-- Its name, and its length: minutes, or HH:MM to count down to a time
-           of day. Laid out as a queue row, so its fields line up with the
-           ones below. -->
+      <!-- Its name; its length: minutes, or HH:MM to count down to a time
+           of day; and its own warnings. Laid out as a queue row, so its
+           fields line up with the ones below. -->
       <div class="qr-row qw-current">
         <input type="text" id="queue-current-label" class="modal-input qw-name" placeholder="Name" maxlength="32" aria-label="Current session's name">
         <input type="text" id="queue-current-len" class="modal-input qw-len" placeholder="min" autocomplete="off" spellcheck="false" title="Minutes, or HH:MM for a time of day" aria-label="Current session's length">
+        <input type="text" id="queue-current-warn" class="modal-input qw-warn" placeholder="warn" autocomplete="off" spellcheck="false" aria-label="Current session's warnings">
       </div>
     </div>
     <div class="qw-next">
@@ -203,6 +204,7 @@
       <li>At the <strong>first warning</strong>, the numbers turn orange. It comes 2 minutes before the end. For a session longer than 10 minutes, it comes 5 minutes before the end. A number typed in its box is used instead. An empty box goes back to 2 or 5 minutes.</li>
       <li>At the <strong>second warning</strong>, the numbers also flash. At first this is 60 seconds (1 minute) before the end.</li>
       <li>A warning set to 0 is turned off. The settings are saved.</li>
+      <li>A session in the queue can have warnings of its own, in the <strong>warn</strong> box of the queue window. <code>5, 1</code> warns 5 minutes and 1 minute before the end. <code>0:30</code> is 30 seconds. One number sets the first warning only; <code>, 1</code> sets the second only. A session with an empty box warns as <kbd>W</kbd> sets.</li>
     </ul>
     <h2>Kiosk mode</h2>
     <ul>
@@ -220,13 +222,13 @@
     <ul>
       <li>The queue is a list of sessions. They run one after another. When a session ends, the next one starts by itself. <kbd>Ctrl+Enter</kbd> loads it sooner.</li>
       <li>The <strong>queue</strong> button, the list under the timer, or <kbd>N</kbd> opens the queue window.</li>
-      <li>The first row of the window is the <strong>current session</strong>: the one on the screen. It has a name and a length.</li>
-      <li>Under it are the <strong>next sessions</strong>. Each one has a name and a length. A length is a number of minutes, such as <code>25</code>. It can also be a time of day, such as <code>14:30</code>. Then the session counts down to that time.</li>
+      <li>The first row of the window is the <strong>current session</strong>: the one on the screen. It has a name, a length and its own warnings.</li>
+      <li>Under it are the <strong>next sessions</strong>. Each one has a name, a length and its own warnings. See <strong>Warnings</strong>. A length is a number of minutes, such as <code>25</code>. It can also be a time of day, such as <code>14:30</code>. Then the session counts down to that time.</li>
       <li>The last row is empty. Typing into it adds a session, and a new empty row appears. A name with no length gets 10 minutes.</li>
       <li><strong>&#xD7;</strong> removes a session. Dragging a row moves it. On a touch screen, the row is dragged by its handle. <strong>OK</strong> saves the changes.</li>
-      <li>A length that cannot be read is outlined in red. The window stays open until it is fixed.</li>
+      <li>A length or warnings that cannot be read are outlined in red. The window stays open until they are fixed.</li>
       <li>The list under the timer shows the next three sessions. <strong>&#x2026;</strong> means that there are more. Each row shows a name, a triangle and a length. A session that counts down to a time of day shows a triangle with a bar, the time left, and the time in brackets.</li>
-      <li>A queue can also be written as text, for example in a link or in the remote's queue box. Sessions are separated by <code>|</code>, and a time of day goes in brackets: <code>Talk&gt;25|Break&gt;5|Panel&gt;[14:30]</code>. A <code>|</code> in a name is written <code>\|</code>.</li>
+      <li>A queue can also be written as text, for example in a link or in the remote's queue box. Sessions are separated by <code>|</code>, and a time of day goes in brackets: <code>Talk&gt;25|Break&gt;5|Panel&gt;[14:30]</code>. A session's own warnings follow a <code>!</code>: <code>Talk&gt;45!5,1</code>. A <code>|</code> in a name is written <code>\|</code>.</li>
     </ul>
     <h2>Target time</h2>
     <ul>
@@ -302,7 +304,7 @@
         <tr style="border-bottom:1px solid rgba(128,128,128,0.15)">
           <td style="padding:0.35rem 0.5rem 0.35rem 0;white-space:nowrap"><code>next</code></td>
           <td style="padding:0.35rem 0.5rem;white-space:nowrap"><code>Title&gt;25|10</code></td>
-          <td style="padding:0.35rem 0 0.35rem 0.5rem">The queue. Sessions are separated by <code>|</code>. Each one is a name and minutes (<code>Talk&gt;25</code>), minutes alone (<code>25</code>), or a name and a time of day in brackets (<code>Panel&gt;[14:30]</code>). For example: <code>Keynote&gt;40|Break&gt;5|Lunch&gt;[12:30]</code>. A <code>|</code> in a name is written <code>\|</code>.</td>
+          <td style="padding:0.35rem 0 0.35rem 0.5rem">The queue. Sessions are separated by <code>|</code>. Each one is a name and minutes (<code>Talk&gt;25</code>), minutes alone (<code>25</code>), or a name and a time of day in brackets (<code>Panel&gt;[14:30]</code>), and its own warnings after a <code>!</code> (<code>Talk&gt;45!5,1</code>). For example: <code>Keynote&gt;40|Break&gt;5|Lunch&gt;[12:30]</code>. A <code>|</code> in a name is written <code>\|</code>.</td>
         </tr>
         <tr style="border-bottom:1px solid rgba(128,128,128,0.15)">
           <td style="padding:0.35rem 0.5rem 0.35rem 0;white-space:nowrap"><code>theme</code></td>

@@ -11,8 +11,11 @@
 // — a link, the pad's queue box — "5:00" is five minutes and a time of day
 // is "[14:30]"; the window writes and reads that form at its edges.) So the
 // target time is just the current session's length written as a time.
+//
+// Every session, the current one too, has a box for its own warnings: "5, 1"
+// warns 5 and 1 minutes before the end. Empty, it warns as set with W.
 import { $, openModal, closeModal, wireBtn, backdropClose } from './util.js';
-import { parseLength } from './queue.js';
+import { parseLength, parseWarn, warnStr } from './queue.js';
 
 // A length as the window shows it, and back to the queue's form.
 const shown = e => e.raw ?? (e.at ? e.at : e.mins ? String(e.mins) : '');
@@ -28,7 +31,7 @@ const toQueueForm = v => { const L = readLength(v); return L?.at ? `[${L.at}]` :
 let rows = [];          // the queue as edited, rebuilt from the fields as needed
 let dragSrc = null;
 let startLen = '';      // the current session's length as the window opened
-let startLabel = '', startQueue = ''; // and its name and the queue, to tell what was edited
+let startLabel = '', startWarn = '', startQueue = ''; // and the rest, to tell what was edited
 let onDone = null;
 
 const lengthInput = (cls, value) => {
@@ -38,6 +41,16 @@ const lengthInput = (cls, value) => {
   inp.autocomplete = 'off'; inp.spellcheck = false; inp.value = value;
   return inp;
 };
+const WARN_TITLE = 'Warnings, in minutes before the end: first, second (5, 1). 0 turns one off. Empty: as set with W';
+const warnInput = value => {
+  const inp = document.createElement('input');
+  inp.type = 'text'; inp.className = 'modal-input qr-warn';
+  inp.placeholder = 'warn'; inp.title = WARN_TITLE; inp.setAttribute('aria-label', 'Warnings');
+  inp.autocomplete = 'off'; inp.spellcheck = false; inp.value = value;
+  return inp;
+};
+// Unreadable: kept as typed, as a length is.
+const warnShown = e => e.rawWarn ?? warnStr(e.warn, ', ');
 
 function buildRow(entry, idx, ghost = false) {
   const row = document.createElement('div');
@@ -53,20 +66,22 @@ function buildRow(entry, idx, ghost = false) {
 
   const minsInp = lengthInput('', shown(entry));
   minsInp.setAttribute('aria-label', 'Length');
+  const warnInp = warnInput(warnShown(entry));
 
   // The empty row has no × until it is a session. (The handle and the × sit
   // outside the fields, in the window's side padding.)
   const del = document.createElement('button');
   del.className = 'qr-del'; del.textContent = '×'; del.setAttribute('aria-label', 'Remove');
   if (ghost) {
+    const fields = [labelInp, minsInp, warnInp];
     const wake = () => {
-      if (!labelInp.value.trim() && !minsInp.value.trim()) return;
+      if (fields.every(f => !f.value.trim())) return;
       row.classList.remove('qr-ghost'); row.draggable = true;
       row.append(del);
-      labelInp.removeEventListener('input', wake); minsInp.removeEventListener('input', wake);
+      for (const f of fields) f.removeEventListener('input', wake);
       $('queue-list').append(buildRow({label: ''}, idx + 1, true));
     };
-    labelInp.addEventListener('input', wake); minsInp.addEventListener('input', wake);
+    for (const f of fields) f.addEventListener('input', wake);
   }
   del.addEventListener('click', e => {
     e.stopPropagation();
@@ -136,7 +151,7 @@ function buildRow(entry, idx, ghost = false) {
     if (target) move(+target.dataset.idx); else { dragSrc = null; rebuild(); }
   });
 
-  row.append(handle, labelInp, minsInp);
+  row.append(handle, labelInp, minsInp, warnInp);
   if (!ghost) row.append(del);
   return row;
 }
@@ -147,35 +162,43 @@ function rebuild() {
 
 // The sessions as typed, one per row (not the empty one at the end), so a
 // row's place here is its place on screen: × and dragging go by it. A row
-// emptied of both name and length stays as {empty}, to keep the places in
-// step, and is dropped only on OK. A name with no length gets 10 minutes.
+// emptied of everything stays as {empty}, to keep the places in step, and
+// is dropped only on OK. A session with no length gets 10 minutes.
 function collect() {
   return [...$('queue-list').querySelectorAll('.qr-row:not(.qr-ghost)')].map(row => {
     const label = row.querySelector('.qr-label').value.trim().slice(0, 32);
     const v = row.querySelector('.qr-mins').value.trim();
-    if (!label && !v) return {label: '', empty: true};
+    const wv = row.querySelector('.qr-warn').value.trim();
+    if (!label && !v && !wv) return {label: '', empty: true};
     // "14:30" (or "[14:30]") is a time of day, "5" a length in minutes.
-    const len = readLength(v);
+    const len = readLength(v), warn = parseWarn(wv);
     // Unreadable: kept as typed (OK refuses it), so a rebuild after × or a
     // drag doesn't quietly turn it into some number of minutes.
-    return len ? {label, ...len} : v ? {label, raw: v} : {label, mins: 10};
+    const w = warn ? {warn} : warn === undefined ? {rawWarn: wv} : {};
+    return len ? {label, ...len, ...w} : v ? {label, raw: v, ...w} : {label, mins: 10, ...w};
   });
 }
 const sessions = () => collect().filter(e => !e.empty);
 
-// current: {label, len} — len as written ("25" or "[14:30]"). done gets
-// {label, len, queue}: len is null when the length wasn't changed, so a
-// running count isn't restarted by a window opened only to rename it.
+// current: {label, len, warn} — len as written ("25" or "[14:30]"), warn as
+// shown ("5, 1"). done gets {label, len, warn, queue}: each null when it
+// wasn't changed, so a running count isn't restarted by a window opened only
+// to rename it.
 export function openQueueWindow(current, queue, done) {
   onDone = done;
   // fixed: the current session can't be changed from here (a kiosk too old).
-  for (const id of ['queue-current-label', 'queue-current-len']) {
-    $(id).readOnly = !!current.fixed;
-    $(id).title = current.fixed ? 'The kiosk needs updating to change this here' : id === 'queue-current-len' ? 'Minutes, or HH:MM for a time of day' : '';
+  // noWarn: nor the warnings (a kiosk from before 0.5.0 has none).
+  const titles = {'queue-current-len': 'Minutes, or HH:MM for a time of day', 'queue-current-warn': WARN_TITLE};
+  for (const id of ['queue-current-label', 'queue-current-len', 'queue-current-warn']) {
+    const fixed = current.fixed || (id === 'queue-current-warn' && current.noWarn);
+    $(id).readOnly = !!fixed;
+    $(id).title = fixed ? 'The kiosk needs updating to change this here' : titles[id] ?? '';
   }
   $('queue-current-label').value = current.label;
   $('queue-current-len').value = startLen = unbracket(current.len);
   $('queue-current-len').classList.remove('bad');
+  $('queue-current-warn').value = startWarn = current.warn ?? '';
+  $('queue-current-warn').classList.remove('bad');
   // Cut as OK cuts it, so a long name left alone doesn't count as edited.
   startLabel = current.label.trim().slice(0, 32); startQueue = JSON.stringify(queue);
   rows = queue.map(e => ({...e}));
@@ -192,8 +215,8 @@ function commit() {
   // A session's length that can't be read: outlined, and the window stays
   // open, as for the current session's below. (It used to become a number
   // of minutes, whatever it was.)
-  const bad = [...$('queue-list').querySelectorAll('.qr-row:not(.qr-ghost) .qr-mins')]
-    .filter(inp => inp.value.trim() && !readLength(inp.value));
+  const bad = [...$('queue-list').querySelectorAll('.qr-row:not(.qr-ghost) :is(.qr-mins, .qr-warn)')]
+    .filter(inp => inp.value.trim() && !(inp.classList.contains('qr-warn') ? parseWarn(inp.value) : readLength(inp.value)));
   for (const inp of bad) inp.classList.add('bad');
   if (bad.length) { bad[0].focus(); bad[0].select(); return; }
   const lenBox = $('queue-current-len'), len = lenBox.value.trim();
@@ -201,10 +224,13 @@ function commit() {
   // ends a countdown to a time, so a typo must not. Say so, and stay open.
   const lenOut = len === startLen.trim() ? null : len === '' ? '' : toQueueForm(len);
   if (lenOut === '' && len !== '') { lenBox.classList.add('bad'); lenBox.focus(); lenBox.select(); return; }
+  const warnBox = $('queue-current-warn'), warn = warnBox.value.trim();
+  if (parseWarn(warn) === undefined) { warnBox.classList.add('bad'); warnBox.focus(); warnBox.select(); return; }
   const label = $('queue-current-label').value.trim().slice(0, 32), queue = sessions();
   const out = {
     label: label === startLabel ? null : label,
     len: lenOut,
+    warn: warn === startWarn.trim() ? null : warn,
     queue: JSON.stringify(queue) === startQueue ? null : queue,
   };
   close();
@@ -214,7 +240,7 @@ $('queue-current-len').addEventListener('input', () => $('queue-current-len').cl
 
 wireBtn('next-set', commit);
 wireBtn('next-cancel', close);
-for (const id of ['queue-current-label', 'queue-current-len']) {
+for (const id of ['queue-current-label', 'queue-current-len', 'queue-current-warn']) {
   $(id).addEventListener('keydown', e => {
     if (e.key === 'Enter') { e.preventDefault(); commit(); }
   });

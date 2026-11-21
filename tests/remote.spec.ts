@@ -522,6 +522,21 @@ test('with the kiosk lost, time running out hands over to the next session on th
 	await expect(page.locator('#rc-queue-display .rc-q-row')).toHaveCount(0);
 });
 
+test('with the kiosk lost, the next session warns at its own points on the pad, and the kiosk gets them back', async ({ page, context }) => {
+	const kiosk = await padWithFakeKiosk(page, context);
+	await kiosk.send(kioskState({ remaining: 3, nextQueue: [{ label: 'QA', mins: 5, warn: [240, null] }], warnBase: [null, 60], sessionWarn: null }));
+	await page.clock.runFor(8_000); // lost, and past zero: QA, 5:00, warns at 4:00
+	await expect(page.locator('#remote-label-display')).toHaveText('QA');
+	await expect(page.locator('#remote-state-display')).toHaveAttribute('style', /--c-run/);
+	await page.clock.runFor(62_000); // under 4:00 left
+	await expect(page.locator('#remote-state-display')).toHaveAttribute('style', /--c-warn/);
+	await kiosk.clear();
+	await kiosk.send(kioskState({ remaining: 300, warnBase: [null, 60] })); // back
+	await page.clock.runFor(500);
+	const sync = (await kiosk.got()).find((m) => m.type === 'sync') as { snap: { sessionWarn: unknown } } | undefined;
+	expect(sync?.snap.sessionWarn).toEqual([240, null]);
+});
+
 test('when the lost kiosk answers again, the pad sends its timer over, and it wins', async ({ page, context }) => {
 	const kiosk = await padWithFakeKiosk(page, context);
 	await page.clock.runFor(7_000);

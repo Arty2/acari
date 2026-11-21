@@ -3,7 +3,7 @@
 // Loaded by main.js instead of timer.js.
 import { $, pad, fmt, nextUntilMs, codeParam, remoteUrl, kioskUrl, go, copyText, haptic,
   openModal, closeModal, wireBtn, backdropClose, CODE_RE } from './util.js';
-import { parseQueue, parseLength, queueStr, queueRows, toMins } from './queue.js';
+import { parseQueue, parseLength, parseWarn, queueStr, queueRows, toMins, warnStr, warnPoints } from './queue.js';
 import { clientLink, LOST_MS } from './transport.js';
 import { qrSvg } from './qr.js';
 import { openQueueWindow } from './queuewin.js';
@@ -42,6 +42,10 @@ const STATE_COLORS = {
 const ADJ_BTNS = [...document.querySelectorAll('.rc-btn[data-rc^="adj:"]')];
 
 const oldKiosk = snap => !!snap && !('theme' in snap);
+// A kiosk from before 0.5.0 has no warnings of a session's own, and would
+// read "Talk>25!5" as no length at all, dropping the session: it is sent
+// queues without them.
+const noWarnKiosk = snap => !!snap && !('warnBase' in snap);
 function rcApplyState(snap) {
   // Clock mode: the kiosk shows the time of day and nothing of the timer,
   // which runs on behind it; so does the picture of it.
@@ -178,7 +182,8 @@ const rcQueueSend = $('rc-queue-send'), rcQueueInput = $('rc-queue-input');
 let rcQueueDirty = false;
 rcQueueInput.addEventListener('input', () => { rcQueueDirty = true; });
 const sendQueue = () => {
-  haptic(); sendCmd('setQueue:' + rcQueueInput.value.trim());
+  const text = rcQueueInput.value.trim();
+  haptic(); sendCmd('setQueue:' + (noWarnKiosk(model) ? queueStr(parseQueue(text), false) : text));
   rcQueueDirty = false; rcQueueInput.blur();
 };
 rcQueueSend.addEventListener('click', sendQueue);
@@ -191,11 +196,14 @@ $('rc-queue-open').addEventListener('click', () => {
   const len = model.untilTarget ? `[${String(model.untilLabel ?? '').replace(/^\u25B6\s*/, '')}]` : String(toMins(model.totalSecs / 60) || '');
   // A kiosk from before 0.4.2 takes only the queue: the current session's
   // row is shown but can't be changed.
-  openQueueWindow({label: model.customLabel || '', len, fixed: oldKiosk(model)}, model.nextQueue ?? [], ({label, len, queue}) => {
+  const noWarn = noWarnKiosk(model);
+  openQueueWindow({label: model.customLabel || '', len, warn: warnStr(model.sessionWarn, ', '), fixed: oldKiosk(model), noWarn},
+    model.nextQueue ?? [], ({label, len, warn, queue}) => {
     // Only what was edited (the rest is null): the kiosk may have moved on
     // while the window was open, and mustn't be put back as it was.
-    if (label !== null || len !== null) sendCmd('setCurrent:' + JSON.stringify({label, len}));
-    if (queue) { sendCmd('setQueue:' + queueStr(queue)); rcQueueDirty = false; }
+    if (noWarn) warn = null;
+    if (label !== null || len !== null || warn !== null) sendCmd('setCurrent:' + JSON.stringify({label, len, warn}));
+    if (queue) { sendCmd('setQueue:' + queueStr(queue, !noWarn)); rcQueueDirty = false; }
   });
 });
 rcQueueInput.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); sendQueue(); } });
@@ -305,9 +313,15 @@ const localFlags = rem => ({
   started: !!model.running || Number.isFinite(model.elapsed) || !!model.untilTarget,
   full: !model.running && !model.untilTarget && rem === model.totalSecs,
 });
-// The next session taken into the pad's copy, as the kiosk would load it.
+// The next session taken into the pad's copy, as the kiosk would load it,
+// its own warnings with it (only known for a kiosk that sends warnBase).
 const loadLocal = (m, e) => {
   const [h, mm] = (e.at ?? '').split(':').map(Number);
+  if (Array.isArray(m.warnBase)) {
+    const len = e.at ? Math.round((nextUntilMs(h, mm) - Date.now()) / 1000) : e.mins * 60;
+    [m.warn1, m.warn2] = warnPoints(e.warn, m.warnBase, len);
+    m.sessionWarn = e.warn ?? null;
+  }
   return e.at
     ? Object.assign(m, {customLabel: e.label || '', untilTarget: nextUntilMs(h, mm), untilLabel: '▶ ' + e.at, running: true})
     : Object.assign(m, {customLabel: e.label || '', totalSecs: e.mins*60, remaining: e.mins*60, untilTarget: null, untilLabel: ''});
@@ -350,6 +364,13 @@ function localCmd(cmd) {
     } else if (c?.len === '' && m.untilTarget) {
       // An emptied length ends a countdown to a time, as on the kiosk.
       Object.assign(m, {untilTarget: null, untilLabel: '', running: false, remaining: m.totalSecs});
+    }
+    // Its own warnings, and the points they make with the new length.
+    if (Array.isArray(m.warnBase)) {
+      const w = typeof c?.warn === 'string' ? parseWarn(c.warn) : undefined;
+      if (w !== undefined) m.sessionWarn = w;
+      const len = m.untilTarget ? Math.round((m.untilTarget - Date.now()) / 1000) : m.totalSecs;
+      [m.warn1, m.warn2] = warnPoints(m.sessionWarn, m.warnBase, len);
     }
   } else if (cmd === 'black') {
     m.black = !m.black; // takes effect on the kiosk with the sync when it's back
