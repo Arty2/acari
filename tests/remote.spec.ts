@@ -954,6 +954,25 @@ test('a theme only previewed in the Share window is not sent to the other screen
 	expect(await mirror.evaluate(() => document.body.classList.contains('light'))).toBe(true);
 });
 
+test('the window titles say Timer or Remote, and the time, Paused, or overtime with a plus', async ({ page, context }) => {
+	const code = await hostWithRemote(page, '#mins=20');
+	await expect(page).toHaveTitle('Paused · Timer · Acari');
+	const pad = await padFor(context, code);
+	await together(pad, 600);
+	await expect(pad).toHaveTitle('Paused · Remote · Acari');
+	await pad.locator('#rc-toggle').click();
+	await together(page, 2_000);
+	await together(pad, 600);
+	await expect(page).toHaveTitle(/^19:5\d · Timer · Acari$/);
+	await expect(pad).toHaveTitle(/^19:5\d · Remote · Acari$/);
+	await page.clock.fastForward(21 * 60_000); // past the end
+	await pad.clock.fastForward(21 * 60_000);
+	await together(page, 2_500);
+	await together(pad, 600);
+	await expect(page).toHaveTitle(/^\+\d\d:\d\d · Timer · Acari$/);
+	await expect(pad).toHaveTitle(/^\+\d\d:\d\d · Remote · Acari$/);
+});
+
 test('the menu button says whether a session is waiting or connected', async ({ page, context }) => {
 	await open(page, '#mins=20');
 	await menu(page);

@@ -35,6 +35,15 @@ export const copyText = text => (navigator.clipboard?.writeText(text) ?? Promise
   const inp = Object.assign(document.createElement('input'), {value: text});
   document.body.append(inp); inp.select(); document.execCommand('copy'); inp.remove();
 });
+// The window's title says which part this is (Timer or Remote) and how the
+// timer stands, so a tab or a window in the taskbar can be told apart and
+// read at a glance: "24:58 · Timer · Acari", "Paused · Remote · Acari",
+// "+01:23 · Timer · Acari" in overtime. state '' leaves the time out.
+export const setTitle = (state, part) => {
+  const t = [state, part, 'Acari'].filter(Boolean).join(' · ');
+  if (document.title !== t) document.title = t;
+};
+export const titleState = (running, secs) => running ? fmt(secs) : 'Paused';
 export const haptic = () => { try { navigator.vibrate?.(50); } catch {} };
 
 // ── Saved settings ────────────────────────────────────

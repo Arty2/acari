@@ -2,7 +2,7 @@
 // timer, sends it commands, and keeps the timer going if the kiosk is lost.
 // Loaded by main.js instead of timer.js.
 import { $, pad, fmt, nextUntilMs, codeParam, remoteUrl, kioskUrl, go, copyText, haptic,
-  openModal, closeModal, wireBtn, backdropClose, flashScreen, CODE_RE } from './util.js';
+  openModal, closeModal, wireBtn, backdropClose, flashScreen, setTitle, titleState, CODE_RE } from './util.js';
 import { parseQueue, parseLength, parseWarn, queueStr, queueRows, toMins, warnStr, warnPoints,
   scheduleEnd, driftOf, driftParts, driftClass } from './queue.js';
 import { clientLink, LOST_MS } from './transport.js';
@@ -20,6 +20,7 @@ export const canUpdate = () => !CODE && !document.querySelector('.modal-overlay.
 const CODE = codeParam('remote');
 
 $('remote-pad').classList.add('open');
+setTitle('', 'Remote'); // the timer's state once the kiosk has said it
 $('app').style.display = 'none';
 $('toolbar').style.display = 'none';
 // The kiosk's top line, elapsed time left and clock right, reused as is:
@@ -512,6 +513,7 @@ function rcRender() {
     model = loadLocal({...model, nextQueue: rest}, e);
     modelAt = Date.now(); rem = modelRemaining();
   }
+  setTitle(titleState(model.running, rem), 'Remote');
   rcApplyState({...model, remaining: rem, ...(lost ? {uiState: localUi(rem), ...localFlags(rem)} : {})});
   // How far the schedule runs late or early, by the kiosk's plan (a kiosk
   // from before 0.5.0 sends none); only for a queue, as on the kiosk.

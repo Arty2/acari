@@ -2,7 +2,8 @@
 // input that drives them. Loaded by main.js on every page that isn't a remote
 // pad. Its state is in state.js; the bells are in sound.js; the kiosk's side
 // of the remote control is in remote.js.
-import { $, pad, absSec, fmt, nextUntilMs, copyText, openModal, closeModal, isAnyModalOpen, wireBtn, backdropClose } from './util.js';
+import { $, pad, absSec, fmt, nextUntilMs, copyText, openModal, closeModal, isAnyModalOpen, wireBtn, backdropClose,
+  setTitle, titleState } from './util.js';
 import { toMins, parseLength, parseWarn, warnStr, toWarnPair, queueStr, entryTime, toEntry, queueRows, tickQueueRows,
   driftText, driftClass } from './queue.js';
 import { openQueueWindow } from './queuewin.js';
@@ -553,7 +554,7 @@ function shareLink(url) {
   const copy = () => copyText(url).then(() => showHint('link copied'));
   if (!navigator.share) return copy();
   // Closing the sheet without choosing (AbortError) is an answer, not a failure.
-  navigator.share({title: document.title, url}).catch(e => { if (e?.name !== 'AbortError') copy(); });
+  navigator.share({title: 'Acari', url}).catch(e => { if (e?.name !== 'AbortError') copy(); });
 }
 
 // ── Modals ────────────────────────────────────────────
@@ -983,6 +984,7 @@ function installApp() {
 const _origRenderDigits = renderDigits;
 renderDigits = rem => {
   _origRenderDigits(rem);
+  setTitle(titleState(S.running, rem), 'Timer');
   if (!renderDigits._throttle) {
     renderDigits._throttle = setTimeout(() => { renderDigits._throttle = null; broadcastChanges(); }, 500);
   }

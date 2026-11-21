@@ -63,6 +63,7 @@ Open [acari.vercel.app](https://acari.vercel.app) in a browser. Nothing else is 
 - The top right shows the time of day.
 - The **?** button (bottom left) opens the manual.
 - The **⋮** button (bottom right) opens the menu.
+- The browser tab's title shows the time left, then **Timer** or **Remote**, then **Acari**: for example `24:58 · Timer · Acari`. It shows **Paused** while the timer is not running, and a `+` in overtime, as in `+01:23 · Remote · Acari`. So a tab or a window in the taskbar can be found and read at a glance.
 
 ---
 
