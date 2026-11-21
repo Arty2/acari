@@ -8,10 +8,10 @@
 //   #remote=CODE  opens a remote pad (main.js loads pad.js instead of timer.js)
 //   #kiosk=CODE   opens a kiosk for that code: read-only while another kiosk
 //                 holds the timer, and the host itself when none does
-import { $, absSec, codeParam, makeCode, remoteUrl, kioskUrl, go, copyText, loadPrefs,
+import { $, absSec, codeParam, makeCode, remoteUrl, kioskUrl, go, copyText, loadPrefs, flashScreen,
   openModal, closeModal, wireBtn, backdropClose, CODE_RE } from './util.js';
 import { toMins, parseQueue, toEntry, toWarnPair } from './queue.js';
-import { bcTransport, peerTransport, clientLink, HEARTBEAT_MS, LOST_MS } from './transport.js';
+import { bcTransport, peerTransport, clientLink, peerAddr, deviceName, HEARTBEAT_MS, LOST_MS } from './transport.js';
 import { qrSvg } from './qr.js';
 import { playOTBell, playCallBells } from './sound.js';
 import { S, URL_THEME, fromUrl, setPrefOwn, savePrefs, readOnly, warnings, stateFor,
@@ -30,9 +30,51 @@ let awaitingRestore = false;
 let rcGeneration = 0, rcHeartbeat = null;
 // Who is there: every pad and read-only kiosk says hello with an id, and then
 // that it is alive. Silence for LOST_MS takes it off the list.
-const clients = new Map(); // id → {role, seen}
+// Each also says what device it is, and the kiosk notes how it reached it
+// (this browser, or WebRTC and from where), for a pad's list of who is there.
+const clients = new Map(); // id → {role, seen, dev, via, addr, net, conn}
 const countRole = r => [...clients.values()].filter(c => c.role === r).length;
+// Devices that were here and have gone, for the pads' list: the last
+// GONE_MAX, each for GONE_MS, or until it comes back. Kept in memory only,
+// for this session; nothing is written down.
+const GONE_MAX = 8, GONE_MS = 10 * 60_000;
+const gone = new Map(); // id → {role, dev, via, addr, net, at}
+function forget(cid) {
+  const c = clients.get(cid);
+  if (!c) return false;
+  clients.delete(cid);
+  gone.delete(cid); gone.set(cid, {role: c.role, dev: c.dev, via: c.via, addr: c.addr, net: c.net, at: Date.now()});
+  while (gone.size > GONE_MAX) gone.delete(gone.keys().next().value);
+  return true;
+}
+// A device back under a new id (its page was reloaded) replaces its old
+// entry, where its address says it is the same one.
+function dropGhosts(c) {
+  if (!c.addr) return;
+  for (const [id, g] of gone) if (g.role === c.role && g.dev === c.dev && g.addr === c.addr) gone.delete(id);
+}
 let everRemote = false;
+
+// ── The lock ──────────────────────────────────────────────────────
+// While a remote pad drives this kiosk, the kiosk itself takes no input: a
+// presenter brushing the screen or a stray key mustn't move the timer the
+// operator is running. It locks when a remote connects to a kiosk that had
+// none, and unlocks when none has been there for UNLOCK_AFTER_MS, when the
+// session ends, or by hand: five taps, clicks or presses of Escape in a row,
+// for a kiosk whose remote is gone and won't come back.
+const UNLOCK_AFTER_MS = 3 * 60_000;
+let padsGoneAt = 0;
+function setLocked(on) {
+  if (S.locked === on) return;
+  S.locked = on;
+  T.hideToolbar(); T.applyState(S.uiState);
+}
+export const unlockKiosk = () => setLocked(false);
+function checkLock() {
+  if (countRole('pad')) { padsGoneAt = 0; return; }
+  padsGoneAt ||= Date.now();
+  if (S.locked && Date.now() - padsGoneAt >= UNLOCK_AFTER_MS) setLocked(false);
+}
 
 // ── State snapshot sent host→clients ──────────────────────────────
 function stateSnap() {
@@ -46,8 +88,13 @@ function stateSnap() {
     elapsed: S.T0_ABSSEC === null ? null : absSec() - S.T0_ABSSEC, planEnd: S.planEnd,
     // planEnd is a time by this device's clock, which another device's may
     // not match: it makes the plan again by its own, from this.
-    drift: drift() };
+    drift: drift(), who: whoList() };
 }
+// Who is there, for a pad's list: this kiosk first, then the others.
+const MY_DEV = deviceName();
+const whoList = () => [{id: 'host', role: 'host', dev: MY_DEV},
+  ...[...clients].map(([id, c]) => ({id, role: c.role, dev: c.dev, via: c.via, addr: c.addr, net: c.net})),
+  ...[...gone].map(([id, g]) => ({id, role: g.role, dev: g.dev, via: g.via, addr: g.addr, net: g.net, gone: true}))];
 export function broadcastState() { remoteTransport?.send(stateSnap()); }
 
 // ── The remote window ─────────────────────────────────────────────
@@ -90,7 +137,7 @@ function startHosting(fresh) {
 
   // BroadcastChannel — assigned at once, so a hello is answered.
   const bc = bcTransport(code);
-  bc.onmessage = handleHostMessage;
+  bc.onmessage = msg => handleHostMessage(msg, null);
   remoteTransport = { send(m){bc.send(m);}, close(){bc.close();} };
   // Announce, for clients already waiting on this code, and keep a
   // heartbeat: a client that hears nothing for a while says the kiosk is
@@ -105,7 +152,7 @@ function startHosting(fresh) {
       // Stopped (or restarted) while PeerJS was loading: this peer belongs
       // to a code nobody is using any more.
       if (gen !== rcGeneration) { t.close(); return; }
-      t.onmessage = handleHostMessage;
+      t.onmessage = (msg, conn) => handleHostMessage(msg, conn);
       remoteTransport = {
         send(m) { bc.send(m); t.send(m); },
         close() { bc.close(); t.close(); },
@@ -121,18 +168,22 @@ function startHosting(fresh) {
 }
 
 let lastBeatAt = 0;
-function heartbeat() { lastBeatAt = Date.now(); pruneClients(); broadcastState(); }
+function heartbeat() { lastBeatAt = Date.now(); pruneClients(); checkLock(); broadcastState(); }
 function stopHosting() {
   rcGeneration++; clearInterval(rcHeartbeat);
   showOpMsg(''); // a message from a pad goes with the session: no pad is left to hide it
   remoteTransport?.close(); remoteTransport = null;
-  clients.clear(); everRemote = false;
+  clients.clear(); gone.clear(); everRemote = false; padsGoneAt = 0;
+  setLocked(false);
   if (S.role === 'host') S.role = 'solo';
   renderRemoteStatus();
 }
 function stopRemote() { stopHosting(); rcHostCode = ''; closeModal('remote-modal'); }
 
-function clientsChanged() {
+function clientsChanged(newPad) {
+  // A remote arriving where there was none locks the kiosk; one more beside
+  // a remote already there leaves it as it is (unlocked by hand, it stays so).
+  if (newPad && countRole('pad') === 1) setLocked(true);
   // The first remote to connect turns this screen into the kiosk. Losing
   // the remote later leaves it that way: the audience screen shouldn't
   // suddenly sprout buttons because a phone went to sleep.
@@ -144,21 +195,34 @@ function clientsChanged() {
   }
   renderRemoteStatus(); broadcastState();
 }
-function noteClient(msg) {
+// conn: the WebRTC connection the message came on; null for this browser's
+// BroadcastChannel. A device heard both ways is in this browser.
+function noteClient(msg, conn) {
   const cid = typeof msg.cid === 'string' ? msg.cid.slice(0, 16) : 'anon';
-  const isNew = !clients.has(cid);
-  clients.set(cid, {role: msg.role === 'mirror' ? 'mirror' : 'pad', seen: Date.now()});
+  const old = clients.get(cid);
+  const c = {role: msg.role === 'mirror' ? 'mirror' : 'pad', seen: Date.now(),
+    dev: typeof msg.dev === 'string' ? msg.dev.slice(0, 32) : old?.dev ?? '',
+    via: !conn || old?.via === 'bc' ? 'bc' : 'p2p', addr: old?.addr ?? '', net: old?.net ?? '', conn: conn ?? old?.conn};
+  clients.set(cid, c);
+  gone.delete(cid);
   if (clients.size > 64) clients.delete(clients.keys().next().value);
-  if (isNew) clientsChanged();
+  // Where it is, asked of the connection once it is known to be WebRTC.
+  if (c.via === 'p2p' && conn && conn !== old?.conn) peerAddr(conn).then(a => {
+    const cur = clients.get(cid);
+    if (!a || cur?.conn !== conn) return; // gone, or come back another way
+    cur.addr = a.addr; cur.net = a.net; dropGhosts(cur); broadcastState();
+  });
+  if (!old) clientsChanged(c.role === 'pad');
 }
 function pruneClients() {
-  let gone = false;
-  for (const [cid, c] of clients) if (Date.now() - c.seen >= LOST_MS) { clients.delete(cid); gone = true; }
-  if (gone) renderRemoteStatus();
+  let lost = false;
+  for (const [cid, c] of clients) if (Date.now() - c.seen >= LOST_MS) lost = forget(cid) || lost;
+  for (const [id, g] of gone) if (Date.now() - g.at >= GONE_MS) gone.delete(id);
+  if (lost) renderRemoteStatus();
 }
 
 const seenCmdIds = new Set();
-function handleHostMessage(msg) {
+function handleHostMessage(msg, conn) {
   if (!msg || typeof msg !== 'object' || S.role !== 'host') return;
   // Another kiosk says it holds this code (two tabs took it at once, or one
   // came back after being lost). The one that has held it longest keeps it;
@@ -168,10 +232,17 @@ function handleHostMessage(msg) {
         (msg.since < hostSince || (msg.since === hostSince && String(msg.hid) < HID))) startMirror(rcHostCode);
     return;
   }
-  if (msg.type === 'hello') { noteClient(msg); broadcastState(); return; }
-  if (msg.type === 'ping')  { noteClient(msg); return; }
+  if (msg.type === 'hello') { noteClient(msg, conn); broadcastState(); return; }
+  if (msg.type === 'ping')  { noteClient(msg, conn); return; }
   if (msg.type === '_peerOpen') { broadcastState(); return; }
-  if (msg.type === 'bye') { if (clients.delete(msg.cid)) { renderRemoteStatus(); broadcastState(); } return; }
+  if (msg.type === 'bye') { if (forget(msg.cid)) { renderRemoteStatus(); broadcastState(); } return; }
+  // A pad asks a device to flash, to find which screen is which: this one,
+  // or another, which the message is passed on to.
+  if (msg.type === 'flash') {
+    if (msg.id === 'host') flashScreen();
+    else if (typeof msg.id === 'string') remoteTransport?.send({type: 'flash', id: msg.id.slice(0, 16)});
+    return;
+  }
   // A pad that kept the timer while it couldn't reach this kiosk (or that is
   // handing a new kiosk the timer) sends its version, and it wins.
   if (msg.type === 'sync') { applySync(msg.snap); broadcastState(); return; }
@@ -324,6 +395,7 @@ function startMirror(code, peerTaken) {
     }
     if (msg.type === 'ring')  playOTBell();
     if (msg.type === 'callbells') playCallBells();
+    if (msg.type === 'flash' && msg.id === mirrorLink?.cid) flashScreen();
   });
   mirrorCheck = () => {
     const quiet = Date.now() - (mirrorHeardAt || mirrorSince);

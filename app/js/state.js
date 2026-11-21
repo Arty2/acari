@@ -75,10 +75,13 @@ export const S = {
   // This page's part in a remote session: 'solo' (none), 'host' (the kiosk that
   // holds the timer) or 'mirror' (a read-only kiosk that follows the host).
   role: 'solo',
+  // The host while a remote pad drives it: it takes no clicks, taps or keys,
+  // as a read-only kiosk takes none, until unlocked (remote.js).
+  locked: false,
 };
 
 // ── Derived ───────────────────────────────────────────
-export const readOnly = () => S.role === 'mirror';
+export const readOnly = () => S.role === 'mirror' || S.locked;
 // The length of the countdown under way: totalSecs, or for a target time the
 // time to it when it was set.
 export const sessionLen = () => S.untilTarget ? S.untilLenSecs : S.totalSecs;

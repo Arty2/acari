@@ -47,7 +47,8 @@ export function peerTransport(code, isClient, onReady, onFail) {
     };
     const wireConn = conn => {
       conn.on('open', () => { conns.push(conn); t.connected = true; t.onmessage?.({type:'_peerOpen'}); });
-      conn.on('data', msg => { t.onmessage?.(msg); });
+      // With the connection it came on, so the kiosk can say where a device is.
+      conn.on('data', msg => { t.onmessage?.(msg, conn); });
       conn.on('close', () => { conns = conns.filter(c => c !== conn); t.connected = conns.length > 0; });
     };
     if (isClient) {
@@ -58,6 +59,8 @@ export function peerTransport(code, isClient, onReady, onFail) {
     } else {
       peer.on('connection', wireConn);
     }
+    // The connection's own address pair, for the list of who is there.
+    t.peerAddr = () => peerAddr(conns[0]);
     peer.on('error', e => { if (!t.connected) onFail(e?.type ?? String(e)); });
     // Back online after a drop: rejoin the broker, so the other side can
     // be reached again without reloading either page.
@@ -65,6 +68,40 @@ export function peerTransport(code, isClient, onReady, onFail) {
     window.addEventListener('online', rejoin);
     peer.on('open', () => onReady(t));
   }).catch(e => onFail(String(e)));
+}
+
+// Where the other end of a WebRTC connection is, as its chosen candidate
+// pair says: {addr, net}. addr is an IP address, or '' where the browser
+// hides it (a name ending .local); net is 'lan' for a device on this network,
+// 'net' across the internet, 'relay' through a relay server.
+export async function peerAddr(conn) {
+  const pc = conn?.peerConnection;
+  if (!pc?.getStats) return null;
+  try {
+    const stats = await pc.getStats();
+    let pair = null;
+    stats.forEach(r => { if (r.type === 'transport' && r.selectedCandidatePairId) pair = stats.get(r.selectedCandidatePairId); });
+    if (!pair) stats.forEach(r => { if (!pair && r.type === 'candidate-pair' && r.state === 'succeeded' && r.nominated) pair = r; });
+    const rc = pair && stats.get(pair.remoteCandidateId);
+    if (!rc) return null;
+    const a = String(rc.address ?? rc.ip ?? '');
+    return {
+      addr: /^[0-9a-f.:]+$/i.test(a) ? a.slice(0, 45) : '',
+      net: rc.candidateType === 'relay' ? 'relay' : rc.candidateType === 'host' ? 'lan' : 'net',
+    };
+  } catch { return null; }
+}
+
+// What this device is, in two words, for the list of who is there:
+// "iPhone · Safari". From the user agent, which says no more than that here.
+export function deviceName() {
+  const ua = navigator.userAgent;
+  const os = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) ? 'iPad'
+    : /Android/.test(ua) ? 'Android' : /CrOS/.test(ua) ? 'ChromeOS' : /Mac OS X|Macintosh/.test(ua) ? 'Mac'
+    : /Windows/.test(ua) ? 'Windows' : /Linux/.test(ua) ? 'Linux' : '';
+  const br = /Edg\//.test(ua) ? 'Edge' : /Firefox\/|FxiOS/.test(ua) ? 'Firefox' : /OPR\//.test(ua) ? 'Opera'
+    : /Chrome\/|CriOS/.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : '';
+  return [os, br].filter(Boolean).join(' · ') || 'Browser';
 }
 
 // A client's link to the kiosk — a remote pad's, or a read-only kiosk's. It
@@ -78,6 +115,8 @@ export function clientLink(code, role, onMessage, onPeerFail = () => {}) {
     cid,
     send(msg) { bc.send(msg); peer?.send(msg); },
     reconnect() { peer?.reconnect?.(); },
+    // Where the kiosk is, over WebRTC; null over BroadcastChannel alone.
+    peerAddr() { return peer?.connected ? peer.peerAddr() : Promise.resolve(null); },
     close() {
       if (closed) return; closed = true;
       link.send({type:'bye', cid});
@@ -87,7 +126,8 @@ export function clientLink(code, role, onMessage, onPeerFail = () => {}) {
       bc.close(); peer?.close();
     },
   };
-  const hello = () => link.send({type:'hello', role, cid});
+  const dev = deviceName();
+  const hello = () => link.send({type:'hello', role, cid, dev});
   const receive = msg => {
     if (closed || !msg || typeof msg !== 'object') return;
     // A kiosk that has just arrived, or a WebRTC link that has just opened.
@@ -97,7 +137,7 @@ export function clientLink(code, role, onMessage, onPeerFail = () => {}) {
   bc.onmessage = receive;
   const helloTid = setTimeout(hello, 100);
   let lastPingAt = 0;
-  const ping = () => { lastPingAt = Date.now(); link.send({type:'ping', role, cid}); };
+  const ping = () => { lastPingAt = Date.now(); link.send({type:'ping', role, cid, dev}); };
   const pingTid = setInterval(ping, HEARTBEAT_MS);
   // Called by a page with a steadier clock (a worker's) than its own timers,
   // which a hidden tab has slowed: a ping, if one is due.

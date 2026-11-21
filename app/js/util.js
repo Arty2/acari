@@ -56,6 +56,14 @@ export const closeModal = id => {
   if (m.contains(document.activeElement)) document.activeElement.blur();
   m.classList.remove('open');
 };
+// A device asked to show itself: the cover flashes orange a few times, over
+// whatever is on screen (tick.css), and goes back to how it was.
+export function flashScreen() {
+  const b = $('blackout');
+  b.classList.remove('flash'); void b.offsetWidth; // a new flash starts again
+  b.classList.add('flash');
+}
+document.addEventListener('animationend', e => { if (e.animationName === 'dev-flash') $('blackout').classList.remove('flash'); });
 export const isAnyModalOpen = () => !!document.querySelector('.modal-overlay.open');
 export const wireBtn = (id, fn) => $(id)?.addEventListener('click', e => { e.stopPropagation(); fn(); });
 export const backdropClose = (id, fn) => $(id).addEventListener('click', e => { if (e.target === $(id)) fn(); });

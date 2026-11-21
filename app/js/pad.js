@@ -2,7 +2,7 @@
 // timer, sends it commands, and keeps the timer going if the kiosk is lost.
 // Loaded by main.js instead of timer.js.
 import { $, pad, fmt, nextUntilMs, codeParam, remoteUrl, kioskUrl, go, copyText, haptic,
-  openModal, closeModal, wireBtn, backdropClose, CODE_RE } from './util.js';
+  openModal, closeModal, wireBtn, backdropClose, flashScreen, CODE_RE } from './util.js';
 import { parseQueue, parseLength, parseWarn, queueStr, queueRows, toMins, warnStr, warnPoints,
   scheduleEnd, driftOf, driftParts, driftClass } from './queue.js';
 import { clientLink, LOST_MS } from './transport.js';
@@ -120,14 +120,124 @@ function rcApplyState(snap) {
   tg.classList.toggle('hi-start', !snap.running);
   // In overtime the count is past its end: pausing it would hide how far.
   tg.disabled = watch || (!!snap.running && snap.uiState === 'ot');
-  // Other remotes on the same timer, as a number: "+1" is one besides this.
-  const others = kioskLost() ? 0 : Math.max(0, (snap.remotes | 0) - 1);
-  const badge = $('rc-others');
-  badge.hidden = !others;
-  badge.textContent = '+' + others;
-  badge.title = others === 1 ? '1 other remote' : others + ' other remotes';
-  badge.setAttribute('aria-label', badge.title);
+  renderWho(snap);
 }
+
+// ── Who is there ──────────────────────────────────────────────────
+// More than this pad and one kiosk: the bar counts kiosks and remotes. A
+// press on the count, or on Connected, lists them, from the kiosk's own list (a kiosk before 0.6.0 sends
+// the counts only). Names and addresses come from other devices: text only.
+const whoBtn = $('rc-others');
+const el = (tag, cls, text) => Object.assign(document.createElement(tag), {className: cls, textContent: text ?? ''});
+// A kiosk is an eye (it shows the timer); a remote is an open palm (it
+// works it). Lines in the text's colour, on a 24-unit grid, each centred on
+// it, so that both sit on the middle of the line beside them.
+const ICONS = {
+  kiosk: ['M2.5 12C5 7.5 8.3 5.5 12 5.5s7 2 9.5 6.5c-2.5 4.5-5.8 6.5-9.5 6.5S5 16.5 2.5 12Z', 'M12 9.2a2.8 2.8 0 1 0 0 5.6a2.8 2.8 0 1 0 0-5.6Z'],
+  pad: ['M8.25 12V6', 'M11.75 10.5V3', 'M15.25 10.5V3.5', 'M18.75 11.5V6',
+    'M8.25 12V15C8.25 18.8 10.55 21 13.75 21S18.75 18.8 18.75 15.5V11.5', 'M8.25 15L5.25 11.5'],
+};
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const icon = kind => {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('class', 'dev-ico dev-' + kind);
+  for (const d of ICONS[kind]) { const p = document.createElementNS(SVG_NS, 'path'); p.setAttribute('d', d); svg.append(p); }
+  return svg;
+};
+const plural = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
+function renderWho(snap) {
+  const kiosks = Math.max(1, snap.kiosks | 0), remotes = Math.max(1, snap.remotes | 0);
+  const lost = kioskLost();
+  const show = !lost && (kiosks > 1 || remotes > 1);
+  whoBtn.hidden = !show;
+  if (lost) { closeModal('rc-who-modal'); return; }
+  const label = `${plural(kiosks, 'kiosk')}, ${plural(remotes, 'remote')}`;
+  if (show && whoBtn.title !== label) {
+    // An eye and a palm, each with its count.
+    whoBtn.replaceChildren(icon('kiosk'), el('span', 'who-n', String(kiosks)),
+      icon('pad'), el('span', 'who-n', String(remotes)));
+    whoBtn.title = label; whoBtn.setAttribute('aria-label', label + ': list them');
+  }
+  if ($('rc-who-modal').classList.contains('open')) renderWhoList(snap);
+}
+const NET = {lan: 'Local', net: 'Internet', relay: 'Relayed'};
+// The kiosk's own address is not in its list (it can't see itself from
+// outside): this pad asks its connection, when the window opens.
+let hostWhere = null;
+let whoKey = '';
+// One row a device, as a button: its address in colour, then how it is
+// reached and what it is; its role at the end. A press flashes that device's
+// screen, to tell which is which. One that has gone stays a while, dashed,
+// and can't be flashed.
+function renderWhoList(snap) {
+  // Drawn again only when something in it changed (the pad draws 4 times a
+  // second).
+  const key = JSON.stringify([snap.who, snap.kiosks, snap.remotes, hostWhere]);
+  if (key === whoKey) return;
+  whoKey = key;
+  const list = $('rc-who-list');
+  if (!Array.isArray(snap.who)) {
+    list.replaceChildren(el('p', 'rm-note', `${plural(Math.max(1, snap.kiosks | 0), 'kiosk')} and ${plural(Math.max(1, snap.remotes | 0), 'remote')}. The kiosk needs updating to list them.`));
+    return;
+  }
+  const str = (v, n) => typeof v === 'string' ? v.slice(0, n) : '';
+  const who = snap.who.slice(0, 80).filter(w => w && typeof w === 'object');
+  const me = who.find(w => w.id === link?.cid);
+  const row = w => {
+    const mine = w === me, host = w.role === 'host', gone = !!w.gone;
+    // Where it is: the kiosk's own by this pad's connection to it; a device
+    // in this browser has no address to show; a browser may hide one.
+    const bc = host ? me?.via === 'bc' : w.via === 'bc';
+    const at = host ? hostWhere : w.via === 'p2p' ? {addr: str(w.addr, 45), net: str(w.net, 8)} : null;
+    // Most browsers hide a device's local address (a .local name stands in
+    // for it), and it is unknown until the connection is asked: then a word,
+    // in capitals (tick.css), where an address would be.
+    // A tab in the kiosk's browser has no address to show: it is another tab
+    // there (this pad's own row, when this pad is one, is this tab).
+    const title = bc ? (mine ? 'This tab' : 'Other tab') : at?.addr || 'Address unknown';
+    const net = bc ? 'Local' : NET[at?.net] ?? '';
+    const btn = el('button', 'who-row' + (host ? ' main' : '') + (gone ? ' gone' : '') + (mine ? ' me' : ''));
+    btn.type = 'button'; btn.disabled = gone;
+    const top = el('div', 'who-top');
+    top.append(icon(w.role === 'pad' ? 'pad' : 'kiosk'), el('span', 'who-addr' + (!bc && !at?.addr ? ' who-noaddr' : ''), title));
+    // This pad: a dot where the others have their role.
+    if (mine) top.append(Object.assign(el('span', 'who-me-dot'), {title: 'This remote'}));
+    else top.append(el('span', 'who-tag', gone ? 'disconnected' : host ? 'main' : w.role === 'mirror' ? 'read only' : ''));
+    const sub = el('div', 'who-sub');
+    if (net) sub.append(el('span', 'who-net', net), ' · ');
+    sub.append(el('span', '', str(w.dev, 32) || 'Unknown device'));
+    btn.append(top, sub);
+    btn.setAttribute('aria-label', `${title}, ${net ? net + ', ' : ''}${str(w.dev, 32)}${gone ? ', disconnected' : ': flash its screen'}`);
+    if (!gone) btn.addEventListener('click', () => {
+      haptic();
+      if (mine) flashScreen(); else link?.send({type: 'flash', id: str(w.id, 16)});
+    });
+    const li = el('li', ''); li.append(btn);
+    return li;
+  };
+  // Those here first, then those gone; the count is of those here.
+  const section = (title, ws) => {
+    if (!ws.length) return [];
+    const ul = el('ul', 'who-list');
+    ul.append(...ws.filter(w => !w.gone).map(row), ...ws.filter(w => w.gone).map(row));
+    return [el('div', 'who-head', `${title} · ${ws.filter(w => !w.gone).length}`), ul];
+  };
+  list.replaceChildren(
+    ...section('Kiosks', who.filter(w => w.role === 'host' || w.role === 'mirror')),
+    ...section('Remotes', who.filter(w => w.role === 'pad')));
+}
+// The count, or the status itself, opens the list while connected.
+const openWho = () => {
+  if (!model || kioskLost()) return;
+  haptic();
+  whoKey = ''; renderWhoList(model); openModal('rc-who-modal');
+  link?.peerAddr().then(a => { hostWhere = a; if (model) renderWhoList(model); });
+};
+whoBtn.addEventListener('click', openWho);
+statusBar.addEventListener('click', openWho);
+wireBtn('rc-who-close', () => closeModal('rc-who-modal'));
+backdropClose('rc-who-modal', () => closeModal('rc-who-modal'));
 
 function rcSetStatus(s, msg) {
   statusBar.textContent = msg;
@@ -285,7 +395,7 @@ wireBtn('rc-kiosk-share', () => {
   navigator.share({title: 'Acari kiosk', url: newKioskUrl}).catch(e => { if (e?.name !== 'AbortError') copyText(newKioskUrl); });
 });
 backdropClose('rc-kiosk-modal', () => closeModal('rc-kiosk-modal'));
-document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeModal('rc-kiosk-modal'); closeModal('next-modal'); } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeModal('rc-kiosk-modal'); closeModal('rc-who-modal'); closeModal('next-modal'); } });
 
 // ── The pad's copy of the timer ──────────────────────────────────
 // The last state the kiosk sent (model) and when (modelAt); a running count
@@ -460,6 +570,8 @@ function rcOnMessage(msg) {
     clearTimeout(oldKioskMsgTid);
     if (msg.text && model && !('msg' in model)) oldKioskMsgTid = setTimeout(() => previewMsg(''), 6000);
   }
+  // Asked for from a pad's list, to find this one among the others.
+  if (msg.type === 'flash' && msg.id === link?.cid) flashScreen();
   if (msg.type === '_peerOpen') { lastHeardAt = Date.now(); rcHeard = true; rcSetStatus('conn', 'Connected'); }
 }
 setInterval(() => {
