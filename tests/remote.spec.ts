@@ -1421,6 +1421,9 @@ test('with one kiosk and one remote, no count: Connected opens the list', async 
 	await pad.locator('#remote-status-bar').click();
 	await expect(pad.locator('#rc-who-modal')).toHaveClass(/open/);
 	await expect(pad.locator('#rc-who-list .who-row')).toHaveCount(2);
+	// Its X on the title's line, level with its middle.
+	const [x, title] = await Promise.all(['#rc-who-close', '#rc-who-modal .modal-title'].map(async (sel) => (await pad.locator(sel).boundingBox())!));
+	expect(Math.abs(x.y + x.height / 2 - (title.y + title.height / 2))).toBeLessThan(1);
 });
 
 test('a device pressed in the list flashes its screen orange, and only it', async ({ page, context }) => {

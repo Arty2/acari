@@ -249,11 +249,11 @@ for (const width of [1280, 390, 320]) {
 		);
 		expect(bad).toEqual([]);
 		await expect(page.locator('#remote-modal .modal-actions .modal-btn:visible')).toHaveText(['Reset', 'Join', 'Copy', 'Open']);
-		// Close is an X in the window's top right corner.
-		const [x, box] = [(await page.locator('#remote-modal-close').boundingBox())!, (await page.locator('#remote-modal .modal-box').boundingBox())!];
+		// Close is an X at the right, on the title's line, level with its middle.
+		const [x, box, title] = await Promise.all(['#remote-modal-close', '#remote-modal .modal-box', '#remote-share-view .modal-title'].map(async (sel) => (await page.locator(sel).boundingBox())!));
 		await expect(page.locator('#remote-modal-close')).toHaveText('\u2715');
 		expect(box.x + box.width - (x.x + x.width)).toBeLessThan(16);
-		expect(x.y - box.y).toBeLessThan(16);
+		expect(Math.abs(x.y + x.height / 2 - (title.y + title.height / 2))).toBeLessThan(1);
 		await page.locator('#remote-to-join').click(); // the other view's buttons too
 		await expect(page.locator('#remote-modal .modal-actions .modal-btn:visible')).toHaveText(['Remote', 'Kiosk', 'Back']);
 		await expect(page.locator('#remote-modal-close')).toBeVisible(); // and the X still closes it
