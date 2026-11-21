@@ -15,7 +15,7 @@ import { bcTransport, peerTransport, clientLink, HEARTBEAT_MS, LOST_MS } from '.
 import { qrSvg } from './qr.js';
 import { playOTBell, playCallBells } from './sound.js';
 import { S, URL_THEME, fromUrl, setPrefOwn, savePrefs, readOnly, warnings, stateFor,
-  liveRemaining, isFull, isStarted, isLight } from './state.js';
+  liveRemaining, isFull, isStarted, isLight, drift, replan } from './state.js';
 
 const T = {};
 export const initRemote = api => { Object.assign(T, api); };
@@ -43,7 +43,7 @@ function stateSnap() {
     black: S.blackout, watch: S.watchMode, msg: opMsgText,
     theme: isLight() ? 'light' : 'dark',
     started: isStarted(), full: isFull(), remotes: countRole('pad'), kiosks: 1 + countRole('mirror'),
-    elapsed: S.T0_ABSSEC === null ? null : absSec() - S.T0_ABSSEC };
+    elapsed: S.T0_ABSSEC === null ? null : absSec() - S.T0_ABSSEC, planEnd: S.planEnd };
 }
 export function broadcastState() { remoteTransport?.send(stateSnap()); }
 
@@ -216,6 +216,7 @@ function applySync(snap) {
   if (typeof snap.customLabel === 'string') S.customLabel = snap.customLabel.slice(0, 32);
   // The session's own warnings, before the count below is coloured by them.
   if ('sessionWarn' in snap) S.sessionWarn = toWarnPair(snap.sessionWarn);
+  if ('planEnd' in snap) S.planEnd = Number.isFinite(snap.planEnd) ? snap.planEnd : null;
   // A cover put on from this kiosk's menu stays this kiosk's (menu above it)
   // when a sync only carries it over unchanged.
   if (typeof snap.black === 'boolean') T.setBlackout(snap.black, snap.black === S.blackout && document.body.classList.contains('black-local'));
@@ -253,7 +254,9 @@ function execRemoteCmd(cmd) {
     let c = null; try { c = JSON.parse(cmd.slice(11)); } catch {}
     if (!c || typeof c !== 'object') return;
     const str = (v, n) => typeof v === 'string' ? v.slice(0, n) : null;
+    const d = drift();
     T.setCurrent(str(c.label, 32), str(c.len, 12), str(c.warn, 16));
+    replan(d);
     // Only a name the pad changed becomes the device's own: a link's, left
     // alone, isn't saved over the stored one.
     if (typeof c.label === 'string') setPrefOwn('customLabel');
@@ -270,7 +273,9 @@ function execRemoteCmd(cmd) {
   }
   if (cmd.startsWith('setQueue:')) {
     setPrefOwn('nextQueue');
+    const d = drift();
     S.nextQueue = parseQueue(cmd.slice(9));
+    replan(d);
     savePrefs(); T.renderSessionQueue(); T.applyState(S.uiState);
     return;
   }
@@ -354,6 +359,8 @@ function adoptSnap(s) {
   mirrorPatience = LOST_MS + Math.random() * 2000;
   if (Array.isArray(s.nextQueue)) S.nextQueue = s.nextQueue.map(toEntry).filter(Boolean);
   if (typeof s.customLabel === 'string') S.customLabel = s.customLabel.slice(0, 32);
+  // The host's plan, so that this screen, taking over, keeps to it.
+  S.planEnd = Number.isFinite(s.planEnd) ? s.planEnd : null;
   T.setBlackout(!!s.black);
   // The host's theme, for this visit only: not saved over this screen's own.
   // Marked like a link's theme, so that if this kiosk takes over and saves,

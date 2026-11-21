@@ -40,6 +40,8 @@
 <div id="swipe-hint"></div>
 <div id="top-bar">
   <div id="session-timer">00:00</div>
+  <!-- How far the schedule runs late or early: "3:20 late". -->
+  <div id="drift" hidden></div>
   <div id="app-version"></div>
   <div id="kiosk-tag"></div>
   <div id="wall-clock"></div>
@@ -230,6 +232,12 @@
       <li>The list under the timer shows the next three sessions. <strong>&#x2026;</strong> means that there are more. Each row shows a name, a triangle and a length. A session that counts down to a time of day shows a triangle with a bar, the time left, and the time in brackets.</li>
       <li>A queue can also be written as text, for example in a link or in the remote's queue box. Sessions are separated by <code>|</code>, and a time of day goes in brackets: <code>Talk&gt;25|Break&gt;5|Panel&gt;[14:30]</code>. A session's own warnings follow a <code>!</code>: <code>Talk&gt;45!5,1</code>. A <code>|</code> in a name is written <code>\|</code>.</li>
     </ul>
+    <h2>Running late or early</h2>
+    <ul>
+      <li>When the first session starts, Acari plans when the queue should end. The top line then says how far it is from that plan: <strong style="color:var(--c-warn)">3:20 late</strong>, <strong style="color:var(--c-reset)">1:05 early</strong>, or <strong>on time</strong> (less than 30 seconds either way).</li>
+      <li>Pausing, overtime and added minutes make it later. Moving on early makes it earlier. Changing the queue or a length changes the plan, not the lateness.</li>
+      <li>It shows only with a queue, and not in kiosk mode. A remote pad shows it in its top bar. A reset starts a new plan.</li>
+    </ul>
     <h2>Target time</h2>
     <ul>
       <li>The timer can count down to a time of day. To do this, write the time as the length of the current session in the queue window, for example <code>14:30</code>. The time uses the 24-hour clock. <code>14.30</code> also works.</li>
@@ -386,6 +394,8 @@
     <div class="rc-top-left">
       <span id="remote-status-bar">connecting&#x2026;</span>
       <span id="rc-others" hidden></span>
+      <!-- How far the schedule runs late or early: "3:20 late". -->
+      <span id="rc-drift" hidden></span>
     </div>
     <div class="rc-top-right">
       <!-- The code, typed by hand when there's no QR code to scan. Enter

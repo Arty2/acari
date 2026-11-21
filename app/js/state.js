@@ -3,7 +3,7 @@
 // settings in the link and the ones saved in the browser, which set it up.
 // Functions here only read the state; what changes it is in timer.js.
 import { params, PREFS_KEY, loadPrefs, absSec } from './util.js';
-import { toMins, parseQueue, toEntry, warnPoints } from './queue.js';
+import { toMins, parseQueue, toEntry, warnPoints, scheduleEnd } from './queue.js';
 
 // ── Settings in the link ──────────────────────────────
 export const DEFAULT_MINS = toMins(params.get('mins')) || 10;
@@ -30,6 +30,10 @@ export const S = {
   lastRenderedSec: null,
   // When the session started (absSec), for the time since start; null before.
   T0_ABSSEC: null,
+  // When the schedule (this session and the queue) was planned to end, as
+  // worked out when the session started; null before. Edits to the queue or
+  // a length move it with them, so only running late or early shows as drift.
+  planEnd: null,
   // What the face shows: idle, reset, run, warn, warn2, pause, ot, next, until, watch.
   uiState: 'idle',
   // A countdown to a time of day: its target (ms), its label, and its length
@@ -80,6 +84,15 @@ export const liveRemaining = () => !S.running ? S.remaining
 export const isFull = () => !S.running && !S.untilTarget && S.remaining === S.totalSecs;
 // Started: a session is under way (running, paused, or counting to a time).
 export const isStarted = () => S.running || S.T0_ABSSEC !== null || !!S.untilTarget;
+// When the schedule would end now; and how far that is from the plan, in
+// seconds (late is positive), or null with no plan.
+export const projectedEnd = () => scheduleEnd(Date.now(), liveRemaining(), S.untilTarget, S.nextQueue);
+export const drift = () => S.planEnd === null ? null : Math.round((projectedEnd() - S.planEnd) / 1000);
+// Shown only for a schedule: a queue still to come, or sessions already run.
+export const showsDrift = () => S.planEnd !== null && (S.nextQueue.length > 0 || S.prevSessions.length > 0);
+// An edit (a new queue, a new length) changes the plan, not the drift: d is
+// the drift from before it, and stays.
+export const replan = d => { if (d !== null && S.planEnd !== null) S.planEnd = projectedEnd() - d * 1000; };
 export const currentSession = () => ({label: S.customLabel, mins: toMins(S.totalSecs / 60), ...(S.sessionWarn ? {warn: S.sessionWarn} : {})});
 export const isLight = () => document.body.classList.contains('light');
 

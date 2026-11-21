@@ -1,4 +1,4 @@
-import { test, expect, open, digits, menu, visit, settle } from './fixtures';
+import { test, expect, open, digits, menu, visit, settle, together } from './fixtures';
 
 // Queue notation: sessions separated by "|", each "name>length": minutes
 // ("Break>5", "Break>5:00") or a time of day in brackets ("Wrap>[23:30]");
@@ -452,4 +452,71 @@ test('a remote pad sends warnings with the queue, and shows them in its queue wi
 	await expect(pad.locator('#queue-list .qr-row').first().locator('.qr-warn')).toHaveValue('3');
 	await expect(pad.locator('#queue-current-warn')).toHaveValue('');
 	await pad.locator('#next-cancel').click();
+});
+
+// Running late or early: the schedule's projected end against the one planned
+// when the first session started. Edits move the plan; pauses, overtime and
+// leaving early move the schedule.
+test('the top line says how late or early the schedule runs; edits to it don\'t count; not in kiosk mode', async ({ page }) => {
+	const drift = page.locator('#drift');
+	await page.addInitScript(() => localStorage.setItem('tick_prefs', '{"nextQueue":[]}')); // no queue at all
+	await open(page, '#mins=5');
+	await page.keyboard.press('Space');
+	await page.clock.runFor(1_100);
+	await expect(drift).toBeHidden(); // one session, no schedule: its overtime says it all
+	await open(page, '#mins=5' + q('B>5|C>5'));
+	await expect(drift).toBeHidden(); // not started: nothing planned
+	await page.keyboard.press('Space');
+	await page.clock.runFor(1_100);
+	await expect(drift).toHaveText('on time');
+	await page.keyboard.press('Space'); // pause for two minutes
+	await page.clock.fastForward(120_000);
+	await page.clock.runFor(100);
+	await expect(drift).toHaveText('2:00 late');
+	await expect(drift).toHaveClass('late');
+	await page.keyboard.press('n'); // a session added is a new plan, not lateness
+	await page.locator('#queue-list .qr-ghost .qr-label').fill('D');
+	await page.locator('#next-set').click();
+	await page.clock.runFor(1_000);
+	await expect(drift).toHaveText(/^2:0[01] late$/);
+	await page.keyboard.press('Control+Enter'); // B now, with about 5 minutes of A unused
+	await page.keyboard.press('Space');
+	await page.clock.runFor(1_000);
+	await expect(drift).toHaveText(/^2:5\d early$/);
+	await expect(drift).toHaveClass('early');
+	await page.keyboard.press('PageUp'); // kiosk mode: the audience's screen
+	await expect(drift).toBeHidden();
+	await page.keyboard.press('PageUp');
+	await page.keyboard.press('End'); // reset: the plan goes too
+	await expect(drift).toBeHidden();
+});
+
+test('a remote pad shows how late or early the schedule runs, by the kiosk\'s plan', async ({ page, context }) => {
+	await open(page, '#mins=5' + q('B>5'));
+	await menu(page);
+	await page.locator('#btn-remote').click();
+	const code = (await page.locator('#remote-code-display').inputValue()).trim();
+	const pad = await context.newPage();
+	await visit(pad, '/#remote=' + code);
+	await pad.clock.runFor(200);
+	await expect(pad.locator('#rc-drift')).toBeHidden();
+	await pad.locator('#rc-toggle').click(); // start
+	await page.clock.runFor(500);
+	await pad.clock.runFor(500);
+	await expect(pad.locator('#rc-drift')).toHaveText('on time');
+	await pad.locator('#rc-toggle').click(); // pause
+	await together(pad, 35_000);
+	await expect(pad.locator('#rc-drift')).toHaveText(/^\+0:3\d late$/);
+	await expect(pad.locator('#rc-drift')).toHaveClass('late');
+});
+
+test('Prev puts the current session back in the queue with its own warnings', async ({ page }) => {
+	await open(page, '#mins=5' + q('A>20!3'));
+	await page.keyboard.press('Control+Enter'); // A, warning at 3 minutes
+	await menu(page);
+	await page.locator('#btn-q-prev').click(); // back to the 5 minutes; A first in the queue again
+	await page.keyboard.press('Escape');
+	await page.keyboard.press('n');
+	await expect(page.locator('#queue-current-warn')).toHaveValue('');
+	await expect(page.locator('#queue-list .qr-row').first().locator('.qr-warn')).toHaveValue('3');
 });

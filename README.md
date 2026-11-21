@@ -43,7 +43,7 @@ Open [acari.vercel.app](https://acari.vercel.app) in a browser. Nothing else is 
 
 ```
 ┌─────────────────────────────────────────────────────┐
-│  00:00 (since start)   v0.4.5   HH:MM:SS (clock)    │
+│  00:00 (since start)  3:20 LATE  v0.5.0  HH:MM:SS   │
 │                                                     │
 │              STATUS                                 │
 │              25:00                                  │
@@ -56,6 +56,7 @@ Open [acari.vercel.app](https://acari.vercel.app) in a browser. Nothing else is 
 ```
 
 - The top left shows how long the session has been running. It is hidden in clock mode.
+- Next to it, when there is a queue, is how late or early the queue is running. See [Running late or early](#running-late-or-early). It is hidden in kiosk mode and in clock mode.
 - The top middle shows the version number. It is hidden in kiosk mode. When a new version has downloaded and is waiting, it shows both, for example `v0.4.1 > 0.4.2`.
 - The top right shows the time of day.
 - The **?** button (bottom left) opens the manual.
@@ -168,6 +169,22 @@ The list under the timer shows the sessions like this:
 
 The triangles stand in one column in the middle of the screen. The names end at the triangles, and the times start from them. Only the next three sessions are listed. `…` under them means that there are more. A session that counts down to a time of day shows a triangle with a bar, the time left, and the time in brackets.
 
+### Running late or early
+
+When the first session starts, Acari works out when the whole queue should end: the current session, then every session after it. From then on, the top line says how far the queue is from that plan:
+
+| Shown | Meaning |
+|---|---|
+| `3:20 late` (orange) | The queue will end 3 minutes and 20 seconds after the plan |
+| `1:05 early` (green) | The queue will end 1 minute and 5 seconds before the plan |
+| `on time` | Less than 30 seconds either way |
+
+- Pausing, overtime, added minutes, and a loaded session waiting to be started make the queue later. Moving on to the next session before the time is up makes it earlier.
+- Changing the queue, or the length of the current session, changes the plan too. So adding a session does not make the queue late. **Prev** does not change it either.
+- A session that counts down to a time of day ends at that time. Sessions after it are planned from it, so time lost before it is made up there.
+- It is shown only when there is a queue, or there were sessions before this one. It is hidden in kiosk mode, so the audience does not see it. A remote pad shows it in its top bar.
+- **reset** and `End` drop the plan, and the next start makes a new one. `Enter` starts again at once, with a new plan.
+
 ---
 
 ## Target time
@@ -233,7 +250,7 @@ The code is in a box. Typing another code and pressing `Enter` makes this screen
 
 ### The remote pad
 
-The top bar of the remote pad shows the connection, the code of the timer, and a small QR code. Typing another code into the bar and pressing `Enter` switches the remote pad to that timer.
+The top bar of the remote pad shows the connection, how late or early the queue is running, the code of the timer, and a small QR code. On a phone, late is shown as `+3:20` in orange, and early as `−1:05` in green. See [Running late or early](#running-late-or-early). Typing another code into the bar and pressing `Enter` switches the remote pad to that timer.
 
 Under the top bar is a small picture of the kiosk, in a frame shaped like a screen (4:3). It shows the same things as the kiosk:
 

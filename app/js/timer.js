@@ -3,11 +3,12 @@
 // pad. Its state is in state.js; the bells are in sound.js; the kiosk's side
 // of the remote control is in remote.js.
 import { $, pad, absSec, fmt, nextUntilMs, copyText, openModal, closeModal, isAnyModalOpen, wireBtn, backdropClose } from './util.js';
-import { toMins, parseLength, parseWarn, warnStr, toWarnPair, queueStr, entryTime, toEntry, queueRows, tickQueueRows } from './queue.js';
+import { toMins, parseLength, parseWarn, warnStr, toWarnPair, queueStr, entryTime, toEntry, queueRows, tickQueueRows,
+  driftText, driftClass } from './queue.js';
 import { openQueueWindow } from './queuewin.js';
 import { getCtx, resumeAudio, playDampBell, playOTBell, playPing, playCallBells } from './sound.js';
 import { S, DEFAULT_MINS, setPrefOwn, savePrefs, hardReset, fromUrl, readOnly, stateFor,
-  isFull, isStarted, currentSession, isLight } from './state.js';
+  isFull, isStarted, currentSession, isLight, projectedEnd, drift, showsDrift, replan } from './state.js';
 import { initRemote, broadcastState, openRemoteModal, leaveMirror, remoteTick, hideMessage, joinFromLink,
   renderRemoteStatus } from './remote.js';
 
@@ -24,6 +25,7 @@ const app          = $('app'),
       manual       = $('manual'),
       statusHint   = $('status-hint'),
       sessionEl    = $('session-timer'),
+      driftEl      = $('drift'),
       keyBufEl     = $('key-buffer'),
       swipeEl      = $('swipe-hint'),
       btnSound     = $('btn-sound'),
@@ -164,6 +166,17 @@ function renderPresets() {
   });
 }
 
+// How far the schedule runs late or early, after the time since start. Not
+// in kiosk mode (see tick.css): that is the audience's screen.
+let lastDrift = '';
+function renderDrift() {
+  const d = showsDrift() ? drift() : null;
+  const key = d === null ? '' : driftText(d);
+  if (key === lastDrift) return;
+  lastDrift = key; driftEl.textContent = key; driftEl.hidden = !key;
+  driftEl.className = d === null ? '' : driftClass(d);
+}
+
 // ── RAF loop ──────────────────────────────────────────
 let lastSessionSec = -1, lastWallSec = -1, lastWatchMin = '', lastColonBit = -1;
 ;(function loop() {
@@ -181,6 +194,7 @@ let lastSessionSec = -1, lastWallSec = -1, lastWatchMin = '', lastColonBit = -1;
     const d = new Date(), ks = `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
     wallClock.textContent = ks;
     tickQueueRows(sessionQueue); // the time left to a queued time of day
+    renderDrift();
   }
 
   // Clock mode only changes what the face shows. The countdown below runs
@@ -270,8 +284,11 @@ const showName = () => { sessionLabelEl.textContent = S.watchMode ? '' : S.custo
 // ── Timer controls ────────────────────────────────────
 function startTimer() {
   if (S.running) return; S.running = true;
-  if (S.T0_ABSSEC === null) S.T0_ABSSEC = absSec();
+  const first = S.T0_ABSSEC === null;
+  if (first) S.T0_ABSSEC = absSec();
   S.resumeAbsSec = absSec(); S.resumeVal = S.remaining; S.lastRenderedSec = null;
+  // The first start plans the schedule: this session, then the queue.
+  if (first) S.planEnd = projectedEnd();
   applyState(stateFor(S.remaining)); renderSessionQueue(); renderDigits(S.remaining); hideToolbar();
 }
 function pauseTimer() {
@@ -342,14 +359,18 @@ function loadNextTimer(silent) {
 function loadPrevTimer() {
   if (!S.prevSessions.length) return false;
   S.preWatchRunning = false;
+  // Going back corrects the schedule; it isn't running late: the drift stays.
+  const d = drift();
   const entry = S.prevSessions.at(-1);
-  S.sessionWarn = entry.warn ?? null;
   S.prevSessions = S.prevSessions.slice(0, -1);
+  // The current session goes back with its own warnings, before it takes the earlier one's.
   if (!S.untilTarget && currentSession().mins) S.nextQueue = [currentSession(), ...S.nextQueue];
+  S.sessionWarn = entry.warn ?? null;
   S.running = false; S.lastRenderedSec = null;
   exitUntilMode();
   S.totalSecs = entry.mins*60; S.remaining = S.resumeVal = S.totalSecs; S.bellRecord = null;
   S.customLabel = entry.label || ''; savePrefs();
+  replan(d);
   applyState('next'); renderSessionQueue(); renderDigits(S.remaining); playPing();
   return true;
 }
@@ -359,7 +380,7 @@ function fullReset(mins) {
   exitUntilMode();
   S.totalSecs = (mins||DEFAULT_MINS)*60; S.remaining = S.resumeVal = S.totalSecs;
   S.resumeAbsSec = 0; S.bellRecord = null; // the label is the user's; Enter/End/reset keep it
-  S.T0_ABSSEC = null; sessionEl.textContent = '00:00';
+  S.T0_ABSSEC = null; sessionEl.textContent = '00:00'; S.planEnd = null; renderDrift();
   applyState('reset', 700); renderSessionQueue(); renderDigits(S.remaining);
 }
 
@@ -474,7 +495,7 @@ function kbPushDigit(d) {
 }
 function kbCommit() {
   const mins = parseInt(keyBuf, 10); clearKeyBuf(); if (isNaN(mins)||mins<=0) return;
-  setLength(Math.min(999, mins));
+  const d = drift(); setLength(Math.min(999, mins)); replan(d);
 }
 // A new length: the count starts over from it, running if it was.
 function setLength(mins) {
@@ -514,8 +535,10 @@ const openNextModal = () => {
   if (readOnly()) return;
   openQueueWindow({label: S.customLabel, len: curLenStr(), warn: warnStr(S.sessionWarn, ', ')}, S.nextQueue, ({label, len, warn, queue}) => {
     // Only what was edited: the timer may have moved on while it was open.
+    const d = drift();
     setCurrent(label, len, warn);
     if (queue) S.nextQueue = queue;
+    replan(d);
     // Only an edited field becomes the user's own: a share link's name and
     // queue, left alone, aren't saved over the ones stored on this device.
     if (label !== null) setPrefOwn('customLabel');

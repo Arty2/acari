@@ -114,6 +114,12 @@ html,body{
   display:flex;align-items:center;justify-content:space-between;padding:0 1.5rem;pointer-events:none;
 }
 #session-timer{font-size:12px;letter-spacing:0.12em;color:var(--dim);text-transform:uppercase}
+/* Right after the time since start: its auto margin takes the free space,
+   so the clock stays at the right. Not on the audience's screen. */
+#drift{font-size:12px;letter-spacing:0.12em;color:var(--dim);text-transform:uppercase;margin:0 auto 0 1.4em}
+#drift[hidden],body.kiosk #drift,body.watch #drift,#top-bar.in-pad #drift{display:none}
+:is(#drift,#rc-drift).late{color:var(--c-warn)}
+:is(#drift,#rc-drift).early{color:var(--c-reset)}
 /* Centred on the screen, not between its neighbours, whose widths differ. */
 #app-version{position:absolute;left:50%;transform:translateX(-50%);font-size:12px;letter-spacing:0.12em;color:var(--dim)}
 body.kiosk #app-version{display:none}
@@ -621,6 +627,9 @@ body.op-msg-on #timer-display:has(.disp-h){font-size:clamp(32px,min(15vw,26vh),2
 /* Other remotes on this timer, as "+1": a count, not a control. */
 #rc-others{display:inline-block;margin-left:0.2rem;font-size:clamp(13px,3.2vw,16px);letter-spacing:0.06em;color:var(--c-watch);border:1px solid var(--c-watch);padding:0.15rem 0.4rem;line-height:1.2}
 #rc-others[hidden]{display:none}
+#rc-drift{display:inline-block;margin-left:0.6rem;font-size:clamp(13px,3.2vw,16px);letter-spacing:0.12em;text-transform:uppercase;color:var(--dim)}
+#rc-drift[hidden]{display:none}
+@media(max-width:420px){#rc-drift{margin-left:0.4rem;letter-spacing:0.06em}#rc-drift .d-word{display:none}}
 .rc-icon-btn{
   background:rgba(128,128,128,0.1);border:1px solid var(--dim);color:var(--fg);cursor:pointer;
   font-size:20px;line-height:1;width:2.4rem;height:2.4rem;padding:0;flex-shrink:0;

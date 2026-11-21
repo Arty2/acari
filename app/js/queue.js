@@ -68,6 +68,32 @@ export const warnPoints = (own, base, lenSecs) => [
   own?.[1] ?? base[1],
 ];
 
+// ── Running late or early ───────────────────────────
+// When the schedule would end, from now: the current session's time left (or
+// its target time), then each session after it in turn. One that counts down
+// to a time of day ends then, or at once if the schedule is already past it.
+export function scheduleEnd(now, left, target, queue) {
+  let t = target ?? now + Math.max(0, left) * 1000;
+  for (const e of queue) {
+    if (e.at) { const [h, m] = e.at.split(':').map(Number); t = Math.max(t, nextUntilMs(h, m)); }
+    else t += e.mins * 60000;
+  }
+  return t;
+}
+// How far the schedule has drifted from its plan, in seconds: later than
+// planned is positive. planEnd is scheduleEnd as it was when the run started.
+export const driftOf = (planEnd, now, left, target, queue) =>
+  Math.round((scheduleEnd(now, left, target, queue) - planEnd) / 1000);
+// As the timer and the pad show it: "3:20 late", "1:05 early", or "on time"
+// within half a minute either way, which is no more than noise.
+// driftParts splits it for a narrow screen, which keeps only the first part
+// with a sign: "+3:20" late, "−1:05" early.
+export const ON_TIME = 30;
+export const driftParts = d => Math.abs(d) < ON_TIME ? ['on time', '']
+  : [(d > 0 ? '+' : '\u2212') + fmt(Math.abs(d)).replace(/^0(?=\d:)/, ''), d > 0 ? ' late' : ' early'];
+export const driftText = d => { const [n, w] = driftParts(d); return w ? n.slice(1) + w : n; };
+export const driftClass = d => Math.abs(d) < ON_TIME ? 'on-time' : d > 0 ? 'late' : 'early';
+
 // The part after the name: a time of day in brackets, or a length.
 export const parseLength = v => {
   const at = v.trim().match(AT_RE);

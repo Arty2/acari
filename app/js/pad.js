@@ -3,7 +3,8 @@
 // Loaded by main.js instead of timer.js.
 import { $, pad, fmt, nextUntilMs, codeParam, remoteUrl, kioskUrl, go, copyText, haptic,
   openModal, closeModal, wireBtn, backdropClose, CODE_RE } from './util.js';
-import { parseQueue, parseLength, parseWarn, queueStr, queueRows, toMins, warnStr, warnPoints } from './queue.js';
+import { parseQueue, parseLength, parseWarn, queueStr, queueRows, toMins, warnStr, warnPoints,
+  scheduleEnd, driftOf, driftParts, driftText, driftClass } from './queue.js';
 import { clientLink, LOST_MS } from './transport.js';
 import { qrSvg } from './qr.js';
 import { openQueueWindow } from './queuewin.js';
@@ -330,9 +331,14 @@ function localCmd(cmd) {
   if (!model) return;
   rebase();
   const m = model, untilOn = !!m.untilTarget;
+  // The drift before this command: an edit to the queue or the current
+  // session moves the plan with it, as on the kiosk.
+  const endNow = () => scheduleEnd(Date.now(), m.remaining, m.untilTarget, m.nextQueue ?? []);
+  const drift0 = Number.isFinite(m.planEnd) ? endNow() - m.planEnd : null;
   if (cmd === 'toggle' || cmd === 'start' || cmd === 'pause') {
     if (!untilOn) m.running = cmd === 'start' ? true : cmd === 'pause' ? false : !m.running;
-    if (m.running && !Number.isFinite(m.elapsed)) m.elapsed = 0; // a first start begins the session
+    // A first start begins the session, and plans the schedule.
+    if (m.running && !Number.isFinite(m.elapsed)) { m.elapsed = 0; m.planEnd = endNow(); }
   } else if (cmd.startsWith('adj:')) {
     const n = parseInt(cmd.slice(4), 10);
     if (!Number.isFinite(n) || untilOn) { /* nothing to move */ }
@@ -340,7 +346,7 @@ function localCmd(cmd) {
     // Not started: the buttons change the length, as they do on the kiosk.
     else if (m.remaining === m.totalSecs) m.remaining = m.totalSecs = Math.min(999, Math.max(1, Math.round(m.totalSecs/60) + n)) * 60;
   } else if (cmd === 'reset') {
-    Object.assign(m, {running: false, remaining: m.totalSecs, untilTarget: null, untilLabel: '', elapsed: null});
+    Object.assign(m, {running: false, remaining: m.totalSecs, untilTarget: null, untilLabel: '', elapsed: null, planEnd: null});
   } else if (cmd === 'next' && m.nextQueue?.length) {
     const [e, ...rest] = m.nextQueue;
     Object.assign(m, {nextQueue: rest, running: false, uiState: 'next'});
@@ -375,6 +381,7 @@ function localCmd(cmd) {
   } else if (cmd === 'black') {
     m.black = !m.black; // takes effect on the kiosk with the sync when it's back
   }
+  if (drift0 !== null && (cmd.startsWith('setQueue:') || cmd.startsWith('setCurrent:'))) m.planEnd = endNow() - drift0;
   rcRender();
 }
 // Drawn from the copy four times a second, so the count runs smoothly and
@@ -391,6 +398,18 @@ function rcRender() {
     modelAt = Date.now(); rem = modelRemaining();
   }
   rcApplyState({...model, remaining: rem, ...(lost ? {uiState: localUi(rem), ...localFlags(rem)} : {})});
+  // How far the schedule runs late or early, by the kiosk's plan (a kiosk
+  // from before 0.5.0 sends none); only for a queue, as on the kiosk.
+  const d = Number.isFinite(model.planEnd) && (model.nextQueue?.length || model.prevCount)
+    ? driftOf(model.planEnd, Date.now(), rem, model.untilTarget, model.nextQueue) : null;
+  // Signed, with the word after it: a phone has room for the number only.
+  const driftEl = $('rc-drift'), text = d === null ? '' : driftText(d);
+  if (driftEl.title !== text) {
+    const [num, word] = d === null ? ['', ''] : driftParts(d);
+    driftEl.replaceChildren(word ? num : text, ...(word ? [Object.assign(document.createElement('span'), {className: 'd-word', textContent: word})] : []));
+    driftEl.className = d === null ? '' : driftClass(d); driftEl.title = text;
+  }
+  driftEl.hidden = !text;
   // Elapsed time since the session started, moved on by the clock like the count.
   sessionEl.textContent = Number.isFinite(model.elapsed) ? fmt(model.elapsed + Math.floor((Date.now() - modelAt) / 1000)) : '00:00';
 }
