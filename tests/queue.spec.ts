@@ -468,21 +468,21 @@ test('the top line says how late or early the schedule runs; edits to it don\'t 
 	await expect(drift).toBeHidden(); // not started: nothing planned
 	await page.keyboard.press('Space');
 	await page.clock.runFor(1_100);
-	await expect(drift).toHaveText('on time');
+	await expect(drift).toBeHidden(); // less than a minute either way says nothing
 	await page.keyboard.press('Space'); // pause for two minutes
 	await page.clock.fastForward(120_000);
 	await page.clock.runFor(100);
-	await expect(drift).toHaveText('2:00 late');
+	await expect(drift).toHaveText('+2 min late'); // whole minutes, rounded down
 	await expect(drift).toHaveClass('late');
 	await page.keyboard.press('n'); // a session added is a new plan, not lateness
 	await page.locator('#queue-list .qr-ghost .qr-label').fill('D');
 	await page.locator('#next-set').click();
 	await page.clock.runFor(1_000);
-	await expect(drift).toHaveText(/^2:0[01] late$/);
+	await expect(drift).toHaveText('+2 min late');
 	await page.keyboard.press('Control+Enter'); // B now, with about 5 minutes of A unused
 	await page.keyboard.press('Space');
 	await page.clock.runFor(1_000);
-	await expect(drift).toHaveText(/^2:5\d early$/);
+	await expect(drift).toHaveText('\u22122 min early'); // 2:59
 	await expect(drift).toHaveClass('early');
 	await page.keyboard.press('PageUp'); // kiosk mode: the audience's screen
 	await expect(drift).toBeHidden();
@@ -503,10 +503,10 @@ test('a remote pad shows how late or early the schedule runs, by the kiosk\'s pl
 	await pad.locator('#rc-toggle').click(); // start
 	await page.clock.runFor(500);
 	await pad.clock.runFor(500);
-	await expect(pad.locator('#rc-drift')).toHaveText('on time');
+	await expect(pad.locator('#rc-drift')).toBeHidden(); // under a minute
 	await pad.locator('#rc-toggle').click(); // pause
-	await together(pad, 35_000);
-	await expect(pad.locator('#rc-drift')).toHaveText(/^\+0:3\d late$/);
+	await together(pad, 65_000);
+	await expect(pad.locator('#rc-drift')).toHaveText('+1 min late');
 	await expect(pad.locator('#rc-drift')).toHaveClass('late');
 });
 
@@ -528,6 +528,10 @@ test('once the timer starts, the version fades and the lateness takes its place 
 	await page.keyboard.press('Space');
 	await page.clock.runFor(1_100);
 	await expect(version).toHaveCSS('opacity', '0');
+	await page.keyboard.press('Space'); // a pause, to be a minute late and show it
+	await page.clock.fastForward(61_000);
+	await page.clock.runFor(1_100);
+	await expect(page.locator('#drift')).toHaveText('+1 min late');
 	const [v, d] = await Promise.all([version, page.locator('#drift')].map(async (l) => (await l.boundingBox())!));
 	expect(Math.abs(v.x + v.width / 2 - (d.x + d.width / 2))).toBeLessThan(1); // both centred on the screen
 	await page.keyboard.press('End');

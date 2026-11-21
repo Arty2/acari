@@ -40,7 +40,7 @@
 <div id="swipe-hint"></div>
 <div id="top-bar">
   <div id="session-timer">00:00</div>
-  <!-- How far the schedule runs late or early: "3:20 late". -->
+  <!-- How far the schedule runs late or early: "+3 min late". -->
   <div id="drift" hidden></div>
   <div id="app-version"></div>
   <div id="kiosk-tag"></div>
@@ -263,7 +263,7 @@
     </ul>
     <h2>Running late or early</h2>
     <ul>
-      <li>When the first session starts, Acari plans when the queue should end. The top line then says how far it is from that plan: <strong style="color:var(--c-warn)">3:20 late</strong>, <strong style="color:var(--c-reset)">1:05 early</strong>, or <strong>on time</strong> (less than 30 seconds either way).</li>
+      <li>When the first session starts, Acari plans when the queue should end. The top line then says how far it is from that plan: <strong style="color:var(--c-warn)">+3 min late</strong> or <strong style="color:var(--c-reset)">&#x2212;1 min early</strong>, in whole minutes. Less than a minute either way shows nothing.</li>
       <li>Pausing, overtime and added minutes make it later. Moving on early makes it earlier. Changing the queue or a length changes the plan, not the lateness.</li>
       <li>It shows only with a queue, and not in kiosk mode. A remote pad shows it in its top bar. A reset starts a new plan.</li>
     </ul>
@@ -438,7 +438,7 @@
     <div class="rc-top-left">
       <span id="remote-status-bar">connecting&#x2026;</span>
       <span id="rc-others" hidden></span>
-      <!-- How far the schedule runs late or early: "3:20 late". -->
+      <!-- How far the schedule runs late or early: "+3 min late". -->
       <span id="rc-drift" hidden></span>
     </div>
     <div class="rc-top-right">

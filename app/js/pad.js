@@ -4,7 +4,7 @@
 import { $, pad, fmt, nextUntilMs, codeParam, remoteUrl, kioskUrl, go, copyText, haptic,
   openModal, closeModal, wireBtn, backdropClose, CODE_RE } from './util.js';
 import { parseQueue, parseLength, parseWarn, queueStr, queueRows, toMins, warnStr, warnPoints,
-  scheduleEnd, driftOf, driftParts, driftText, driftClass } from './queue.js';
+  scheduleEnd, driftOf, driftParts, driftClass } from './queue.js';
 import { clientLink, LOST_MS } from './transport.js';
 import { qrSvg } from './qr.js';
 import { openQueueWindow } from './queuewin.js';
@@ -406,12 +406,11 @@ function rcRender() {
   // from before 0.5.0 sends none); only for a queue, as on the kiosk.
   const d = Number.isFinite(model.planEnd) && (model.nextQueue?.length || model.prevCount)
     ? driftOf(model.planEnd, Date.now(), rem, modelEnd(), model.nextQueue) : null;
-  // Signed, with the word after it: a phone has room for the number only.
-  const driftEl = $('rc-drift'), text = d === null ? '' : driftText(d);
+  // The minutes, then the word: a phone has room for the minutes only.
+  const driftEl = $('rc-drift'), parts = d === null ? null : driftParts(d), text = parts?.join('') ?? '';
   if (driftEl.title !== text) {
-    const [num, word] = d === null ? ['', ''] : driftParts(d);
-    driftEl.replaceChildren(word ? num : text, ...(word ? [Object.assign(document.createElement('span'), {className: 'd-word', textContent: word})] : []));
-    driftEl.className = d === null ? '' : driftClass(d); driftEl.title = text;
+    driftEl.replaceChildren(...(parts ? [parts[0], Object.assign(document.createElement('span'), {className: 'd-word', textContent: parts[1]})] : []));
+    driftEl.className = parts ? driftClass(d) : ''; driftEl.title = text;
   }
   driftEl.hidden = !text;
   // Elapsed time since the session started, moved on by the clock like the count.

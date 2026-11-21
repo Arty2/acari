@@ -168,14 +168,15 @@ function renderPresets() {
   });
 }
 
-// How far the schedule runs late or early, after the time since start. Not
-// in kiosk mode (see tick.css): that is the audience's screen.
+// How far the schedule runs late or early, in the middle of the top line
+// where the version was. Not in kiosk mode (see tick.css): that is the
+// audience's screen.
 let lastDrift = '';
 function renderDrift() {
   // The version in the top line fades once a session is under way.
   document.body.classList.toggle('started', isStarted());
   const d = showsDrift() ? drift() : null;
-  const key = d === null ? '' : driftText(d);
+  const key = d === null ? '' : driftText(d); // '' under a minute: nothing shown
   if (key === lastDrift) return;
   lastDrift = key; driftEl.textContent = key; driftEl.hidden = !key;
   driftEl.className = d === null ? '' : driftClass(d);

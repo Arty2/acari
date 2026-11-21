@@ -543,7 +543,7 @@ test('the pad shows the kiosk\'s lateness, whatever the difference between their
 	const planEnd = await page.evaluate(() => Date.now() + 3_600_000);
 	await kiosk.send(kioskState({ warnBase: [null, 60], planEnd, drift: 200 }));
 	await page.clock.runFor(500);
-	await expect(page.locator('#rc-drift')).toHaveText('+3:20 late');
+	await expect(page.locator('#rc-drift')).toHaveText('+3 min late');
 });
 
 test('when the lost kiosk answers again, the pad sends its timer over, and it wins', async ({ page, context }) => {

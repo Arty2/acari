@@ -6,7 +6,7 @@
 - Source code: [github.com/Arty2/acari](https://github.com/Arty2/acari)
 - The older timer, /tick: [heracl.es/tick](https://heracl.es/tick)
 
-![Acari showing 09:53 left in a keynote, on time, with a break and a Q&A session waiting next](./screenshots/ticker-screenshot_01.png)
+![Acari showing 09:53 left in a keynote, with a break and a Q&A session waiting next](./screenshots/ticker-screenshot_01.png)
 
 ---
 
@@ -59,7 +59,7 @@ Open [acari.vercel.app](https://acari.vercel.app) in a browser. Nothing else is 
 
 - The top left shows how long the session has been running. It is hidden in clock mode.
 - The top middle shows the version number. It is hidden in kiosk mode. When a new version has downloaded and is waiting, it shows both, for example `v0.4.1 > 0.4.2`. The version fades out when the timer starts, and comes back when it is reset.
-- In its place, while the timer runs and there is a queue, is how late or early the queue is running, for example `3:20 LATE`. See [Running late or early](#running-late-or-early). It is hidden in kiosk mode and in clock mode.
+- In its place, while the timer runs and there is a queue, is how late or early the queue is running, for example `+3 MIN LATE`. See [Running late or early](#running-late-or-early). It is hidden in kiosk mode and in clock mode.
 - The top right shows the time of day.
 - The **?** button (bottom left) opens the manual.
 - The **⋮** button (bottom right) opens the menu.
@@ -179,9 +179,11 @@ When the first session starts, Acari works out when the whole queue should end: 
 
 | Shown | Meaning |
 |---|---|
-| `3:20 late` (orange) | The queue will end 3 minutes and 20 seconds after the plan |
-| `1:05 early` (green) | The queue will end 1 minute and 5 seconds before the plan |
-| `on time` | Less than 30 seconds either way |
+| `+3 MIN LATE` (orange) | The queue will end at least 3 minutes after the plan |
+| `−1 MIN EARLY` (green) | The queue will end at least 1 minute before the plan |
+| (nothing) | Less than a minute either way |
+
+It counts whole minutes, rounded down: 3 minutes and 50 seconds late shows `+3 MIN LATE`. A queue is never kept to the second, so less than a minute is not shown.
 
 - Pausing, overtime, added minutes, and a loaded session waiting to be started make the queue later. Moving on to the next session before the time is up makes it earlier.
 - Changing the queue, or the length of the current session, changes the plan too. So adding a session does not make the queue late. **Prev** does not change it either.
@@ -254,7 +256,7 @@ The code is in a box. Typing another code and pressing `Enter` makes this screen
 
 ### The remote pad
 
-The top bar of the remote pad shows the connection, how late or early the queue is running, the code of the timer, and a small QR code. On a phone, late is shown as `+3:20` in orange, and early as `−1:05` in green. See [Running late or early](#running-late-or-early). Typing another code into the bar and pressing `Enter` switches the remote pad to that timer.
+The top bar of the remote pad shows the connection, how late or early the queue is running, the code of the timer, and a small QR code. On a phone, the word is left out: `+3 MIN` in orange, or `−1 MIN` in green. See [Running late or early](#running-late-or-early). Typing another code into the bar and pressing `Enter` switches the remote pad to that timer.
 
 Under the top bar is a small picture of the kiosk, in a frame shaped like a screen (4:3). It shows the same things as the kiosk:
 
