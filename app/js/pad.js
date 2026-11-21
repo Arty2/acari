@@ -190,12 +190,15 @@ function renderWhoList(snap) {
     // in this browser has no address to show; a browser may hide one.
     const bc = host ? me?.via === 'bc' : w.via === 'bc';
     const at = host ? hostWhere : w.via === 'p2p' ? {addr: str(w.addr, 45), net: str(w.net, 8)} : null;
-    const title = bc ? 'This browser' : at?.addr || 'Address hidden';
+    // Most browsers hide a device's local address (a .local name stands in
+    // for it), and it is unknown until the connection is asked: then a word,
+    // in capitals (tick.css), where an address would be.
+    const title = bc ? 'This browser' : at?.addr || 'Address unknown';
     const net = bc ? 'Local' : NET[at?.net] ?? '';
     const btn = el('button', 'who-row' + (host ? ' main' : '') + (gone ? ' gone' : '') + (mine ? ' me' : ''));
     btn.type = 'button'; btn.disabled = gone;
     const top = el('div', 'who-top');
-    top.append(icon(w.role === 'pad' ? 'pad' : 'kiosk'), el('span', 'who-addr', title));
+    top.append(icon(w.role === 'pad' ? 'pad' : 'kiosk'), el('span', 'who-addr' + (!bc && !at?.addr ? ' who-noaddr' : ''), title));
     // This pad: a dot where the others have their role.
     if (mine) top.append(Object.assign(el('span', 'who-me-dot'), {title: 'This remote'}));
     else top.append(el('span', 'who-tag', gone ? 'disconnected' : host ? 'main' : w.role === 'mirror' ? 'read only' : ''));

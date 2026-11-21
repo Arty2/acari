@@ -306,7 +306,7 @@ With more than one kiosk or more than one remote pad, a remote pad shows a count
 
 Tapping **Connected**, or the count, opens a list of every kiosk and remote pad. Each one shows:
 
-- its network address, with its eye or palm, in green for the remote pad in hand. A tab in the same browser shows **This browser**. A browser may hide a device's local address; then it shows **Address hidden**;
+- its network address, with its eye or palm, in green for the remote pad in hand. A tab in the same browser shows **This browser**. Most browsers hide a device's local address from the others, so a device on the same network often shows **ADDRESS UNKNOWN**;
 - under that, whether it is **LOCAL** (on the same network) or across the **INTERNET**, then the device and browser, such as **iPhone · Safari**;
 - its role: **MAIN** for the kiosk that holds the timer, framed, and **READ ONLY** for the other kiosks, which only follow it. A green dot marks the remote pad in hand.
 
