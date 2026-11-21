@@ -193,7 +193,9 @@ function renderWhoList(snap) {
     // Most browsers hide a device's local address (a .local name stands in
     // for it), and it is unknown until the connection is asked: then a word,
     // in capitals (tick.css), where an address would be.
-    const title = bc ? 'This browser' : at?.addr || 'Address unknown';
+    // A tab in the kiosk's browser has no address to show: it is another tab
+    // there (this pad's own row, when this pad is one, is this tab).
+    const title = bc ? (mine ? 'This tab' : 'Other tab') : at?.addr || 'Address unknown';
     const net = bc ? 'Local' : NET[at?.net] ?? '';
     const btn = el('button', 'who-row' + (host ? ' main' : '') + (gone ? ' gone' : '') + (mine ? ' me' : ''));
     btn.type = 'button'; btn.disabled = gone;

@@ -1395,7 +1395,7 @@ test('the count opens a list of the kiosks and remotes, each with its device and
 	await expect(list.locator('.who-me-dot')).toHaveCount(1);
 	// All in this browser here: no address, then how it is reached, and the
 	// device as its browser names it.
-	await expect(list.locator('.who-addr')).toHaveText(Array(4).fill('This browser'));
+	await expect(list.locator('.who-addr')).toHaveText(['Other tab', 'Other tab', 'This tab', 'Other tab']);
 	for (const sub of await list.locator('.who-sub').allTextContents()) expect(sub).toMatch(/^Local · \S/);
 	await expect(list.locator('.who-net').first()).toHaveCSS('text-transform', 'uppercase');
 	await pad.keyboard.press('Escape');
