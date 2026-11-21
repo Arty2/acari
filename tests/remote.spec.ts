@@ -537,6 +537,15 @@ test('with the kiosk lost, the next session warns at its own points on the pad, 
 	expect(sync?.snap.sessionWarn).toEqual([240, null]);
 });
 
+test('the pad shows the kiosk\'s lateness, whatever the difference between their clocks', async ({ page, context }) => {
+	const kiosk = await padWithFakeKiosk(page, context);
+	// A plan an hour off by the pad's clock: the kiosk's clock is that far out.
+	const planEnd = await page.evaluate(() => Date.now() + 3_600_000);
+	await kiosk.send(kioskState({ warnBase: [null, 60], planEnd, drift: 200 }));
+	await page.clock.runFor(500);
+	await expect(page.locator('#rc-drift')).toHaveText('+3:20 late');
+});
+
 test('when the lost kiosk answers again, the pad sends its timer over, and it wins', async ({ page, context }) => {
 	const kiosk = await padWithFakeKiosk(page, context);
 	await page.clock.runFor(7_000);

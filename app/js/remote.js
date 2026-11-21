@@ -43,7 +43,10 @@ function stateSnap() {
     black: S.blackout, watch: S.watchMode, msg: opMsgText,
     theme: isLight() ? 'light' : 'dark',
     started: isStarted(), full: isFull(), remotes: countRole('pad'), kiosks: 1 + countRole('mirror'),
-    elapsed: S.T0_ABSSEC === null ? null : absSec() - S.T0_ABSSEC, planEnd: S.planEnd };
+    elapsed: S.T0_ABSSEC === null ? null : absSec() - S.T0_ABSSEC, planEnd: S.planEnd,
+    // planEnd is a time by this device's clock, which another device's may
+    // not match: it makes the plan again by its own, from this.
+    drift: drift() };
 }
 export function broadcastState() { remoteTransport?.send(stateSnap()); }
 
@@ -234,6 +237,8 @@ function applySync(snap) {
     else { T.applyState(S.remaining === S.totalSecs ? 'idle' : 'pause'); T.renderDigits(S.remaining); }
   }
   S.preWatchRunning = false; // the pad's timer, running or not, as it is
+  // The pad's plan, made again by this clock (see drift in stateSnap).
+  if (Number.isFinite(snap.drift)) replan(snap.drift);
   T.renderBlackBtn(); // after any change of theme above
   savePrefs(); T.renderSessionQueue(); T.applyState(S.uiState);
 }
@@ -395,6 +400,8 @@ function adoptSnap(s) {
     S.running = false; S.remaining = S.resumeVal = rem; S.lastRenderedSec = null;
     if (changed) { T.applyState(ui, ui === 'reset' ? 700 : 0); T.renderDigits(rem); }
   }
+  // The host's plan, by this screen's clock (see drift in stateSnap).
+  if (Number.isFinite(s.drift)) replan(s.drift);
   T.showName();
   T.renderSessionQueue();
 }

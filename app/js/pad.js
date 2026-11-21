@@ -294,6 +294,10 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeModal
 // and wins — the kiosk was the one out of touch. Except when this pad knows
 // it was itself offline: then the kiosk's timer wins, and the pad adopts it.
 let model = null, modelAt = 0, lastHeardAt = 0, padWasOffline = false, rcHeard = false;
+// When the session on the pad's copy ends: fixed while it runs (from when
+// the kiosk's figure came), so the lateness doesn't wobble by a second.
+const modelEnd = () => model.untilTarget
+  ?? (model.running ? Math.max(Date.now(), modelAt + model.remaining * 1000) : null);
 const kioskLost = () => rcHeard && Date.now() - lastHeardAt >= LOST_MS;
 const modelRemaining = () => !model ? 0
   : model.untilTarget ? Math.round((model.untilTarget - Date.now()) / 1000)
@@ -401,7 +405,7 @@ function rcRender() {
   // How far the schedule runs late or early, by the kiosk's plan (a kiosk
   // from before 0.5.0 sends none); only for a queue, as on the kiosk.
   const d = Number.isFinite(model.planEnd) && (model.nextQueue?.length || model.prevCount)
-    ? driftOf(model.planEnd, Date.now(), rem, model.untilTarget, model.nextQueue) : null;
+    ? driftOf(model.planEnd, Date.now(), rem, modelEnd(), model.nextQueue) : null;
   // Signed, with the word after it: a phone has room for the number only.
   const driftEl = $('rc-drift'), text = d === null ? '' : driftText(d);
   if (driftEl.title !== text) {
@@ -421,13 +425,21 @@ function rcOnState(msg) {
   // over (fresh), or to a kiosk that was lost while this pad stayed online.
   if (model && ((msg.fresh && !model.fresh) || (wasLost && !padWasOffline))) {
     rebase();
-    link?.send({type:'sync', snap: model});
+    // The lateness as this pad sees it: its plan is in its own clock, which
+    // the kiosk's may not match (see below).
+    const d = Number.isFinite(model.planEnd) ? driftOf(model.planEnd, Date.now(), model.remaining, modelEnd(), model.nextQueue ?? []) : null;
+    link?.send({type:'sync', snap: {...model, drift: d}});
     lastHeardAt = Date.now(); padWasOffline = false;
     rcSetStatus('conn', 'Connected'); rcRender();
     return; // the kiosk answers with its new state, which is ours
   }
   padWasOffline = false;
   model = msg; modelAt = lastHeardAt = Date.now();
+  // The kiosk's plan is a time by its clock, and a device's clock can be
+  // seconds away from another's: taken as it is, the difference read as
+  // lateness. So the plan is made again here, by this clock, from the
+  // lateness the kiosk sends.
+  if (Number.isFinite(msg.drift)) model.planEnd = scheduleEnd(Date.now(), msg.remaining, modelEnd(), msg.nextQueue ?? []) - msg.drift * 1000;
   rcHeard = true; rcSetStatus('conn', 'Connected'); rcRender();
 }
 // This pad's own connection. Offline, it says so; whatever it does then is

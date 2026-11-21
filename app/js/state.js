@@ -97,7 +97,12 @@ export const isFull = () => !S.running && !S.untilTarget && S.remaining === S.to
 export const isStarted = () => S.running || S.T0_ABSSEC !== null || !!S.untilTarget;
 // When the schedule would end now; and how far that is from the plan, in
 // seconds (late is positive), or null with no plan.
-export const projectedEnd = () => scheduleEnd(Date.now(), liveRemaining(), S.untilTarget, S.nextQueue);
+// A running session ends at a fixed moment (the count runs in whole seconds
+// from resumeAbsSec), not at now plus whole seconds left, which wobbled by a
+// second as the milliseconds went by.
+const currentEnd = () => S.untilTarget
+  ?? (S.running ? Math.max(Date.now(), (S.resumeAbsSec + S.resumeVal) * 1000) : null);
+export const projectedEnd = () => scheduleEnd(Date.now(), liveRemaining(), currentEnd(), S.nextQueue);
 export const drift = () => S.planEnd === null ? null : Math.round((projectedEnd() - S.planEnd) / 1000);
 // Shown only for a schedule: a queue still to come, or sessions already run.
 export const showsDrift = () => S.planEnd !== null && (S.nextQueue.length > 0 || S.prevSessions.length > 0);
