@@ -40,7 +40,8 @@ html.overlay body{--dim:#c4c4c4;--c-idle:#d8d8d8;--c-next:#b9a2ee}
 html.overlay body.light{--dim:#3a3a3a;--c-idle:#222}
 /* The queue is dimmed to sit back on the timer's own background; not here. */
 html.overlay .sq-item{opacity:1}
-html.overlay :is(#btn-menu,#btn-tick,#status-hint,#swipe-hint,#key-buffer,#app-version){display:none!important}
+/* The lateness too: an overlay is the audience's screen, as a kiosk is. */
+html.overlay :is(#btn-menu,#btn-tick,#status-hint,#swipe-hint,#key-buffer,#app-version,#drift){display:none!important}
 html.overlay #app{text-shadow:0 0 0.12em rgba(0,0,0,0.7)}
 html.overlay body.light #app{text-shadow:0 0 0.12em rgba(255,255,255,0.8)}
 html.overlay body:has(#blackout:not([hidden])) :is(#app,#top-bar){visibility:hidden}

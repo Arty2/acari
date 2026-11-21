@@ -372,8 +372,18 @@ function adoptSnap(s) {
   // it keeps the device's own theme in storage rather than the host's.
   if (s.theme === 'light' || s.theme === 'dark') { document.body.classList.toggle('light', s.theme === 'light'); fromUrl.theme = true; T.renderBlackBtn(); }
   if (typeof s.msg === 'string') showOpMsg(s.msg.slice(0, 40)); // for a kiosk that joined after it went up
-  if (Number.isFinite(s.warn1)) S.warnSecs1 = s.warn1;
-  if (Number.isFinite(s.warn2)) S.warnSecs2 = s.warn2;
+  // The host's warnings as it holds them: those set with W, and the
+  // session's own apart from them, so that this screen, taking over, doesn't
+  // keep one session's own as its W for every session after. A host from
+  // before 0.5.0 sends only the points in effect.
+  if (Array.isArray(s.warnBase)) {
+    const w = toWarnPair(s.warnBase);
+    S.warnSecs1 = w?.[0] ?? null; S.warnSecs2 = w?.[1] ?? S.warnSecs2;
+    S.sessionWarn = toWarnPair(s.sessionWarn);
+  } else {
+    if (Number.isFinite(s.warn1)) S.warnSecs1 = s.warn1;
+    if (Number.isFinite(s.warn2)) S.warnSecs2 = s.warn2;
+  }
   const total = toMins(s.totalSecs / 60); if (total) S.totalSecs = total * 60;
   if (Number.isFinite(s.elapsed) && s.elapsed >= 0) {
     const t0 = absSec() - Math.floor(s.elapsed);

@@ -72,11 +72,17 @@ export const warnPoints = (own, base, lenSecs) => [
 // When the schedule would end, from now: the current session's time left (or
 // its target time), then each session after it in turn. One that counts down
 // to a time of day ends then, or at once if the schedule is already past it.
+// Once the clock passes that time, the next one is tomorrow's: a time more
+// than half a day on is taken as today's, gone by, or a schedule running a
+// minute past it would read as a day late.
+const HALF_DAY = 12 * 3600000;
 export function scheduleEnd(now, left, target, queue) {
   let t = target ?? now + Math.max(0, left) * 1000;
   for (const e of queue) {
-    if (e.at) { const [h, m] = e.at.split(':').map(Number); t = Math.max(t, nextUntilMs(h, m)); }
-    else t += e.mins * 60000;
+    if (e.at) {
+      const [h, m] = e.at.split(':').map(Number), at = nextUntilMs(h, m);
+      if (at - t <= HALF_DAY) t = Math.max(t, at);
+    } else t += e.mins * 60000;
   }
   return t;
 }

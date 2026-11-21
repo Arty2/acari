@@ -537,3 +537,25 @@ test('once the timer starts, the version fades and the lateness takes its place 
 	await page.keyboard.press('End');
 	await expect(version).toHaveCSS('opacity', '1');
 });
+
+test('a time of day still queued once it has passed doesn\'t make the schedule a day late', async ({ page }) => {
+	await open(page, '#mins=30' + q('Panel>[14:30]'), '2026-11-14T14:00:00');
+	await page.keyboard.press('Space'); // planned to end at 14:30
+	await page.clock.fastForward(60_000);
+	await page.keyboard.press('Space'); // paused at 14:01 with 29 minutes left
+	await page.clock.fastForward(31 * 60_000); // 14:32: [14:30] is behind us, still queued
+	await page.clock.runFor(1_100);
+	await expect(page.locator('#drift')).toHaveText(/^\+3[01] min late$/); // ends 15:01, not tomorrow
+});
+
+test('a time of day set in the queue window with new sessions starts no lateness', async ({ page }) => {
+	await open(page, '#mins=20' + q('A>5'));
+	await page.keyboard.press('n');
+	await page.locator('#queue-current-len').fill('14:30'); // starts the countdown, and the plan
+	await page.locator('#queue-list .qr-ghost .qr-label').fill('B');
+	await page.locator('#queue-list .qr-row').nth(1).locator('.qr-mins').fill('25');
+	await page.locator('#next-set').click();
+	await page.clock.runFor(1_100);
+	await expect(digits(page)).toHaveText(/^4H\s?17:5\d$/); // to 14:30
+	await expect(page.locator('#drift')).toBeHidden(); // B is in the plan, not late
+});

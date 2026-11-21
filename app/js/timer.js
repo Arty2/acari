@@ -545,8 +545,10 @@ const openNextModal = () => {
   openQueueWindow({label: S.customLabel, len: curLenStr(), warn: warnStr(S.sessionWarn, ', ')}, S.nextQueue, ({label, len, warn, queue}) => {
     // Only what was edited: the timer may have moved on while it was open.
     const d = drift();
-    setCurrent(label, len, warn);
+    // The queue first: a time of day set on a session not yet started starts
+    // it, and that first start plans the schedule from the queue as it is.
     if (queue) S.nextQueue = queue;
+    setCurrent(label, len, warn);
     replan(d);
     // Only an edited field becomes the user's own: a share link's name and
     // queue, left alone, aren't saved over the ones stored on this device.

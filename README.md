@@ -59,7 +59,7 @@ Open [acari.vercel.app](https://acari.vercel.app) in a browser. Nothing else is 
 
 - The top left shows how long the session has been running. It is hidden in clock mode.
 - The top middle shows the version number. It is hidden in kiosk mode. When a new version has downloaded and is waiting, it shows both, for example `v0.4.1 > 0.4.2`. The version fades out when the timer starts, and comes back when it is reset.
-- In its place, while the timer runs and there is a queue, is how late or early the queue is running, for example `+3 MIN LATE`. See [Running late or early](#running-late-or-early). It is hidden in kiosk mode and in clock mode.
+- In its place, while the timer runs and there is a queue, is how late or early the queue is running, for example `+3 MIN LATE`. See [Running late or early](#running-late-or-early). It is hidden in kiosk mode, in clock mode and in an overlay.
 - The top right shows the time of day.
 - The **?** button (bottom left) opens the manual.
 - The **⋮** button (bottom right) opens the menu.
@@ -188,7 +188,7 @@ It counts whole minutes, rounded down: 3 minutes and 50 seconds late shows `+3 M
 - Pausing, overtime, added minutes, and a loaded session waiting to be started make the queue later. Moving on to the next session before the time is up makes it earlier.
 - Changing the queue, or the length of the current session, changes the plan too. So adding a session does not make the queue late. **Prev** does not change it either.
 - A session that counts down to a time of day ends at that time. Sessions after it are planned from it, so time lost before it is made up there.
-- It is shown only when there is a queue, or there were sessions before this one. It is hidden in kiosk mode, so the audience does not see it. A remote pad shows it in its top bar.
+- It is shown only when there is a queue, or there were sessions before this one. It is hidden in kiosk mode and in an overlay, so the audience does not see it. A remote pad shows it in its top bar.
 - **reset** and `End` drop the plan, and the next start makes a new one. `Enter` starts again at once, with a new plan.
 
 ---
@@ -367,7 +367,7 @@ In a link, `size=150` sets the size, and `hide=top,queue` hides parts. A link's 
 Streaming programs, such as OBS, can show a web page over the video. `overlay=1` in a link makes Acari fit for that:
 
 - The page has no background, so the video shows around the time.
-- The **?** and **⋮** buttons, the hints and the version number are hidden. The menu does not open by itself. `Tab` still opens it.
+- The **?** and **⋮** buttons, the hints, the version number and how late or early the queue runs are hidden. The menu does not open by itself. `Tab` still opens it.
 - The time has a soft shadow, and the dim greys are lighter, so they can be read over any picture.
 - **Black** hides the time, as it cannot cover the video.
 

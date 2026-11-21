@@ -974,6 +974,23 @@ test('when the first kiosk is lost, a read-only kiosk takes over and the remote 
 	await expect(mirror.locator('#label-text')).toHaveText('PAUSED');
 });
 
+test('a read-only kiosk that takes over keeps the W warnings, not the last session\'s own', async ({ page, context }) => {
+	const code = await hostWithRemote(page, '#mins=5&next=Talk>20!10,3|B>20');
+	const pad = await padFor(context, code);
+	const mirror = await kioskFor(context, code);
+	await pad.locator('#rc-next').click(); // Talk: warnings of its own, at 10 and 3 minutes
+	await together(page, 2_000);
+	await page.close();
+	await together(mirror, 10_000); // the takeover
+	await expect(mirror.locator('body')).not.toHaveClass(/mirror/);
+	await pad.locator('#rc-next').click(); // B: none of its own, so the automatic 5 minutes
+	await pad.locator('#rc-toggle').click();
+	await together(mirror, 1_000);
+	await mirror.clock.fastForward(10 * 60_000); // about 9:59 left
+	await mirror.clock.runFor(100);
+	await expect(mirror.locator('#timer-display')).toHaveClass(/s-run/);
+});
+
 test('the remote window can join another timer as a kiosk', async ({ page, context }) => {
 	const code = await hostWithRemote(page, '#mins=20&label=Keynote');
 	const other = await context.newPage();

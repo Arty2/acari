@@ -71,6 +71,16 @@ test('an overlay has no background, no corner buttons, no menu and no hint; Blac
 	await expect(digits(page)).toBeVisible();
 });
 
+test('an overlay doesn\'t show the audience how late the queue runs', async ({ page }) => {
+	await open(page, '#mins=5&next=B>5&overlay=1');
+	await page.keyboard.press('Space');
+	await page.keyboard.press('Space'); // paused two minutes
+	await page.clock.fastForward(120_000);
+	await page.clock.runFor(1_100);
+	await expect(page.locator('#drift')).toHaveText('+2 min late');
+	await expect(page.locator('#drift')).toBeHidden();
+});
+
 test('share carries the size, the hidden parts and the overlay', async ({ page, context }) => {
 	await context.grantPermissions(['clipboard-read', 'clipboard-write']);
 	await open(page, '#mins=25&size=120&hide=top&overlay=1');

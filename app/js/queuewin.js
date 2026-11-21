@@ -33,6 +33,7 @@ let dragSrc = null;
 let startLen = '';      // the current session's length as the window opened
 let startLabel = '', startWarn = '', startQueue = ''; // and the rest, to tell what was edited
 let onDone = null;
+let warnFixed = false;  // no warnings can be set (a kiosk from before 0.5.0)
 
 const lengthInput = (cls, value) => {
   const inp = document.createElement('input');
@@ -42,10 +43,13 @@ const lengthInput = (cls, value) => {
   return inp;
 };
 const WARN_TITLE = 'Warnings, in minutes before the end: first, second (5, 1). 0 turns one off. Empty: as set with W';
+const OLD_KIOSK = 'The kiosk needs updating to change this here';
 const warnInput = value => {
   const inp = document.createElement('input');
   inp.type = 'text'; inp.className = 'modal-input qr-warn';
-  inp.placeholder = 'warn'; inp.title = WARN_TITLE; inp.setAttribute('aria-label', 'Warnings');
+  inp.placeholder = 'warn'; inp.setAttribute('aria-label', 'Warnings');
+  // Read only where they would not be sent, rather than dropped unseen.
+  inp.readOnly = warnFixed; inp.title = warnFixed ? OLD_KIOSK : WARN_TITLE;
   inp.autocomplete = 'off'; inp.spellcheck = false; inp.value = value;
   return inp;
 };
@@ -185,14 +189,14 @@ const sessions = () => collect().filter(e => !e.empty);
 // wasn't changed, so a running count isn't restarted by a window opened only
 // to rename it.
 export function openQueueWindow(current, queue, done) {
-  onDone = done;
+  onDone = done; warnFixed = !!current.noWarn;
   // fixed: the current session can't be changed from here (a kiosk too old).
   // noWarn: nor the warnings (a kiosk from before 0.5.0 has none).
   const titles = {'queue-current-len': 'Minutes, or HH:MM for a time of day', 'queue-current-warn': WARN_TITLE};
   for (const id of ['queue-current-label', 'queue-current-len', 'queue-current-warn']) {
     const fixed = current.fixed || (id === 'queue-current-warn' && current.noWarn);
     $(id).readOnly = !!fixed;
-    $(id).title = fixed ? 'The kiosk needs updating to change this here' : titles[id] ?? '';
+    $(id).title = fixed ? OLD_KIOSK : titles[id] ?? '';
   }
   $('queue-current-label').value = current.label;
   $('queue-current-len').value = startLen = unbracket(current.len);
