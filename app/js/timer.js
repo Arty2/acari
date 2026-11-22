@@ -695,7 +695,9 @@ async function kioskButton() {
   const w = Math.min(480, here.availWidth);
   const remoteWin = window.open(remoteSession(), 'acari-remote',
     `popup,left=${here.availLeft + here.availWidth - w},top=${here.availTop},width=${w},height=${here.availHeight}`);
-  // (Kiosk mode hides hints; this one is for whoever pressed kiosk.)
+  // Kiosk mode hides hints; this one shows anyway. It shows on the timer,
+  // now on the other screen, the only one this page has; the operator sees
+  // no remote window appear, and the menu's remote still opens one.
   if (!remoteWin) lockHint('remote window blocked: remote in the menu');
 }
 const toggleFullscreen = () => fsEl() ? fsLeave() : (!isIOS && fsEnter(document.documentElement));
@@ -1068,7 +1070,8 @@ const closeWindows = () => {
 initRemote({ applyState, renderDigits: rem => renderDigits(rem), renderSessionQueue, startTimer, pauseTimer,
   doMainAction, fullReset, loadNextTimer, loadPrevTimer, adjustMinutes, adjustLength, setCurrent,
   enterUntilMode, exitUntilMode, toggleWatchMode, toggleTheme, enterKiosk, exitKiosk, hideToolbar,
-  showHint, setBlackout, renderBlackBtn, setStart, showName, closeWindows });
+  showHint, setBlackout, renderBlackBtn, setStart, showName, closeWindows,
+  cancelShare: () => closeShareModal(false) });
 sessionQueue.addEventListener('click', e => { e.stopPropagation(); openNextModal(); });
 document.documentElement.classList.toggle('overlay', URL_OVERLAY);
 applyDisplay();

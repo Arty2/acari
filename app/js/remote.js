@@ -313,7 +313,10 @@ function applySync(snap) {
   if (typeof snap.watch === 'boolean' && snap.watch !== S.watchMode) T.toggleWatchMode();
   // Only a theme that differs: a sync that merely carries the one on screen
   // (a link's, or one adopted from a host) mustn't make it the device's own.
-  if ((snap.theme === 'light' || snap.theme === 'dark') && (snap.theme === 'light') !== isLight()) {
+  // Against the screen's own theme, not one the Share window is previewing,
+  // which is put back first so Cancel can't undo the pad's.
+  if ((snap.theme === 'light' || snap.theme === 'dark') && (snap.theme === 'light') !== ownLight()) {
+    T.cancelShare();
     document.body.classList.toggle('light', snap.theme === 'light');
     if (fresh) fromUrl.theme = true; else setPrefOwn('theme');
   }

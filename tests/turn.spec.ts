@@ -109,7 +109,7 @@ test('the function answers only GET from this site, never cached, and 204 withou
 async function recordPeer(page: import('@playwright/test').Page) {
 	await page.route('**/vendor/peerjs.min.js', (r) => r.fulfill({
 		contentType: 'text/javascript',
-		body: 'window.Peer = class { constructor(id, o) { (window.peerOpts ??= []).push(o); } on() {} destroy() {} };'
+		body: 'window.Peer = class { constructor(id, o) { this.options = o; (window.peerOpts ??= []).push(o); } on() {} destroy() {} };'
 	}));
 }
 const opts = (page: import('@playwright/test').Page) =>
@@ -156,5 +156,21 @@ test('a relay answer that failed is asked for again at the next session', async 
 	// The failed answer the browser logs is the point here; nothing else.
 	expect(errors).toHaveLength(1);
 	expect(errors[0]).toMatch(/502/);
+	errors.length = 0;
+});
+
+test('a relay answer that failed is asked for again a minute later, within the same session', async ({ page, errors }) => {
+	await recordPeer(page);
+	let calls = 0;
+	await page.route('**/api/turn', (r) => (++calls === 1 ? r.fulfill({ status: 502, body: '' }) : r.fulfill({ json: { iceServers: sample.iceServers.slice(1) } })));
+	await open(page, '#mins=20');
+	await menu(page);
+	await page.locator('#btn-remote').click();
+	await expect.poll(async () => (await opts(page)).length).toBe(1);
+	const urls = async () => (await opts(page))[0].config.iceServers.flatMap((s) => s.urls);
+	expect(await urls()).not.toContain('turns:turn.cloudflare.com:443?transport=tcp');
+	await page.clock.runFor(61_000);
+	await expect.poll(urls).toContain('turns:turn.cloudflare.com:443?transport=tcp'); // for connections from now on
+	expect(errors).toHaveLength(1); // the 502, which is the point here
 	errors.length = 0;
 });

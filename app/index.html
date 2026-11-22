@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="version" content="0.7.0">
+<meta name="version" content="0.7.1">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
 <meta name="theme-color" content="#0a0a0a">
 <meta name="mobile-web-app-capable" content="yes">
@@ -307,7 +307,7 @@
     <h2>Remote pad</h2>
     <ul>
       <li>The remote pad shows a small picture of this screen, in a frame. It shows the time left, the session name, the queue, <strong>PAUSED</strong> or <strong>OVERTIME</strong>, and any message. It uses this screen's theme. On a wide screen, the picture is on the left and the buttons are on the right. The remote pad keeps its own screen from going dark.</li>
-      <li>Before a kiosk answers, the remote pad is a timer of its own, and its buttons work on it. When a kiosk answers, a remote pad that was used sends it its timer, unless that kiosk has already started.</li>
+      <li>Before a kiosk answers, the remote pad is a timer of its own, and its buttons work on it. A new kiosk opened with its code takes that timer; a kiosk that was there first keeps its own.</li>
       <li><strong>Reset</strong> starts the session again. <strong>Start</strong> starts the timer, and then reads <strong>Pause</strong>. In overtime, <strong>Pause</strong> does not work, so the time past the end keeps counting.</li>
       <li><strong>Timer</strong> turns this screen to clock mode, and then reads <strong>Clock</strong>. While the clock shows, <strong>Reset</strong>, <strong>Start</strong> and the minute buttons do not work.</li>
       <li>The minute buttons add or take away time. Before the start, they change the length instead.</li>

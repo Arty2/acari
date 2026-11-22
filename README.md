@@ -336,7 +336,7 @@ If the kiosk stops answering for a few seconds, the remote pad says **Disconnect
 
 A remote pad that has not reached a kiosk yet, or has no code, is a timer of its own. It starts at 10 minutes, as a new kiosk does, and its frame is dashed. **Start**, the minute buttons, the queue box and **Queue**, **Next** and **Reset** all work on it.
 
-When a kiosk answers, a remote pad that was used this way sends it its timer, as after a lost kiosk, but only if that kiosk has not started a session. A kiosk with a session under way keeps it, so a tap while the remote pad is still connecting cannot replace a talk in progress. A remote pad that was left as it was shows the kiosk's timer.
+When a kiosk answers, a remote pad that was used this way sends it its timer, as after a lost kiosk, but only to a kiosk that has no timer of its own: one opened with the remote pad's code (from **Add a kiosk**, or **Join** and **Kiosk**) that found no one there. A kiosk that was already there keeps its session and its queue, so a tap while the remote pad is still connecting cannot replace them. The remote pad then shows that kiosk's timer.
 
 ### What needs the internet
 

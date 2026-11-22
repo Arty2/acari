@@ -1024,6 +1024,23 @@ test('a pad tapped while connecting does not replace a session already running o
 	await expect(pad.locator('#remote-state-display')).toHaveText(/^24:5\d$/); // and the pad shows it
 });
 
+test('a pad tapped while connecting leaves a kiosk that has not started its queue as it was', async ({ page, context }) => {
+	const code = await hostWithRemote(page, '#mins=25&next=Panel>30|QA>10'); // set up, not started
+	await page.keyboard.press('Escape');
+	const pad = await context.newPage();
+	await pad.addInitScript(() => { // slow to say hello: it is still connecting when tapped
+		const real = BroadcastChannel.prototype.postMessage;
+		BroadcastChannel.prototype.postMessage = function (m) { if (m?.type === 'hello') return; return real.call(this, m); };
+	});
+	await visit(pad, '/#remote=' + code);
+	await pad.locator('[data-rc="adj:1"]').click();
+	await together(page, 2_500);
+	await together(pad, 600);
+	await expect(digits(page)).toHaveText('25:00');
+	await expect(page.locator('.sq-queued')).toHaveCount(2); // the queue kept
+	await expect(pad.locator('#remote-state-display')).toHaveText('25:00');
+});
+
 test('the menu button says whether a session is waiting or connected', async ({ page, context }) => {
 	await open(page, '#mins=20');
 	await menu(page);

@@ -253,7 +253,9 @@ let rcCmdSeq = 0;
 const rcCmdBase = Math.random().toString(36).slice(2, 8);
 function sendCmd(cmd) {
   // While the kiosk is lost, this pad's copy is the timer: commands act on it.
-  if (kioskLost()) { localCmd(cmd); return; }
+  // So do they while its own timer waits to be handed to a kiosk that has
+  // opened a link but not yet sent its state: sent, they'd be undone by it.
+  if (kioskLost() || model?.touched) { localCmd(cmd); return; }
   link?.send({type:'cmd', cmd, id: `${rcCmdBase}-${++rcCmdSeq}`});
 }
 
@@ -552,9 +554,13 @@ function rcRender() {
 setInterval(rcRender, 250);
 
 function rcOnState(msg) {
-  // A pad used before any kiosk answered hands its timer only to one with no
-  // session under way: a tap while connecting mustn't replace a live talk.
-  if (model.touched && msg.started) model.touched = false;
+  // A pad used before any kiosk answered hands its timer only to a kiosk
+  // with none of its own to offer (fresh: one that took the code from a
+  // #kiosk link and found nobody). Any other kiosk was there first, with a
+  // session or a queue set up; a tap while connecting mustn't replace them,
+  // so the pad shows that kiosk's timer instead. (Fresh again too, so a
+  // kiosk taking over later isn't handed it either.)
+  if (model.touched && !msg.fresh) Object.assign(model, {touched: false, fresh: true});
   // Never heard before: lost only if the pad's own timer was used meanwhile.
   const wasLost = rcHeard ? kioskLost() : !!model?.touched;
   // Hand our copy over instead of taking the kiosk's: to a new kiosk taking

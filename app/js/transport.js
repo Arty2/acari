@@ -32,14 +32,15 @@ const loadPeer = () => peerLib ??= new Promise((resolve, reject) => {
   document.head.appendChild(script);
 });
 
-// Cloudflare's TURN relay, for devices that can't reach each other directly
+// A TURN relay (Metered's or Cloudflare's), for devices that can't reach each other directly
 // (mobile data, venue and office networks): its login details come from
 // this site's own api/turn, which holds the key. None there (no key set, or
 // offline, or slow): an empty list, and the devices connect as they can.
 // Asked once a page, and again once the details are half way to expiring.
 // An answer that didn't come (offline, slow, a server error) isn't kept:
-// the next session asks again, rather than going without for half a day.
-const RELAY_WAIT_MS = 3000, RELAY_KEEP_MS = 12 * 3600_000;
+// a session asks again a minute later, and so does the next one, rather
+// than going without for half a day.
+const RELAY_WAIT_MS = 3000, RELAY_KEEP_MS = 12 * 3600_000, RELAY_RETRY_MS = 60_000;
 let relay = null, relayAt = 0;
 const relayServers = () => {
   if (relay && Date.now() - relayAt < RELAY_KEEP_MS) return relay;
@@ -64,13 +65,19 @@ export function peerTransport(code, isClient, onReady, onFail) {
     // api/turn.js): new ones as the old pass half way, which PeerJS reads
     // for every connection made from then on. (A minute over: the stored
     // ones are kept for exactly RELAY_KEEP_MS.)
-    const refresh = setInterval(() => relayServers().then(turn => {
-      if (!peer.destroyed) peer.options.config = {...peer.options.config, iceServers: [...STUN, ...turn]};
-    }), RELAY_KEEP_MS + 60_000);
+    // An answer that didn't come is asked for again in a minute instead, so
+    // a slow first answer doesn't leave this page without a relay all day.
+    let refresh = null;
+    const later = () => { refresh = setTimeout(() => relayServers().then(turn => {
+      if (peer.destroyed) return;
+      peer.options.config = {...peer.options.config, iceServers: [...STUN, ...turn]};
+      later();
+    }), relay ? RELAY_KEEP_MS + 60_000 : RELAY_RETRY_MS); };
+    later();
     let conns = [];
     const t = { connected: false, onmessage: null,
       send(msg) { conns.forEach(c => { try { c.send(msg); } catch {} }); },
-      close() { clearInterval(refresh); window.removeEventListener('online', rejoin); peer.destroy(); }
+      close() { clearTimeout(refresh); window.removeEventListener('online', rejoin); peer.destroy(); }
     };
     const wireConn = conn => {
       conn.on('open', () => { conns.push(conn); t.connected = true; t.onmessage?.({type:'_peerOpen'}); });
