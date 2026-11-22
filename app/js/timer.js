@@ -701,7 +701,9 @@ async function kioskButton() {
 const toggleFullscreen = () => fsEl() ? fsLeave() : (!isIOS && fsEnter(document.documentElement));
 
 // ── Theme & Sound ─────────────────────────────────────
-const toggleTheme = () => { document.body.classList.toggle('light'); setPrefOwn('theme'); savePrefs(); showHint(isLight() ? 'light' : 'dark'); renderBlackBtn(); broadcastState(); };
+// A theme only previewed in the Share window is put back first: otherwise
+// this change would be saved and sent as the old one, and Cancel undo it.
+const toggleTheme = () => { closeShareModal(false); document.body.classList.toggle('light'); setPrefOwn('theme'); savePrefs(); showHint(isLight() ? 'light' : 'dark'); renderBlackBtn(); broadcastState(); };
 
 // The bell icon carries the state: struck through when off.
 const updateSoundBtn = () => {

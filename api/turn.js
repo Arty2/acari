@@ -24,6 +24,10 @@ export async function turnServers(env, fetchFn = fetch) {
     body: JSON.stringify({ ttl: TTL }),
     signal: AbortSignal.timeout(5000),
   });
+  // Refused (a bad or revoked key): no relay, as with none set. Down or
+  // busy (5xx, 429): an error, so the page asks again soon instead of
+  // keeping "no relay" for half a day (transport.js).
+  if (r.status >= 500 || r.status === 429) throw new Error(`relay: ${r.status}`);
   if (!r.ok) return null;
   const { iceServers } = await r.json();
   return cleanServers(iceServers);

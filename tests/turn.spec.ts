@@ -43,6 +43,10 @@ test('without a key, or when Cloudflare refuses, the function offers no relay', 
 	expect(await turnServers({}, fake)).toBeNull();
 	expect(called).toBe(false); // nothing asked without a key
 	expect(await turnServers({ CF_TURN_KEY_ID: 'kid', CF_TURN_API_TOKEN: 'bad' }, fake)).toBeNull();
+	// Down or busy is an error (502 to the page), not "no relay": the page
+	// keeps a "no relay" for half a day, and an error not at all.
+	const down = (async () => new Response('', { status: 503 })) as unknown as typeof fetch;
+	await expect(turnServers({ CF_TURN_KEY_ID: 'kid', CF_TURN_API_TOKEN: 'tok' }, down)).rejects.toThrow();
 	expect(cleanServers('junk')).toBeNull();
 	expect(cleanServers([{ urls: 'http://example.com' }, null, { urls: 'turn:x:53' }])).toBeNull();
 	// The older endpoint's single object is taken too.

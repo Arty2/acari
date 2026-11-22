@@ -20,7 +20,7 @@ export const canUpdate = () => !CODE && !document.querySelector('.modal-overlay.
 const CODE = codeParam('remote');
 
 $('remote-pad').classList.add('open');
-setTitle('', 'Remote'); // the timer's state once the kiosk has said it
+setTitle('', 'Remote'); // the time joins it at the first render, below
 $('app').style.display = 'none';
 $('toolbar').style.display = 'none';
 // The kiosk's top line, elapsed time left and clock right, reused as is:
@@ -552,6 +552,9 @@ function rcRender() {
 setInterval(rcRender, 250);
 
 function rcOnState(msg) {
+  // A pad used before any kiosk answered hands its timer only to one with no
+  // session under way: a tap while connecting mustn't replace a live talk.
+  if (model.touched && msg.started) model.touched = false;
   // Never heard before: lost only if the pad's own timer was used meanwhile.
   const wasLost = rcHeard ? kioskLost() : !!model?.touched;
   // Hand our copy over instead of taking the kiosk's: to a new kiosk taking
