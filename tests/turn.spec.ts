@@ -2,11 +2,39 @@ import { test, expect, open, menu } from './fixtures';
 import handler, { turnServers, cleanServers, TTL } from '../api/turn.js';
 
 /*
- * The relay: api/turn.js asks Cloudflare for login details with the key in
- * Vercel's environment; the app asks api/turn for them when a remote session
- * starts. Cloudflare is never called here: its answer is a fixed sample, in
- * the shape its generate-ice-servers endpoint gives.
+ * The relay: api/turn.js asks the provider TURN_PROVIDER names (Metered by
+ * default, or Cloudflare) for login details with the key in Vercel's
+ * environment; the app asks api/turn for them when a remote session starts.
+ * Neither is called here: their answers are fixed samples, in the shapes
+ * their endpoints give.
  */
+const meteredSample = [
+	{ urls: 'stun:stun.relay.metered.ca:80' },
+	{ urls: 'turn:global.relay.metered.ca:80', username: 'u', credential: 'c' },
+	{ urls: 'turn:global.relay.metered.ca:80?transport=tcp', username: 'u', credential: 'c' },
+	{ urls: 'turns:global.relay.metered.ca:443?transport=tcp', username: 'u', credential: 'c' }
+];
+
+test('by default the function asks Metered with the key, for the app named', async () => {
+	const urls: string[] = [];
+	const fake = (async (url: string) => { urls.push(url); return new Response(JSON.stringify(meteredSample)); }) as unknown as typeof fetch;
+	for (const domain of ['acari', 'acari.metered.live', 'https://acari.metered.live/']) {
+		const servers = await turnServers({ METERED_DOMAIN: domain, METERED_API_KEY: 'k&y' }, fake);
+		expect(servers).toEqual(meteredSample.map((s) => ({ ...s, urls: [s.urls] })));
+	}
+	expect(new Set(urls)).toEqual(new Set(['https://acari.metered.live/api/v1/turn/credentials?apiKey=k%26y']));
+});
+
+test('Metered: no key, or a domain that is not Metered\'s, means no relay, and nothing asked', async () => {
+	let called = false;
+	const fake = (async () => { called = true; return new Response('[]'); }) as unknown as typeof fetch;
+	expect(await turnServers({ METERED_DOMAIN: 'acari' }, fake)).toBeNull();
+	expect(await turnServers({ METERED_DOMAIN: 'evil.example.com', METERED_API_KEY: 'k' }, fake)).toBeNull();
+	expect(await turnServers({ TURN_PROVIDER: 'nobody', METERED_DOMAIN: 'acari', METERED_API_KEY: 'k' }, fake)).toBeNull();
+	expect(called).toBe(false);
+	const down = (async () => new Response('', { status: 503 })) as unknown as typeof fetch;
+	await expect(turnServers({ METERED_DOMAIN: 'acari', METERED_API_KEY: 'k' }, down)).rejects.toThrow();
+});
 const sample = {
 	iceServers: [
 		{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.cloudflare.com:53'] },
@@ -18,13 +46,13 @@ const sample = {
 	]
 };
 
-test('the function asks Cloudflare with the key, and drops port 53', async () => {
+test('with TURN_PROVIDER=cloudflare it asks Cloudflare with the key, and drops port 53', async () => {
 	const calls: { url: string; init: RequestInit }[] = [];
 	const fake = async (url: string, init: RequestInit) => {
 		calls.push({ url, init });
 		return new Response(JSON.stringify(sample), { status: 201 });
 	};
-	const servers = await turnServers({ CF_TURN_KEY_ID: 'kid', CF_TURN_API_TOKEN: 'tok' }, fake as typeof fetch);
+	const servers = await turnServers({ TURN_PROVIDER: 'cloudflare', CF_TURN_KEY_ID: 'kid', CF_TURN_API_TOKEN: 'tok' }, fake as typeof fetch);
 	expect(calls).toHaveLength(1);
 	expect(calls[0].url).toBe('https://rtc.live.cloudflare.com/v1/turn/keys/kid/credentials/generate-ice-servers');
 	expect(calls[0].init.method).toBe('POST');
@@ -40,13 +68,13 @@ test('the function asks Cloudflare with the key, and drops port 53', async () =>
 test('without a key, or when Cloudflare refuses, the function offers no relay', async () => {
 	let called = false;
 	const fake = (async () => { called = true; return new Response('', { status: 401 }); }) as unknown as typeof fetch;
-	expect(await turnServers({}, fake)).toBeNull();
+	expect(await turnServers({ TURN_PROVIDER: 'cloudflare' }, fake)).toBeNull();
 	expect(called).toBe(false); // nothing asked without a key
-	expect(await turnServers({ CF_TURN_KEY_ID: 'kid', CF_TURN_API_TOKEN: 'bad' }, fake)).toBeNull();
+	expect(await turnServers({ TURN_PROVIDER: 'cloudflare', CF_TURN_KEY_ID: 'kid', CF_TURN_API_TOKEN: 'bad' }, fake)).toBeNull();
 	// Down or busy is an error (502 to the page), not "no relay": the page
 	// keeps a "no relay" for half a day, and an error not at all.
 	const down = (async () => new Response('', { status: 503 })) as unknown as typeof fetch;
-	await expect(turnServers({ CF_TURN_KEY_ID: 'kid', CF_TURN_API_TOKEN: 'tok' }, down)).rejects.toThrow();
+	await expect(turnServers({ TURN_PROVIDER: 'Cloudflare ', CF_TURN_KEY_ID: 'kid', CF_TURN_API_TOKEN: 'tok' }, down)).rejects.toThrow();
 	expect(cleanServers('junk')).toBeNull();
 	expect(cleanServers([{ urls: 'http://example.com' }, null, { urls: 'turn:x:53' }])).toBeNull();
 	// The older endpoint's single object is taken too.
@@ -61,8 +89,9 @@ test('the function answers only GET from this site, never cached, and 204 withou
 		await handler({ method, headers: site ? { 'sec-fetch-site': site } : {} }, res);
 		return res;
 	};
-	const saved = { id: process.env.CF_TURN_KEY_ID, tok: process.env.CF_TURN_API_TOKEN };
-	delete process.env.CF_TURN_KEY_ID; delete process.env.CF_TURN_API_TOKEN;
+	const names = ['TURN_PROVIDER', 'METERED_DOMAIN', 'METERED_API_KEY', 'CF_TURN_KEY_ID', 'CF_TURN_API_TOKEN'];
+	const saved = Object.fromEntries(names.map((n) => [n, process.env[n]]));
+	for (const n of names) delete process.env[n];
 	try {
 		expect((await call('POST')).code).toBe(405);
 		expect((await call('GET', 'cross-site')).code).toBe(403); // another site's page
@@ -71,8 +100,7 @@ test('the function answers only GET from this site, never cached, and 204 withou
 		expect(ok.code).toBe(204);
 		expect(ok.headers['Cache-Control']).toBe('no-store');
 	} finally {
-		if (saved.id !== undefined) process.env.CF_TURN_KEY_ID = saved.id;
-		if (saved.tok !== undefined) process.env.CF_TURN_API_TOKEN = saved.tok;
+		for (const n of names) if (saved[n] !== undefined) process.env[n] = saved[n];
 	}
 });
 

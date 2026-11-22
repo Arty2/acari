@@ -480,11 +480,12 @@ Choosing **remote**, or opening a remote pad or a kiosk link, uses these outside
 |---|---|---|---|---|
 | `0.peerjs.com` | [PeerJS](https://peerjs.com), its free public server | Introduces the devices to each other | An ID made from the code | Only tabs in the same browser can connect |
 | `stun.l.google.com`, `stun1.l.google.com` | Google, public STUN servers | Help the devices find a direct route through routers | The devices' network addresses | Devices on different networks may not connect |
-| `turn.cloudflare.com`, `stun.cloudflare.com` | [Cloudflare](https://www.cloudflare.com), its TURN relay, when the site has one set up | Carries the session between two devices that cannot reach each other directly | The devices' network addresses, and the session's messages, encrypted: Cloudflare cannot read them | Devices on mobile data or strict networks cannot connect |
+| `global.relay.metered.ca`, `stun.relay.metered.ca` | [Metered](https://www.metered.ca), its Open Relay, when the site has one set up | Carries the session between two devices that cannot reach each other directly | The devices' network addresses, and the session's messages, encrypted: Metered cannot read them | Devices on mobile data or strict networks cannot connect |
+| `turn.cloudflare.com`, `stun.cloudflare.com` | [Cloudflare](https://www.cloudflare.com), its TURN relay, instead of Metered's, if the site is set to use it | The same | The same | The same |
 
 After the introduction, the devices talk to each other directly, or through the relay when they cannot. The kiosk tells the remote pads which devices are connected, with their addresses (see [Several remote pads](#several-remote-pads)); this stays between the devices. This uses a browser feature called WebRTC. The timer passes through none of these services, except the relay, and that only encrypted. Tabs in the same browser use none of them.
 
-The relay needs login details, which expire after a day. The page asks this site for them (`/api/turn`) when remote control starts. The site gets them from Cloudflare (`rtc.live.cloudflare.com`) with a key that stays on the server.
+The relay needs login details. The page asks this site for them (`/api/turn`) when remote control starts, and again every 12 hours. The site gets them from the relay's provider, with a key that stays on the server: from Metered at the site's own address there (such as `acari.metered.live`), or from Cloudflare (`rtc.live.cloudflare.com`).
 
 The PeerJS program (version 1.5.4, [MIT licence](./app/vendor/peerjs.LICENSE)) is part of Acari, in `app/vendor`. It is not fetched from another site.
 
@@ -549,13 +550,22 @@ The version number is written in `<meta name="version">` in `app/index.html`. Th
 
 The live version at [acari.vercel.app](https://acari.vercel.app) is published by Vercel, using `vercel.json`. The `app` folder is published as it is, at the root of the site. The tests and documents are not published. Every file is sent with the security headers in `vercel.json`. One of them, the Content-Security-Policy, lets the page run only its own scripts. It also lets the page reach only the services listed in [External services](#external-services-what-leaves-this-computer).
 
-One small part runs on Vercel's servers: `api/turn.js`, which gives the page login details for Cloudflare's TURN relay (see [What needs the internet](#what-needs-the-internet)). To set up the relay:
+One small part runs on Vercel's servers: `api/turn.js`, which gives the page login details for a TURN relay (see [What needs the internet](#what-needs-the-internet)). It works with Metered's Open Relay, or with Cloudflare's. The environment variable `TURN_PROVIDER` chooses: `metered`, which is also what an empty or missing one means, or `cloudflare`. Both can be set up at once, and switched by changing that one variable and deploying again.
+
+To set up Metered's Open Relay:
+
+1. Sign up at [metered.ca](https://www.metered.ca/tools/openrelay/). Under **Developers**, note the app's domain, such as `acari.metered.live`.
+2. Under **TURN Server**, on the credential's row, choose **Get credential**, then **Show API Key**. Note the key.
+3. In the Vercel project's **Settings**, under **Environment Variables**, add `METERED_DOMAIN` (the domain, or just its first part, such as `acari`) and `METERED_API_KEY` (the key).
+
+To set up Cloudflare's instead:
 
 1. In the Cloudflare dashboard, under **Realtime**, then **TURN Server**, create a TURN key. Note its **Turn Token ID** and **API Token**.
-2. In the Vercel project's **Settings**, under **Environment Variables**, add `CF_TURN_KEY_ID` (the Turn Token ID) and `CF_TURN_API_TOKEN` (the API Token).
-3. Deploy again. `https://acari.vercel.app/api/turn`, opened in a browser, should now show a list of servers instead of an empty page.
+2. In Vercel, add `CF_TURN_KEY_ID` (the Turn Token ID), `CF_TURN_API_TOKEN` (the API Token), and `TURN_PROVIDER` set to `cloudflare`.
 
-Without these, `/api/turn` answers that there is no relay, and remote control works as before. Cloudflare's first 1,000 GB a month are free; a remote session sends about 1.5 MB an hour to each device that goes through the relay.
+Then deploy again. `https://acari.vercel.app/api/turn`, opened in a browser, should show a list of servers instead of an empty page.
+
+Without the chosen provider's keys, `/api/turn` answers that there is no relay, and remote control works as before. A remote session sends about 1.5 MB an hour to each device that goes through the relay. Metered's free plan is 20 GB a month; Cloudflare's first 1,000 GB a month are free. Check each one's current terms.
 
 ---
 
