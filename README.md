@@ -332,6 +332,12 @@ If the kiosk stops answering for a few seconds, the remote pad says **Disconnect
 - When a kiosk answers again, the remote pad sends it its timer. That timer replaces the kiosk's, because the remote pad kept going.
 - There is one exception. If the remote pad itself was offline, it says **Offline**. When it is back, it takes the kiosk's timer instead.
 
+### Before a kiosk answers
+
+A remote pad that has not reached a kiosk yet, or has no code, is a timer of its own. It starts at 10 minutes, as a new kiosk does, and its frame is dashed. **Start**, the minute buttons, the queue box and **Queue**, **Next** and **Reset** all work on it.
+
+When a kiosk answers, a remote pad that was used this way sends it its timer, as after a lost kiosk. A remote pad that was left as it was shows the kiosk's timer instead.
+
 ### What needs the internet
 
 Tabs in the same browser connect at once, without the internet. Different devices need the internet to find each other. A free service called [PeerJS](https://peerjs.com) introduces them. After that, they talk to each other directly. Some networks do not allow that: mobile data, and many school, office, hotel and venue networks. Then the devices talk through a relay instead, if the site has one set up (see [Deployment](#deployment)). Without one, devices on such a network cannot connect.

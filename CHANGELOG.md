@@ -6,11 +6,11 @@ heading to the new number and adds its lines there, never a section of its own.
 Features only — not fixes, not why, not how; that is the README's. Three lines
 to a release, six at the very most. Plain text and `code` spans only.
 
-## 0.6.7 — 2026-11-21
+## 0.6.8 — 2026-11-22
 
 - Remote pad: tap `Connected` to list each kiosk and remote by address, and those just gone; tap one to flash its screen.
 - The kiosk is locked while a remote is connected; `Esc` or a tap 5 times in a row unlocks it.
-- Remote control across networks and mobile data, through a relay, once the site has one set up.
+- Remote control across networks, through a relay once set up; a remote pad is a timer of its own until a kiosk answers.
 - A Share window: size, parts shown, theme and the link in one, with Open, Apply and Share.
 - The tab's title shows the time, `Paused` or overtime, and whether it is the timer or a remote.
 - With a second screen, `kiosk` fills it with the timer and opens a remote pad on this one.

@@ -973,6 +973,39 @@ test('the window titles say Timer or Remote, and the time, Paused, or overtime w
 	await expect(pad).toHaveTitle(/^\+\d\d:\d\d · Remote · Acari$/);
 });
 
+test('a pad with no kiosk to reach is a timer of its own: start, minutes, a queue, next', async ({ page }) => {
+	await open(page, '#remote=ABCDEF'); // a code nobody holds
+	await expect(page.locator('#remote-state-display')).toHaveText('10:00');
+	await page.locator('[data-rc="adj:1"]').click(); // the length, before the start
+	await expect(page.locator('#remote-state-display')).toHaveText('11:00');
+	await page.locator('#rc-queue-input').fill('QA>5');
+	await page.locator('#rc-queue-send').click();
+	await expect(page.locator('#rc-queue-display')).toContainText('QA');
+	await page.locator('#rc-toggle').click();
+	await page.clock.runFor(3_000);
+	await expect(page.locator('#remote-state-display')).toHaveText(/^10:5[78]$/);
+	await expect(page.locator('#rc-toggle')).toHaveText('Pause');
+	await page.locator('#rc-next').click();
+	await expect(page.locator('#remote-state-display')).toHaveText('05:00');
+	await expect(page.locator('#remote-label-display')).toHaveText('QA');
+	await expect(page.locator('#remote-status-bar')).not.toHaveText(/Disconnected/); // it never was connected
+});
+
+test("a pad used on its own hands its timer to the first kiosk that answers", async ({ page, context }) => {
+	await open(page, '#remote=ABCDEF');
+	await page.locator('#rc-queue-input').fill('Panel>30');
+	await page.locator('#rc-queue-send').click();
+	await page.locator('#rc-toggle').click(); // running, on the pad alone
+	await page.clock.runFor(2_000);
+	const kiosk = await context.newPage();
+	await visit(kiosk, '/#kiosk=ABCDEF'); // finds no one, and takes the code
+	await together(kiosk, 2_500);
+	await together(page, 600);
+	await expect(digits(kiosk)).toHaveClass(/s-run/); // the pad's count, running
+	await expect(kiosk.locator('.sq-queued')).toContainText(['Panel']);
+	await expect(page.locator('#remote-status-bar')).toHaveText('Connected');
+});
+
 test('the menu button says whether a session is waiting or connected', async ({ page, context }) => {
 	await open(page, '#mins=20');
 	await menu(page);

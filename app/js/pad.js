@@ -406,11 +406,25 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeModal
 // and wins — the kiosk was the one out of touch. Except when this pad knows
 // it was itself offline: then the kiosk's timer wins, and the pad adopts it.
 let model = null, modelAt = 0, lastHeardAt = 0, padWasOffline = false, rcHeard = false;
+// Before any kiosk has answered (or with no code at all), the pad is a
+// timer of its own, as a new kiosk would start: ten minutes, its warnings
+// at 2 and 1 minutes, nothing queued. Once used (touched), it goes to the
+// kiosk when one answers, as a copy kept while a kiosk was lost does; left
+// as it was, the kiosk's own timer is shown instead.
+const PAD_MINS = 10;
+model = {type: 'state', fresh: true, touched: false, uiState: 'idle', running: false,
+  remaining: PAD_MINS * 60, totalSecs: PAD_MINS * 60, customLabel: '', nextQueue: [],
+  untilTarget: null, untilLabel: '', untilLen: null, prevCount: 0,
+  warn1: 120, warn2: 60, warnBase: [null, 60], sessionWarn: null,
+  black: false, watch: false, msg: '', theme: 'dark', started: false, full: true,
+  remotes: 1, kiosks: 1, elapsed: null, planEnd: null, drift: null};
+modelAt = Date.now();
 // When the session on the pad's copy ends: fixed while it runs (from when
 // the kiosk's figure came), so the lateness doesn't wobble by a second.
 const modelEnd = () => model.untilTarget
   ?? (model.running ? Math.max(Date.now(), modelAt + model.remaining * 1000) : null);
-const kioskLost = () => rcHeard && Date.now() - lastHeardAt >= LOST_MS;
+// Lost, or never heard: either way the pad's copy is the timer.
+const kioskLost = () => !rcHeard || Date.now() - lastHeardAt >= LOST_MS;
 const modelRemaining = () => !model ? 0
   : model.untilTarget ? Math.round((model.untilTarget - Date.now()) / 1000)
   : model.running ? model.remaining - Math.floor((Date.now() - modelAt) / 1000)
@@ -446,6 +460,7 @@ const loadLocal = (m, e) => {
 function localCmd(cmd) {
   if (!model) return;
   rebase();
+  if (!rcHeard) Object.assign(model, {touched: true, fresh: false});
   const m = model, untilOn = !!m.untilTarget;
   // The drift before this command: an edit to the queue or the current
   // session moves the plan with it, as on the kiosk.
@@ -537,11 +552,14 @@ function rcRender() {
 setInterval(rcRender, 250);
 
 function rcOnState(msg) {
-  const wasLost = kioskLost();
+  // Never heard before: lost only if the pad's own timer was used meanwhile.
+  const wasLost = rcHeard ? kioskLost() : !!model?.touched;
   // Hand our copy over instead of taking the kiosk's: to a new kiosk taking
-  // over (fresh), or to a kiosk that was lost while this pad stayed online.
-  if (model && ((msg.fresh && !model.fresh) || (wasLost && !padWasOffline))) {
+  // over (fresh), to a kiosk that was lost while this pad stayed online, or
+  // to the first one to answer a pad that was used on its own.
+  if (model && ((msg.fresh && !model.fresh) || (wasLost && !padWasOffline) || model.touched)) {
     rebase();
+    model.touched = false; rcHeard = true;
     // The lateness as this pad sees it: its plan is in its own clock, which
     // the kiosk's may not match (see below).
     const d = Number.isFinite(model.planEnd) ? driftOf(model.planEnd, Date.now(), model.remaining, modelEnd(), model.nextQueue ?? []) : null;
@@ -577,7 +595,7 @@ function rcOnMessage(msg) {
   if (msg.type === '_peerOpen') { lastHeardAt = Date.now(); rcHeard = true; rcSetStatus('conn', 'Connected'); }
 }
 setInterval(() => {
-  if (!kioskLost()) return;
+  if (!rcHeard || !kioskLost()) return; // never heard: the status says so already
   rcSetStatus('err', padWasOffline ? '⚠️ Offline' : '⚠️ Disconnected');
   link?.reconnect();
 }, 1000);
@@ -602,3 +620,5 @@ if (CODE) {
 } else {
   rcSetStatus('', 'Enter a code'); codeInput.focus();
 }
+// The pad's own timer on screen at once, before any kiosk answers.
+rcRender();
