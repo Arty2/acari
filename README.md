@@ -406,6 +406,17 @@ Kiosk mode hides the buttons and the menu. Only the time and the top line stay o
 
 On a computer, kiosk mode also fills the whole screen and keeps the screen from going dark. On an iPhone or iPad, the address bar of the browser stays, because Safari does not let web pages fill the screen.
 
+### With a second screen
+
+With a projector or a second monitor connected, in Chrome or Edge, the **kiosk** button does more:
+
+1. The timer fills the **other** screen, the projector, in kiosk mode.
+2. A remote pad opens in a window of its own on **this** screen, at its right edge, to run the timer from here.
+
+The first time, the browser asks whether Acari may manage windows on all the displays. After that question, the click may be used up: then **kiosk** needs pressing once more. If the browser blocks the remote pad's window, **remote** in the menu still opens one. Double-click, double-tap and `Page Up` still use the screen the timer is on. Other browsers do not let a page choose a screen, so there **kiosk** fills the screen the timer is on, as without a second screen.
+
+A computer that always shows the timer on a second screen, with no one to press anything, can start Chrome with it there: for example `chrome --kiosk --window-position=1920,0 "https://acari.vercel.app/#kiosk=CODE"`, where `1920,0` is where the second screen starts. `--kiosk` fills the screen with no window frame and no browser bars.
+
 ---
 
 ## Sound

@@ -11,7 +11,7 @@ import { getCtx, resumeAudio, playDampBell, playOTBell, playPing, playCallBells 
 import { S, DEFAULT_MINS, setPrefOwn, savePrefs, hardReset, fromUrl, readOnly, stateFor,
   isFull, isStarted, currentSession, isLight, projectedEnd, drift, showsDrift, replan,
   HIDEABLE, URL_OVERLAY, toSize } from './state.js';
-import { initRemote, broadcastState, broadcastChanges, openRemoteModal, leaveMirror, remoteTick, hideMessage, joinFromLink, unlockKiosk,
+import { initRemote, broadcastState, broadcastChanges, openRemoteModal, remoteSession, leaveMirror, remoteTick, hideMessage, joinFromLink, unlockKiosk,
   renderRemoteStatus } from './remote.js';
 
 // ── DOM refs ──────────────────────────────────────────
@@ -651,13 +651,15 @@ const onFsChange = () => {
 document.addEventListener('fullscreenchange',       onFsChange);
 document.addEventListener('webkitfullscreenchange', onFsChange);
 
-function enterKiosk() {
+// fullscreen: false when the page is already fullscreen on the screen it
+// should be on (kioskButton).
+function enterKiosk(fullscreen = true) {
   S.kioskMode = true;
   // Kiosk hides the menu anyway; closing it too means the first Escape
   // leaves kiosk mode instead of closing a menu nobody can see.
   hideToolbar();
   document.body.classList.add('kiosk');
-  if (!isIOS) fsEnter(document.documentElement);
+  if (!isIOS && fullscreen) fsEnter(document.documentElement);
   // Fullscreen needs a click, so a kiosk entered because a remote connected
   // doesn't get it, nor the wake lock that comes with it. Ask for that here.
   if (!wakeLock) navigator.wakeLock?.request('screen').then(wl => { wakeLock = wl; }).catch(() => {});
@@ -671,6 +673,31 @@ function exitKiosk() {
   $('btn-fullscreen').textContent = 'kiosk';
 }
 const toggleKiosk = () => S.kioskMode ? exitKiosk() : enterKiosk();
+
+// The menu's kiosk, with a second screen (a projector, a stage monitor):
+// the timer goes fullscreen on that screen, and a remote pad opens in a
+// window on this one, for whoever runs it from here. This needs the
+// Window Management API (Chrome and Edge) and the user's leave, asked the
+// first time; anywhere else, or refused, kiosk does what it always did.
+async function kioskButton() {
+  if (S.kioskMode || readOnly() || !window.screen.isExtended || !('getScreenDetails' in window)) return toggleKiosk();
+  let screens;
+  try { screens = await window.getScreenDetails(); } catch { return toggleKiosk(); }
+  const here = screens.currentScreen, there = screens.screens.find(s => s !== here);
+  if (!there) return toggleKiosk();
+  // The first time, the browser's question about screens can use up the
+  // click that fullscreen needs: then a second press does it.
+  try { await document.documentElement.requestFullscreen({screen: there}); }
+  catch { showHint('kiosk again for the other screen'); return; }
+  enterKiosk(false);
+  // With that leave, the same click may open a window beside a fullscreen
+  // one: the remote pad, on this screen, the height of it.
+  const w = Math.min(480, here.availWidth);
+  const remoteWin = window.open(remoteSession(), 'acari-remote',
+    `popup,left=${here.availLeft + here.availWidth - w},top=${here.availTop},width=${w},height=${here.availHeight}`);
+  // (Kiosk mode hides hints; this one is for whoever pressed kiosk.)
+  if (!remoteWin) lockHint('remote window blocked: remote in the menu');
+}
 const toggleFullscreen = () => fsEl() ? fsLeave() : (!isIOS && fsEnter(document.documentElement));
 
 // ── Theme & Sound ─────────────────────────────────────
@@ -842,7 +869,7 @@ tbBtn('btn-q-prev',       () => loadPrevTimer());
 tbBtn('btn-q-next',       () => { if (S.nextQueue.length) { S.running = false; loadNextTimer(); } });
 tbBtn('btn-reset',        ()=>fullReset(), ()=>{ showHint('full reset'); setTimeout(hardReset,600); });
 tbBtn('btn-share',        () => openShareModal());
-tbBtn('btn-fullscreen',   toggleKiosk);
+tbBtn('btn-fullscreen',   () => { kioskButton(); });
 tbBtn('btn-theme',        toggleTheme);
 tbBtn('btn-black',        () => { setBlackout(!S.blackout, true); broadcastState(); });
 tbBtn('btn-warn',         openWarnModal);

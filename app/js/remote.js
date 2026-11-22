@@ -139,11 +139,15 @@ function showRemoteView(view) {
   $('remote-share-view').hidden = view !== 'share';
   $('remote-join-view').hidden  = view !== 'join';
 }
+// A session for this timer, started if there is none: the remote's link.
+export function remoteSession() {
+  if (S.role !== 'host') { rcHostCode = makeCode(); startHosting(false); }
+  return remoteUrl(rcHostCode);
+}
 export function openRemoteModal() {
   if (readOnly()) return;
   showRemoteView('share');
-  if (S.role !== 'host') { rcHostCode = makeCode(); startHosting(false); }
-  const url = remoteUrl(rcHostCode);
+  const url = remoteSession();
   $('remote-code-display').value = rcHostCode; $('remote-code-display').classList.remove('bad');
   // Too long for a code (it can't be, at this length): the link as text.
   const svg = qrSvg(url);
