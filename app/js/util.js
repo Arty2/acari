@@ -65,14 +65,24 @@ export const loadPrefs = () => {
 };
 
 // ── Windows ───────────────────────────────────────────
-export const openModal = id => $(id).classList.add('open');
+// A window that changes the screen while open (Share previews) says how it
+// is dismissed: onDismiss puts things back, and closes it. Dismissing (Escape,
+// the screen locking or turning read-only) runs that, or simply closes.
+const onDismiss = {};
+export const openModal = (id, dismiss) => {
+  if (dismiss) onDismiss[id] = dismiss;
+  $(id).classList.add('open');
+};
 // Closing a window also takes the cursor out of it: a hidden field that
 // kept focus swallowed every shortcut until the page was clicked.
 export const closeModal = id => {
+  delete onDismiss[id];
   const m = $(id);
   if (m.contains(document.activeElement)) document.activeElement.blur();
   m.classList.remove('open');
 };
+export const dismissModal = id => (onDismiss[id] ?? (() => closeModal(id)))();
+export const dismissAll = () => document.querySelectorAll('.modal-overlay.open').forEach(m => dismissModal(m.id));
 // A device asked to show itself: the cover flashes orange a few times, over
 // whatever is on screen (tick.css), and goes back to how it was.
 export function flashScreen() {

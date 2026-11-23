@@ -416,15 +416,18 @@ let ownWarn = null, mirrorTicks = 0;
 const FIRST_WAIT_MS = 600; // long enough for a kiosk in this browser to answer
 function startMirror(code, peerTaken) {
   stopHosting(); leaveMirror(true);
+  // Every window, the Share window too: a theme it previews would otherwise
+  // stay this screen's own (ownLight), and its Cancel undo the host's. Before
+  // the role changes: as a mirror, the save that puts back what the window
+  // previewed would be skipped.
+  T.closeWindows();
   S.role = 'mirror'; rcHostCode = code;
   // It warns when the host does (adoptSnap); its own, kept, come back if it stops following.
   ownWarn ??= [S.warnSecs1, S.warnSecs2, S.sessionWarn];
   S.sessionWarn = null;
   document.body.classList.add('mirror');
   $('kiosk-tag').textContent = 'read only';
-  // Every window, the Share window too: a theme it previews would otherwise
-  // stay this screen's own (ownLight), and its Cancel undo the host's.
-  T.closeWindows(); T.hideToolbar();
+  T.hideToolbar();
   if (!S.kioskMode) T.enterKiosk();
   T.applyState(S.uiState); // drop the "click to start" hint
   mirrorHeardAt = 0; mirrorSince = Date.now();

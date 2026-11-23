@@ -51,7 +51,9 @@ const relayServers = () => {
   relayAt = Date.now();
   const forget = () => { relay = null; return relayLast; };
   return relay = fetch('api/turn', {cache: 'no-store', signal: AbortSignal.timeout(RELAY_WAIT_MS)})
-    .then(r => r.status === 200 ? r.json() : r.status === 204 ? null : forget())
+    // 4xx: no relay here (a host without api/turn, say), kept as 204 is;
+    // only a server that is down or busy is asked again a minute later.
+    .then(r => r.status === 200 ? r.json() : r.status >= 500 || r.status === 429 ? forget() : null)
     .then(j => relayLast = Array.isArray(j) ? j : Array.isArray(j?.iceServers) ? j.iceServers : [])
     .catch(forget);
 };

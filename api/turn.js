@@ -24,7 +24,9 @@
 // How long Cloudflare's details work for. (Metered's last as long as the
 // credential.) A page asks again before then (transport.js).
 export const TTL = 24 * 3600;
-const WAIT_MS = 5000;
+// Under the page's own wait for this function (RELAY_WAIT_MS, 3 s, in
+// transport.js): an answer that comes later than that is thrown away there.
+const WAIT_MS = 2500;
 
 // The relay's servers, as RTCPeerConnection takes them, or null when there
 // is no relay to offer. fetchFn is passed in so it can be tested offline.

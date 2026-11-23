@@ -3,7 +3,7 @@
 // pad. Its state is in state.js; the bells are in sound.js; the kiosk's side
 // of the remote control is in remote.js.
 import { $, pad, absSec, fmt, nextUntilMs, openModal, closeModal, isAnyModalOpen, wireBtn, backdropClose,
-  setTitle, titleState, shareOrCopy, baseUrl } from './util.js';
+  setTitle, titleState, shareOrCopy, baseUrl, dismissModal, dismissAll } from './util.js';
 import { toMins, parseLength, parseWarn, warnStr, toWarnPair, queueStr, entryTime, toEntry, queueRows, tickQueueRows,
   driftText, driftClass } from './queue.js';
 import { openQueueWindow } from './queuewin.js';
@@ -698,7 +698,7 @@ const toggleFullscreen = () => fsEl() ? fsLeave() : (!isIOS && fsEnter(document.
 // ── Theme & Sound ─────────────────────────────────────
 // A theme only previewed in the Share window is put back first: otherwise
 // this change would be saved and sent as the old one, and Cancel undo it.
-const toggleTheme = () => { closeShareModal(false); document.body.classList.toggle('light'); setPrefOwn('theme'); savePrefs(); showHint(isLight() ? 'light' : 'dark'); renderBlackBtn(); broadcastState(); };
+const toggleTheme = () => { dismissModal('share-modal'); document.body.classList.toggle('light'); setPrefOwn('theme'); savePrefs(); showHint(isLight() ? 'light' : 'dark'); renderBlackBtn(); broadcastState(); };
 
 // The bell icon carries the state: struck through when off.
 const updateSoundBtn = () => {
@@ -802,7 +802,7 @@ document.addEventListener('keydown', e => {
   if (S.locked) { if (e.key === 'Escape') { e.preventDefault(); if (!e.repeat) unlockPress(); } return; }
   if (readOnly()) { if (e.key === 'Escape') { e.preventDefault(); leaveMirror(); } return; }
   // The share window puts back what it showed, wherever the focus was.
-  if (isAnyModalOpen()) { if (e.key==='Escape') { e.preventDefault(); closeShareModal(false); document.querySelectorAll('.modal-overlay.open').forEach(m=>closeModal(m.id)); } return; }
+  if (isAnyModalOpen()) { if (e.key==='Escape') { e.preventDefault(); dismissAll(); } return; }
   if (editingLabel) { if (e.key==='Enter'||e.key==='Escape') { e.preventDefault(); endLabelEdit(); } return; }
   if (isManualOpen()) { if (e.key==='Escape') { e.preventDefault(); closeManual(); } return; }
   if (e.target instanceof Element && e.target.matches('input, textarea, select')) return;
@@ -951,7 +951,7 @@ function openShareModal() {
   for (const box of displayInputs()) box.checked = !S.hide.includes(box.dataset.part);
   for (const r of themeInputs()) r.checked = r.value === (isLight() ? 'light' : 'dark');
   $('share-overlay').checked = URL_OVERLAY; // a screen opened as one shares as one
-  openModal('share-modal'); $('display-size').focus();
+  openModal('share-modal', () => closeShareModal(false)); $('display-size').focus();
 }
 function readShare() {
   S.size = toSize($('display-size').value) ?? 100;
@@ -1062,15 +1062,12 @@ resumeAfterUpdate();
 // What the remote control needs of the timer.
 // Locking the kiosk (remote.js) puts away whatever was open on it: a window,
 // the manual or a label being typed would otherwise still take input.
-const closeWindows = () => {
-  endLabelEdit(); closeShareModal(false); closeManual();
-  document.querySelectorAll('.modal-overlay.open').forEach(m => closeModal(m.id));
-};
+const closeWindows = () => { endLabelEdit(); closeManual(); dismissAll(); };
 initRemote({ applyState, renderDigits: rem => renderDigits(rem), renderSessionQueue, startTimer, pauseTimer,
   doMainAction, fullReset, loadNextTimer, loadPrevTimer, adjustMinutes, adjustLength, setCurrent,
   enterUntilMode, exitUntilMode, toggleWatchMode, toggleTheme, enterKiosk, exitKiosk, hideToolbar,
   showHint, setBlackout, renderBlackBtn, setStart, showName, closeWindows,
-  cancelShare: () => closeShareModal(false) });
+  cancelShare: () => dismissModal('share-modal') });
 sessionQueue.addEventListener('click', e => { e.stopPropagation(); openNextModal(); });
 document.documentElement.classList.toggle('overlay', URL_OVERLAY);
 applyDisplay();

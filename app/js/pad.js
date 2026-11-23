@@ -594,11 +594,14 @@ function rcOnState(msg) {
   // session or a queue set up; a tap while connecting mustn't replace them,
   // so the pad shows that kiosk's timer instead. (Fresh again too, so a
   // kiosk taking over later isn't handed it either.)
-  if (model.touched && !msg.fresh) Object.assign(model, {touched: false, fresh: true});
+  const declined = model.touched && !msg.fresh;
+  if (declined) Object.assign(model, {touched: false, fresh: true});
   // Lost after being heard. (A pad used on its own, never heard, is handed
   // over by the fresh case below: being used made it not fresh, and only a
   // fresh kiosk can still be answering it here.)
-  const wasLost = rcHeard && kioskLost();
+  // Not a pad just declined above: heard only by its link opening, a slow
+  // first state would otherwise read as lost and hand the timer over anyway.
+  const wasLost = !declined && rcHeard && kioskLost();
   // Hand our copy over instead of taking the kiosk's: to a new kiosk taking
   // over (fresh), to a kiosk that was lost while this pad stayed online, or
   // to the first one to answer a pad that was used on its own.

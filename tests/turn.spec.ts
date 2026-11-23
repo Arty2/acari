@@ -174,3 +174,17 @@ test('a relay answer that failed is asked for again a minute later, within the s
 	expect(errors).toHaveLength(1); // the 502, which is the point here
 	errors.length = 0;
 });
+
+test('a site without api/turn (404) is not asked again every minute', async ({ page, errors }) => {
+	await recordPeer(page);
+	let calls = 0;
+	await page.route('**/api/turn', (r) => { calls++; return r.fulfill({ status: 404, body: '' }); });
+	await open(page, '#mins=20');
+	await menu(page);
+	await page.locator('#btn-remote').click();
+	await expect.poll(async () => (await opts(page)).length).toBe(1);
+	await page.clock.runFor(61_000); // past the minute a failure would wait
+	expect(calls).toBe(1); // kept as "no relay here", as a 204 is
+	expect(errors).toHaveLength(1); // the 404 the browser logs, once
+	errors.length = 0;
+});
