@@ -8,14 +8,14 @@
 //   #remote=CODE  opens a remote pad (main.js loads pad.js instead of timer.js)
 //   #kiosk=CODE   opens a kiosk for that code: read-only while another kiosk
 //                 holds the timer, and the host itself when none does
-import { $, absSec, codeParam, makeCode, remoteUrl, kioskUrl, go, copyText, loadPrefs, flashScreen,
+import { $, absSec, codeParam, makeCode, remoteUrl, kioskUrl, go, shareOrCopy, loadPrefs, flashScreen,
   openModal, closeModal, wireBtn, backdropClose, CODE_RE } from './util.js';
 import { toMins, parseQueue, toEntry, toWarnPair } from './queue.js';
 import { bcTransport, peerTransport, clientLink, peerAddr, deviceName, HEARTBEAT_MS, LOST_MS } from './transport.js';
 import { qrSvg } from './qr.js';
 import { playOTBell, playCallBells } from './sound.js';
-import { S, URL_THEME, fromUrl, setPrefOwn, savePrefs, readOnly, warnings, stateFor,
-  liveRemaining, isFull, isStarted, isLight, drift, replan } from './state.js';
+import { S, URL_THEME, fromUrl, setPrefOwn, savePrefs, readOnly, warnings, stateFor, ownLight,
+  liveRemaining, isFull, isStarted, drift, replan } from './state.js';
 
 const T = {};
 export const initRemote = api => { Object.assign(T, api); };
@@ -39,7 +39,14 @@ const countRole = r => [...clients.values()].filter(c => c.role === r).length;
 // for this session; nothing is written down.
 const GONE_MAX = 8, GONE_MS = 10 * 60_000;
 const gone = new Map(); // id → {role, dev, via, addr, net, at}
-function forget(cid) {
+// Ids that said goodbye: their links are closed for good, and a message
+// still on its way by the other transport mustn't bring them back. Kept
+// apart from the list shown, which forgets after GONE_MS or GONE_MAX; ids
+// are one per page load, so this stays small (and is capped anyway).
+const SAID_BYE_MAX = 256;
+const saidBye = new Set();
+function forget(cid, bye = false) {
+  if (bye) { saidBye.add(cid); if (saidBye.size > SAID_BYE_MAX) saidBye.delete(saidBye.values().next().value); }
   const c = clients.get(cid);
   if (!c) return false;
   clients.delete(cid);
@@ -67,6 +74,10 @@ let padsGoneAt = 0;
 function setLocked(on) {
   if (S.locked === on) return;
   S.locked = on;
+  // Counted afresh from the next heartbeat with no remote: a time left from
+  // before would unlock at once a kiosk whose remote left that soon.
+  padsGoneAt = 0;
+  if (on) T.closeWindows();
   T.hideToolbar(); T.applyState(S.uiState);
 }
 export const unlockKiosk = () => setLocked(false);
@@ -83,7 +94,7 @@ function stateSnap() {
     untilTarget: S.untilTarget, untilLabel: S.untilLabel, untilLen: S.untilLenSecs, fresh: awaitingRestore, prevCount: S.prevSessions.length,
     warn1: warnings()[0], warn2: warnings()[1], sessionWarn: S.sessionWarn, warnBase: [S.warnSecs1, S.warnSecs2],
     black: S.blackout, watch: S.watchMode, msg: opMsgText,
-    theme: isLight() ? 'light' : 'dark',
+    theme: ownLight() ? 'light' : 'dark', // not one the Share window is only previewing
     started: isStarted(), full: isFull(), remotes: countRole('pad'), kiosks: 1 + countRole('mirror'),
     elapsed: S.T0_ABSSEC === null ? null : absSec() - S.T0_ABSSEC, planEnd: S.planEnd,
     // planEnd is a time by this device's clock, which another device's may
@@ -95,7 +106,26 @@ const MY_DEV = deviceName();
 const whoList = () => [{id: 'host', role: 'host', dev: MY_DEV},
   ...[...clients].map(([id, c]) => ({id, role: c.role, dev: c.dev, via: c.via, addr: c.addr, net: c.net})),
   ...[...gone].map(([id, g]) => ({id, role: g.role, dev: g.dev, via: g.via, addr: g.addr, net: g.net, gone: true}))];
-export function broadcastState() { remoteTransport?.send(stateSnap()); }
+// Every update goes to every device, through the relay too when one is in
+// use: so only on the heartbeat, on a command, and when something changed
+// that a device can't work out for itself. A running count isn't such a
+// change: each device counts by its own clock between updates. So a state
+// is compared with the count as the second it ends at, and the time since
+// the start as the second it began; lateness, which moves with the clock
+// past the end, waits for the heartbeat.
+let lastSig = '';
+const sigOf = s => JSON.stringify({...s, drift: 0,
+  remaining: !s.running ? s.remaining : s.untilTarget ? 0 : absSec() + s.remaining,
+  elapsed: s.elapsed === null ? null : absSec() - s.elapsed});
+export function broadcastState() {
+  if (!remoteTransport) return;
+  const s = stateSnap(); lastSig = sigOf(s); remoteTransport.send(s);
+}
+export function broadcastChanges() {
+  if (!remoteTransport) return;
+  const s = stateSnap(), sig = sigOf(s);
+  if (sig !== lastSig) { lastSig = sig; remoteTransport.send(s); }
+}
 
 // ── The remote window ─────────────────────────────────────────────
 const btnRemote = $('btn-remote');
@@ -115,11 +145,15 @@ function showRemoteView(view) {
   $('remote-share-view').hidden = view !== 'share';
   $('remote-join-view').hidden  = view !== 'join';
 }
+// A session for this timer, started if there is none: the remote's link.
+export function remoteSession() {
+  if (S.role !== 'host') { rcHostCode = makeCode(); startHosting(false); }
+  return remoteUrl(rcHostCode);
+}
 export function openRemoteModal() {
   if (readOnly()) return;
   showRemoteView('share');
-  if (S.role !== 'host') { rcHostCode = makeCode(); startHosting(false); }
-  const url = remoteUrl(rcHostCode);
+  const url = remoteSession();
   $('remote-code-display').value = rcHostCode; $('remote-code-display').classList.remove('bad');
   // Too long for a code (it can't be, at this length): the link as text.
   const svg = qrSvg(url);
@@ -173,7 +207,7 @@ function stopHosting() {
   rcGeneration++; clearInterval(rcHeartbeat);
   showOpMsg(''); // a message from a pad goes with the session: no pad is left to hide it
   remoteTransport?.close(); remoteTransport = null;
-  clients.clear(); gone.clear(); everRemote = false; padsGoneAt = 0;
+  clients.clear(); gone.clear(); saidBye.clear(); everRemote = false; padsGoneAt = 0;
   setLocked(false);
   if (S.role === 'host') S.role = 'solo';
   renderRemoteStatus();
@@ -199,6 +233,9 @@ function clientsChanged(newPad) {
 // BroadcastChannel. A device heard both ways is in this browser.
 function noteClient(msg, conn) {
   const cid = typeof msg.cid === 'string' ? msg.cid.slice(0, 16) : 'anon';
+  // A device heard both ways says goodbye both ways, and a ping still on
+  // its way by the other would bring it back (and lock the kiosk again).
+  if (saidBye.has(cid)) return;
   const old = clients.get(cid);
   const c = {role: msg.role === 'mirror' ? 'mirror' : 'pad', seen: Date.now(),
     dev: typeof msg.dev === 'string' ? msg.dev.slice(0, 32) : old?.dev ?? '',
@@ -235,12 +272,19 @@ function handleHostMessage(msg, conn) {
   if (msg.type === 'hello') { noteClient(msg, conn); broadcastState(); return; }
   if (msg.type === 'ping')  { noteClient(msg, conn); return; }
   if (msg.type === '_peerOpen') { broadcastState(); return; }
-  if (msg.type === 'bye') { if (forget(msg.cid)) { renderRemoteStatus(); broadcastState(); } return; }
+  // The id as noteClient keeps it, so a goodbye matches the pings it ends.
+  if (msg.type === 'bye') {
+    const cid = typeof msg.cid === 'string' ? msg.cid.slice(0, 16) : null;
+    if (cid && forget(cid, true)) { renderRemoteStatus(); broadcastState(); }
+    return;
+  }
   // A pad asks a device to flash, to find which screen is which: this one,
   // or another, which the message is passed on to.
   if (msg.type === 'flash') {
+    // Passed on once: another kiosk briefly holding the same code mustn't
+    // pass it back, and the two bounce it between them.
     if (msg.id === 'host') flashScreen();
-    else if (typeof msg.id === 'string') remoteTransport?.send({type: 'flash', id: msg.id.slice(0, 16)});
+    else if (typeof msg.id === 'string' && !msg.fwd) remoteTransport?.send({type: 'flash', id: msg.id.slice(0, 16), fwd: true});
     return;
   }
   // A pad that kept the timer while it couldn't reach this kiosk (or that is
@@ -280,7 +324,10 @@ function applySync(snap) {
   if (typeof snap.watch === 'boolean' && snap.watch !== S.watchMode) T.toggleWatchMode();
   // Only a theme that differs: a sync that merely carries the one on screen
   // (a link's, or one adopted from a host) mustn't make it the device's own.
-  if ((snap.theme === 'light' || snap.theme === 'dark') && (snap.theme === 'light') !== isLight()) {
+  // Against the screen's own theme, not one the Share window is previewing,
+  // which is put back first so Cancel can't undo the pad's.
+  if ((snap.theme === 'light' || snap.theme === 'dark') && (snap.theme === 'light') !== ownLight()) {
+    T.cancelShare();
     document.body.classList.toggle('light', snap.theme === 'light');
     if (fresh) fromUrl.theme = true; else setPrefOwn('theme');
   }
@@ -369,13 +416,18 @@ let ownWarn = null, mirrorTicks = 0;
 const FIRST_WAIT_MS = 600; // long enough for a kiosk in this browser to answer
 function startMirror(code, peerTaken) {
   stopHosting(); leaveMirror(true);
+  // Every window, the Share window too: a theme it previews would otherwise
+  // stay this screen's own (ownLight), and its Cancel undo the host's. Before
+  // the role changes: as a mirror, the save that puts back what the window
+  // previewed would be skipped.
+  T.closeWindows();
   S.role = 'mirror'; rcHostCode = code;
   // It warns when the host does (adoptSnap); its own, kept, come back if it stops following.
   ownWarn ??= [S.warnSecs1, S.warnSecs2, S.sessionWarn];
   S.sessionWarn = null;
   document.body.classList.add('mirror');
   $('kiosk-tag').textContent = 'read only';
-  closeModal('remote-modal'); T.hideToolbar();
+  T.hideToolbar();
   if (!S.kioskMode) T.enterKiosk();
   T.applyState(S.uiState); // drop the "click to start" hint
   mirrorHeardAt = 0; mirrorSince = Date.now();
@@ -525,14 +577,15 @@ $('remote-join-code').addEventListener('keydown', e => { if (e.key === 'Enter') 
 wireBtn('remote-stop',        stopRemote);
 wireBtn('remote-modal-close', () => closeModal('remote-modal'));
 wireBtn('remote-open-tab',    () => window.open(remoteUrl(rcHostCode), '_blank'));
-// Copy: the remote's link; the status line says so for a moment.
+// Share: the remote's link; a copy says so on the status line for a moment.
 let copiedTid = null;
-wireBtn('remote-copy', () => {
+wireBtn('remote-share', () => {
   if (!rcHostCode) return;
-  copyText(remoteUrl(rcHostCode));
-  const el = $('remote-status');
-  el.textContent = '✓ link copied'; el.className = 'connected';
-  clearTimeout(copiedTid); copiedTid = setTimeout(renderRemoteStatus, 1500);
+  shareOrCopy(remoteUrl(rcHostCode), 'Acari remote', () => {
+    const el = $('remote-status');
+    el.textContent = '✓ link copied'; el.className = 'connected';
+    clearTimeout(copiedTid); copiedTid = setTimeout(renderRemoteStatus, 1500);
+  });
 });
 // The code box: another code and Enter make this screen a kiosk for it, by
 // its link, as Join, Kiosk would. Its own code back leaves it as it is.

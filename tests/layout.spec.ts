@@ -248,7 +248,7 @@ for (const width of [1280, 390, 320]) {
 			}).map((b) => b.textContent)
 		);
 		expect(bad).toEqual([]);
-		await expect(page.locator('#remote-modal .modal-actions .modal-btn:visible')).toHaveText(['Reset', 'Join', 'Copy', 'Open']);
+		await expect(page.locator('#remote-modal .modal-actions .modal-btn:visible')).toHaveText(['Reset', 'Join', 'Open', 'Share']);
 		// Close is an X at the right, on the title's line, level with its middle.
 		const [x, box, title] = await Promise.all(['#remote-modal-close', '#remote-modal .modal-box', '#remote-share-view .modal-title'].map(async (sel) => (await page.locator(sel).boundingBox())!));
 		await expect(page.locator('#remote-modal-close')).toHaveText('\u2715');

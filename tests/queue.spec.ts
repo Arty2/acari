@@ -1,4 +1,4 @@
-import { test, expect, open, digits, menu, visit, settle, together } from './fixtures';
+import { test, expect, open, digits, menu, visit, settle, together, shareLink } from './fixtures';
 
 // Queue notation: sessions separated by "|", each "name>length": minutes
 // ("Break>5", "Break>5:00") or a time of day in brackets ("Wrap>[23:30]");
@@ -48,7 +48,7 @@ test('share writes the queue with pipes, and a "|" in a name survives the trip',
 	await page.locator('.qr-label').first().fill('A|B');
 	await page.locator('#next-set').click();
 	await menu(page);
-	await page.locator('#btn-share').click();
+	await shareLink(page);
 	const url = await page.evaluate(() => navigator.clipboard.readText());
 	expect(new URLSearchParams(new URL(url).hash.slice(1)).get('next')).toBe('A\\|B>5|Panel>[10:30]');
 	const other = await context.newPage();
@@ -211,7 +211,7 @@ test('the queue window ends with an empty row; typing in it makes a session and 
 	await open(page, '#mins=20' + q('Break>5'));
 	await page.keyboard.press('n');
 	await expect(page.locator('#queue-add')).toHaveCount(0); // no Add button
-	await expect(page.locator('#next-set')).toHaveText('OK');
+	await expect(page.locator('#next-set')).toHaveText('Apply');
 	await expect(page.locator('.qw-head')).toHaveText(['Current session', 'Next sessions']);
 	const ghost = page.locator('#queue-list .qr-ghost');
 	await expect(ghost).toHaveCount(1);
@@ -377,7 +377,7 @@ test('a session\'s own warnings are written after "!", shown in the window, and 
 	expect(warns).toEqual(['5, 1', '', ', 0:30', '']); // a typo costs the warnings, not the session
 	await page.locator('#next-cancel').click();
 	await menu(page);
-	await page.locator('#btn-share').click();
+	await shareLink(page);
 	const url = await page.evaluate(() => navigator.clipboard.readText());
 	expect(new URLSearchParams(new URL(url).hash.slice(1)).get('next')).toBe('Talk>45!5,1|Break>5|Panel>[10:30]!,0:30|Typo>5');
 });

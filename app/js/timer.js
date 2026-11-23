@@ -2,7 +2,8 @@
 // input that drives them. Loaded by main.js on every page that isn't a remote
 // pad. Its state is in state.js; the bells are in sound.js; the kiosk's side
 // of the remote control is in remote.js.
-import { $, pad, absSec, fmt, nextUntilMs, copyText, openModal, closeModal, isAnyModalOpen, wireBtn, backdropClose } from './util.js';
+import { $, pad, absSec, fmt, nextUntilMs, openModal, closeModal, isAnyModalOpen, wireBtn, backdropClose,
+  setTitle, titleState, shareOrCopy, baseUrl, dismissModal, dismissAll } from './util.js';
 import { toMins, parseLength, parseWarn, warnStr, toWarnPair, queueStr, entryTime, toEntry, queueRows, tickQueueRows,
   driftText, driftClass } from './queue.js';
 import { openQueueWindow } from './queuewin.js';
@@ -10,7 +11,7 @@ import { getCtx, resumeAudio, playDampBell, playOTBell, playPing, playCallBells 
 import { S, DEFAULT_MINS, setPrefOwn, savePrefs, hardReset, fromUrl, readOnly, stateFor,
   isFull, isStarted, currentSession, isLight, projectedEnd, drift, showsDrift, replan,
   HIDEABLE, URL_OVERLAY, toSize } from './state.js';
-import { initRemote, broadcastState, openRemoteModal, leaveMirror, remoteTick, hideMessage, joinFromLink, unlockKiosk,
+import { initRemote, broadcastState, broadcastChanges, openRemoteModal, remoteSession, leaveMirror, remoteTick, hideMessage, joinFromLink, unlockKiosk,
   renderRemoteStatus } from './remote.js';
 
 // ── DOM refs ──────────────────────────────────────────
@@ -532,26 +533,21 @@ function setLength(mins) {
 // ── Share ─────────────────────────────────────────────
 // The device's own share sheet where there is one; elsewhere the link is
 // copied, as before.
-function shareTimer() {
+// The link that sets up this timer on another screen: its length, name,
+// queue and sound, and how it shows, as picked in the Share window (o).
+function shareUrl(o) {
   const p = new URLSearchParams();
   p.set('mins', Math.max(1, Math.round(S.totalSecs/60)));
   if (S.customLabel) p.set('label', S.customLabel);
-  if (S.nextQueue.length) {
-    const nextStr = queueStr(S.nextQueue);
-    p.set('next', nextStr);
-  }
-  p.set('theme', isLight() ? 'light' : 'dark');
+  if (S.nextQueue.length) p.set('next', queueStr(S.nextQueue));
+  p.set('theme', o.theme);
   p.set('sound', S.soundMode);
-  // How this screen shows it, where that isn't as designed.
-  if (S.size !== 100) p.set('size', S.size);
-  if (S.hide.length) p.set('hide', S.hide.join(','));
-  if (URL_OVERLAY) p.set('overlay', 1);
+  // How it shows, where that isn't as designed.
+  if (o.size !== 100) p.set('size', o.size);
+  if (o.hide.length) p.set('hide', o.hide.join(','));
+  if (o.overlay) p.set('overlay', 1);
   // After "#": the link's settings never reach the server that serves the page.
-  const url = `${location.origin}${location.pathname}#${p}`;
-  const copy = () => copyText(url).then(() => showHint('URL copied'));
-  if (!navigator.share) return copy();
-  // Closing the sheet without choosing (AbortError) is an answer, not a failure.
-  navigator.share({title: document.title, url}).catch(e => { if (e?.name !== 'AbortError') copy(); });
+  return `${baseUrl}#${p}`;
 }
 
 // ── Modals ────────────────────────────────────────────
@@ -648,13 +644,15 @@ const onFsChange = () => {
 document.addEventListener('fullscreenchange',       onFsChange);
 document.addEventListener('webkitfullscreenchange', onFsChange);
 
-function enterKiosk() {
+// fullscreen: false when the page is already fullscreen on the screen it
+// should be on (kioskButton).
+function enterKiosk(fullscreen = true) {
   S.kioskMode = true;
   // Kiosk hides the menu anyway; closing it too means the first Escape
   // leaves kiosk mode instead of closing a menu nobody can see.
   hideToolbar();
   document.body.classList.add('kiosk');
-  if (!isIOS) fsEnter(document.documentElement);
+  if (!isIOS && fullscreen) fsEnter(document.documentElement);
   // Fullscreen needs a click, so a kiosk entered because a remote connected
   // doesn't get it, nor the wake lock that comes with it. Ask for that here.
   if (!wakeLock) navigator.wakeLock?.request('screen').then(wl => { wakeLock = wl; }).catch(() => {});
@@ -668,10 +666,39 @@ function exitKiosk() {
   $('btn-fullscreen').textContent = 'kiosk';
 }
 const toggleKiosk = () => S.kioskMode ? exitKiosk() : enterKiosk();
+
+// The menu's kiosk, with a second screen (a projector, a stage monitor):
+// the timer goes fullscreen on that screen, and a remote pad opens in a
+// window on this one, for whoever runs it from here. This needs the
+// Window Management API (Chrome and Edge) and the user's leave, asked the
+// first time; anywhere else, or refused, kiosk does what it always did.
+async function kioskButton() {
+  if (S.kioskMode || readOnly() || !window.screen.isExtended || !('getScreenDetails' in window)) return toggleKiosk();
+  let screens;
+  try { screens = await window.getScreenDetails(); } catch { return toggleKiosk(); }
+  const here = screens.currentScreen, there = screens.screens.find(s => s !== here);
+  if (!there) return toggleKiosk();
+  // The first time, the browser's question about screens can use up the
+  // click that fullscreen needs: then a second press does it.
+  try { await document.documentElement.requestFullscreen({screen: there}); }
+  catch { showHint('kiosk again for the other screen'); return; }
+  enterKiosk(false);
+  // With that leave, the same click may open a window beside a fullscreen
+  // one: the remote pad, on this screen, the height of it.
+  const w = Math.min(480, here.availWidth);
+  const remoteWin = window.open(remoteSession(), 'acari-remote',
+    `popup,left=${here.availLeft + here.availWidth - w},top=${here.availTop},width=${w},height=${here.availHeight}`);
+  // Kiosk mode hides hints; this one shows anyway. It shows on the timer,
+  // now on the other screen, the only one this page has; the operator sees
+  // no remote window appear, and the menu's remote still opens one.
+  if (!remoteWin) lockHint('remote window blocked: remote in the menu');
+}
 const toggleFullscreen = () => fsEl() ? fsLeave() : (!isIOS && fsEnter(document.documentElement));
 
 // ── Theme & Sound ─────────────────────────────────────
-const toggleTheme = () => { document.body.classList.toggle('light'); setPrefOwn('theme'); savePrefs(); showHint(isLight() ? 'light' : 'dark'); renderBlackBtn(); broadcastState(); };
+// A theme only previewed in the Share window is put back first: otherwise
+// this change would be saved and sent as the old one, and Cancel undo it.
+const toggleTheme = () => { dismissModal('share-modal'); document.body.classList.toggle('light'); setPrefOwn('theme'); savePrefs(); showHint(isLight() ? 'light' : 'dark'); renderBlackBtn(); broadcastState(); };
 
 // The bell icon carries the state: struck through when off.
 const updateSoundBtn = () => {
@@ -771,9 +798,11 @@ document.addEventListener('keydown', e => {
   // A read-only kiosk follows another screen; the one key it takes is Escape,
   // which stops following and makes it an ordinary timer again.
   // A locked kiosk counts Escape towards unlocking, and takes no other key.
-  if (S.locked) { if (e.key === 'Escape') { e.preventDefault(); unlockPress(); } return; }
+  // A held key repeats: only separate presses count.
+  if (S.locked) { if (e.key === 'Escape') { e.preventDefault(); if (!e.repeat) unlockPress(); } return; }
   if (readOnly()) { if (e.key === 'Escape') { e.preventDefault(); leaveMirror(); } return; }
-  if (isAnyModalOpen()) { if (e.key==='Escape') { e.preventDefault(); document.querySelectorAll('.modal-overlay.open').forEach(m=>closeModal(m.id)); } return; }
+  // The share window puts back what it showed, wherever the focus was.
+  if (isAnyModalOpen()) { if (e.key==='Escape') { e.preventDefault(); dismissAll(); } return; }
   if (editingLabel) { if (e.key==='Enter'||e.key==='Escape') { e.preventDefault(); endLabelEdit(); } return; }
   if (isManualOpen()) { if (e.key==='Escape') { e.preventDefault(); closeManual(); } return; }
   if (e.target instanceof Element && e.target.matches('input, textarea, select')) return;
@@ -785,7 +814,7 @@ document.addEventListener('keydown', e => {
   }
   if (/^[nN]$/.test(e.key)&&!e.altKey) { e.preventDefault(); openNextModal();  return; }
   if (/^[wW]$/.test(e.key)&&!e.altKey) { e.preventDefault(); openWarnModal();  return; }
-  if (/^[dD]$/.test(e.key)&&!e.altKey) { e.preventDefault(); openDisplayModal(); return; }
+  if (/^[dD]$/.test(e.key)&&!e.altKey) { e.preventDefault(); openShareModal(); return; }
   if (/^[0-9]$/.test(e.key)&&!e.altKey){ e.preventDefault(); kbPushDigit(e.key); return; }
   switch(e.key) {
     case 'Enter':     e.preventDefault(); keyBuf ? kbCommit() : (fullReset(DEFAULT_MINS),startTimer()); break;
@@ -836,12 +865,11 @@ tbBtn('btn-start',        () => S.running ? pauseTimer() : doMainAction());
 tbBtn('btn-q-prev',       () => loadPrevTimer());
 tbBtn('btn-q-next',       () => { if (S.nextQueue.length) { S.running = false; loadNextTimer(); } });
 tbBtn('btn-reset',        ()=>fullReset(), ()=>{ showHint('full reset'); setTimeout(hardReset,600); });
-tbBtn('btn-share',        shareTimer);
-tbBtn('btn-fullscreen',   toggleKiosk);
+tbBtn('btn-share',        () => openShareModal());
+tbBtn('btn-fullscreen',   () => { kioskButton(); });
 tbBtn('btn-theme',        toggleTheme);
 tbBtn('btn-black',        () => { setBlackout(!S.blackout, true); broadcastState(); });
 tbBtn('btn-warn',         openWarnModal);
-tbBtn('btn-display',      () => { hideToolbar(); openDisplayModal(); });
 tbBtn('btn-sound',        cycleSoundMode);
 tbBtn('btn-clock-watch',  toggleWatchMode);
 
@@ -905,34 +933,63 @@ function applyDisplay() {
   document.documentElement.style.setProperty('--size', String(S.size / 100));
   for (const part of HIDEABLE) document.body.classList.toggle('hide-' + part, S.hide.includes(part));
 }
-const displayInputs = () => [...document.querySelectorAll('#display-modal [data-part]')];
-let displayBefore = null;
-function openDisplayModal() {
+// ── Share window ──────────────────────────────────
+// How this screen shows the timer, and the link that carries it. Changes
+// show at once; Cancel puts them back, Apply keeps them. Open and Share
+// send the link as picked and leave the window open for either.
+const displayInputs = () => [...document.querySelectorAll('#share-modal [data-part]')];
+const themeInputs = () => [...document.querySelectorAll('#share-modal [name="share-theme"]')];
+let shareBefore = null;
+function openShareModal() {
   if (readOnly()) return;
-  displayBefore = {size: S.size, hide: S.hide};
+  hideToolbar();
+  // The screen's own settings, put back by Cancel; its theme held where a
+  // theme only previewed isn't saved or sent (state.js, ownLight).
+  shareBefore = {size: S.size, hide: S.hide};
+  S.themeHeld = isLight();
   $('display-size').value = S.size; $('display-size-out').textContent = S.size + '%';
   for (const box of displayInputs()) box.checked = !S.hide.includes(box.dataset.part);
-  openModal('display-modal'); $('display-size').focus();
+  for (const r of themeInputs()) r.checked = r.value === (isLight() ? 'light' : 'dark');
+  $('share-overlay').checked = URL_OVERLAY; // a screen opened as one shares as one
+  openModal('share-modal', () => closeShareModal(false)); $('display-size').focus();
 }
-function readDisplay() {
+function readShare() {
   S.size = toSize($('display-size').value) ?? 100;
   S.hide = displayInputs().filter(b => !b.checked).map(b => b.dataset.part);
   $('display-size-out').textContent = S.size + '%';
   applyDisplay();
+  const light = themeInputs().find(r => r.checked)?.value === 'light';
+  if (light !== isLight()) { document.body.classList.toggle('light', light); renderBlackBtn(); }
 }
-function closeDisplayModal(keep) {
-  if (!displayBefore) return;
-  if (keep) { readDisplay(); setPrefOwn('display'); savePrefs(); showHint('display saved'); }
-  else { ({size: S.size, hide: S.hide} = displayBefore); applyDisplay(); }
-  displayBefore = null; closeModal('display-modal');
+const picked = () => ({size: S.size, hide: S.hide, theme: isLight() ? 'light' : 'dark', overlay: $('share-overlay').checked});
+function closeShareModal(keep) {
+  if (!shareBefore) return;
+  const ownWasLight = S.themeHeld;
+  S.themeHeld = null;
+  if (keep) {
+    readShare(); setPrefOwn('display');
+    // A theme changed here is this screen's own, as the menu's theme makes it.
+    if (isLight() !== ownWasLight) { setPrefOwn('theme'); broadcastState(); }
+    savePrefs(); showHint('applied');
+  } else {
+    ({size: S.size, hide: S.hide} = shareBefore); applyDisplay();
+    document.body.classList.toggle('light', ownWasLight); renderBlackBtn();
+    // Anything saved while the window was open (a session ending, a pad's
+    // command) saved the size and parts it previewed: saved again as they were.
+    savePrefs();
+  }
+  shareBefore = null; closeModal('share-modal');
 }
-$('display-modal').addEventListener('input', readDisplay);
-wireBtn('display-save',   () => closeDisplayModal(true));
-wireBtn('display-cancel', () => closeDisplayModal(false));
-backdropClose('display-modal', () => closeDisplayModal(false));
-$('display-modal').addEventListener('keydown', e => {
-  if (e.key === 'Enter')  { e.preventDefault(); closeDisplayModal(true); }
-  if (e.key === 'Escape') { e.preventDefault(); closeDisplayModal(false); }
+$('share-modal').addEventListener('input', readShare);
+wireBtn('share-cancel', () => closeShareModal(false));
+wireBtn('share-open',   () => window.open(shareUrl(picked()), '_blank'));
+wireBtn('share-apply',  () => closeShareModal(true));
+wireBtn('share-send',   () => shareOrCopy(shareUrl(picked()), 'Acari', () => showHint('link copied')));
+backdropClose('share-modal', () => closeShareModal(false));
+// Enter on a button is that button's press; elsewhere it applies. (Escape,
+// from anywhere, is the page's: it cancels, as for every window.)
+$('share-modal').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !(e.target instanceof HTMLButtonElement)) { e.preventDefault(); closeShareModal(true); }
 });
 
 // ── Install ───────────────────────────────────────────
@@ -951,12 +1008,15 @@ function installApp() {
   if (installPrompt) { installPrompt.prompt(); installPrompt = null; return; }
   showHint(isIOS ? 'Share → Add to Home Screen' : 'Install from the browser menu');
 }
-// Wrap renderDigits to broadcast state on each tick (throttled ~2/s)
+// Whatever changed the digits (a key, a swipe, a warning reached) reaches
+// the other devices within half a second; the count running on alone
+// doesn't, as they keep time themselves (remote.js, broadcastChanges).
 const _origRenderDigits = renderDigits;
 renderDigits = rem => {
   _origRenderDigits(rem);
+  setTitle(titleState(S.running, rem), 'Timer');
   if (!renderDigits._throttle) {
-    renderDigits._throttle = setTimeout(() => { renderDigits._throttle = null; broadcastState(); }, 500);
+    renderDigits._throttle = setTimeout(() => { renderDigits._throttle = null; broadcastChanges(); }, 500);
   }
 };
 
@@ -1000,10 +1060,14 @@ resumeAfterUpdate();
 
 // ── Init ──────────────────────────────────────────────
 // What the remote control needs of the timer.
+// Locking the kiosk (remote.js) puts away whatever was open on it: a window,
+// the manual or a label being typed would otherwise still take input.
+const closeWindows = () => { endLabelEdit(); closeManual(); dismissAll(); };
 initRemote({ applyState, renderDigits: rem => renderDigits(rem), renderSessionQueue, startTimer, pauseTimer,
   doMainAction, fullReset, loadNextTimer, loadPrevTimer, adjustMinutes, adjustLength, setCurrent,
   enterUntilMode, exitUntilMode, toggleWatchMode, toggleTheme, enterKiosk, exitKiosk, hideToolbar,
-  showHint, setBlackout, renderBlackBtn, setStart, showName });
+  showHint, setBlackout, renderBlackBtn, setStart, showName, closeWindows,
+  cancelShare: () => dismissModal('share-modal') });
 sessionQueue.addEventListener('click', e => { e.stopPropagation(); openNextModal(); });
 document.documentElement.classList.toggle('overlay', URL_OVERLAY);
 applyDisplay();

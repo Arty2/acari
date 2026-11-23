@@ -1,18 +1,19 @@
 // The remote pad: the page opened with #remote=CODE. It shows the kiosk's
 // timer, sends it commands, and keeps the timer going if the kiosk is lost.
 // Loaded by main.js instead of timer.js.
-import { $, pad, fmt, nextUntilMs, codeParam, remoteUrl, kioskUrl, go, copyText, haptic,
-  openModal, closeModal, wireBtn, backdropClose, flashScreen, CODE_RE } from './util.js';
+import { $, pad, fmt, nextUntilMs, codeParam, remoteUrl, kioskUrl, go, haptic,
+  openModal, closeModal, wireBtn, backdropClose, flashScreen, setTitle, titleState, shareOrCopy, CODE_RE } from './util.js';
 import { parseQueue, parseLength, parseWarn, queueStr, queueRows, toMins, warnStr, warnPoints,
-  scheduleEnd, driftOf, driftParts, driftClass } from './queue.js';
+  scheduleEnd, driftOf, driftParts, driftClass, toEntry, toWarnPair } from './queue.js';
 import { clientLink, LOST_MS } from './transport.js';
 import { qrSvg } from './qr.js';
 import { openQueueWindow } from './queuewin.js';
 
 // A new version is taken (main.js) only by a pad with no timer to control,
 // and nothing open: a reload would drop its link to the kiosk.
-// Nor while a code is being typed into it.
-export const canUpdate = () => !CODE && !document.querySelector('.modal-overlay.open')
+// Nor while a code is being typed into it, nor once its own timer (a pad
+// with no code is one) has been used: a reload would drop that too.
+export const canUpdate = () => !CODE && !model?.touched && !document.querySelector('.modal-overlay.open')
   && !(document.activeElement instanceof HTMLInputElement && document.activeElement.value);
 
 // #remote=CODE opens the pad for that timer. #remote with no code, or one
@@ -20,6 +21,7 @@ export const canUpdate = () => !CODE && !document.querySelector('.modal-overlay.
 const CODE = codeParam('remote');
 
 $('remote-pad').classList.add('open');
+setTitle('', 'Remote'); // the time joins it at the first render, below
 $('app').style.display = 'none';
 $('toolbar').style.display = 'none';
 // The kiosk's top line, elapsed time left and clock right, reused as is:
@@ -128,6 +130,8 @@ function rcApplyState(snap) {
 // press on the count, or on Connected, lists them, from the kiosk's own list (a kiosk before 0.6.0 sends
 // the counts only). Names and addresses come from other devices: text only.
 const whoBtn = $('rc-others');
+// Text from another device, or from storage: a string, cut to n, or ''.
+const str = (v, n) => typeof v === 'string' ? v.slice(0, n) : '';
 const el = (tag, cls, text) => Object.assign(document.createElement(tag), {className: cls, textContent: text ?? ''});
 // A kiosk is an eye (it shows the timer); a remote is an open palm (it
 // works it). Lines in the text's colour, on a 24-unit grid, each centred on
@@ -181,7 +185,6 @@ function renderWhoList(snap) {
     list.replaceChildren(el('p', 'rm-note', `${plural(Math.max(1, snap.kiosks | 0), 'kiosk')} and ${plural(Math.max(1, snap.remotes | 0), 'remote')}. The kiosk needs updating to list them.`));
     return;
   }
-  const str = (v, n) => typeof v === 'string' ? v.slice(0, n) : '';
   const who = snap.who.slice(0, 80).filter(w => w && typeof w === 'object');
   const me = who.find(w => w.id === link?.cid);
   const row = w => {
@@ -229,7 +232,7 @@ function renderWhoList(snap) {
 }
 // The count, or the status itself, opens the list while connected.
 const openWho = () => {
-  if (!model || kioskLost()) return;
+  if (kioskLost()) return;
   haptic();
   whoKey = ''; renderWhoList(model); openModal('rc-who-modal');
   link?.peerAddr().then(a => { hostWhere = a; if (model) renderWhoList(model); });
@@ -252,7 +255,9 @@ let rcCmdSeq = 0;
 const rcCmdBase = Math.random().toString(36).slice(2, 8);
 function sendCmd(cmd) {
   // While the kiosk is lost, this pad's copy is the timer: commands act on it.
-  if (kioskLost()) { localCmd(cmd); return; }
+  // So do they while its own timer waits to be handed to a kiosk that has
+  // opened a link but not yet sent its state: sent, they'd be undone by it.
+  if (kioskLost() || model.touched) { localCmd(cmd); return; }
   link?.send({type:'cmd', cmd, id: `${rcCmdBase}-${++rcCmdSeq}`});
 }
 
@@ -304,7 +309,6 @@ rcQueueSend.addEventListener('click', sendQueue);
 $('remote-pad').append($('next-modal'));
 $('rc-queue-open').addEventListener('click', () => {
   haptic();
-  if (!model) return;
   const len = model.untilTarget ? `[${String(model.untilLabel ?? '').replace(/^\u25B6\s*/, '')}]` : String(toMins(model.totalSecs / 60) || '');
   // A kiosk from before 0.4.2 takes only the queue: the current session's
   // row is shown but can't be changed.
@@ -371,7 +375,7 @@ codeInput.addEventListener('keydown', e => {
   e.preventDefault();
   const code = codeInput.value.trim().toUpperCase();
   if (!CODE_RE.test(code)) { codeInput.classList.add('bad'); return; }
-  if (code !== CODE) go(remoteUrl(code));
+  if (code !== CODE) { carryOut(); go(remoteUrl(code)); }
 });
 
 // Another kiosk: a link and QR code that open one more screen for this
@@ -390,10 +394,7 @@ $('rc-new-kiosk').addEventListener('click', () => {
 wireBtn('rc-kiosk-close', () => closeModal('rc-kiosk-modal'));
 wireBtn('rc-kiosk-open', () => window.open(newKioskUrl, '_blank'));
 // The device's share window, as the timer's own share does; a copy without one.
-wireBtn('rc-kiosk-share', () => {
-  if (!navigator.share) { copyText(newKioskUrl); return; }
-  navigator.share({title: 'Acari kiosk', url: newKioskUrl}).catch(e => { if (e?.name !== 'AbortError') copyText(newKioskUrl); });
-});
+wireBtn('rc-kiosk-share', () => shareOrCopy(newKioskUrl, 'Acari kiosk'));
 backdropClose('rc-kiosk-modal', () => closeModal('rc-kiosk-modal'));
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeModal('rc-kiosk-modal'); closeModal('rc-who-modal'); closeModal('next-modal'); } });
 
@@ -404,14 +405,66 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeModal
 // the buttons act on it, and when the kiosk answers again it is sent over
 // and wins — the kiosk was the one out of touch. Except when this pad knows
 // it was itself offline: then the kiosk's timer wins, and the pad adopts it.
-let model = null, modelAt = 0, lastHeardAt = 0, padWasOffline = false, rcHeard = false;
+let model, modelAt = 0, lastHeardAt = 0, padWasOffline = false, rcHeard = false;
+// Before any kiosk has answered (or with no code at all), the pad is a
+// timer of its own, as a new kiosk would start: ten minutes, its warnings
+// at 2 and 1 minutes, nothing queued. Once used (touched), it goes to the
+// kiosk when one answers, as a copy kept while a kiosk was lost does; left
+// as it was, the kiosk's own timer is shown instead.
+const PAD_MINS = 10;
+model = {type: 'state', fresh: true, touched: false, uiState: 'idle', running: false,
+  remaining: PAD_MINS * 60, totalSecs: PAD_MINS * 60, customLabel: '', nextQueue: [],
+  untilTarget: null, untilLabel: '', untilLen: null, prevCount: 0,
+  warnBase: [null, 60], sessionWarn: null, // as a new kiosk's: no first warning set, the second at 1 minute
+  black: false, watch: false, msg: '', theme: 'dark', started: false, full: true,
+  remotes: 1, kiosks: 1, elapsed: null, planEnd: null, drift: null,
+  // Dark only as a default to draw the picture with: handed to a kiosk, it
+  // mustn't turn that screen's own theme dark (rcOnState leaves it out).
+  themeUnset: true};
+// Its warnings worked out as the kiosk would (2 and 1 minutes for these 10).
+[model.warn1, model.warn2] = warnPoints(null, model.warnBase, PAD_MINS * 60);
+modelAt = Date.now();
+
+// A pad's own timer, once used, survives the reload a typed code makes
+// (go): carried in this tab's sessionStorage for a minute, read once, and
+// checked field by field like anything that comes back from storage.
+const CARRY = 'acari_pad_carry', CARRY_MS = 60_000;
+function carryOut() {
+  if (!model.touched) return;
+  rebase();
+  try { sessionStorage.setItem(CARRY, JSON.stringify({at: Date.now(), m: model})); } catch {}
+}
+function carryIn() {
+  let c = null;
+  try { c = JSON.parse(sessionStorage.getItem(CARRY) ?? 'null'); sessionStorage.removeItem(CARRY); } catch {}
+  const m = c?.m, age = Date.now() - c?.at;
+  if (!m || typeof m !== 'object' || !(age >= 0 && age < CARRY_MS)) return;
+  const num = (v, lo, hi) => Number.isFinite(v) && v >= lo && v <= hi ? v : null;
+  const total = num(m.totalSecs, 60, 999 * 60), rem = num(m.remaining, -(99 * 60 + 59), 999 * 60);
+  if (total === null || rem === null) return;
+  const until = num(m.untilTarget, 0, Infinity), running = m.running === true;
+  // The seconds the reload took, on a running count (a countdown to a time
+  // keeps its own).
+  const moved = running && until === null ? Math.floor(age / 1000) : 0;
+  const elapsed = num(m.elapsed, 0, Infinity);
+  Object.assign(model, {
+    totalSecs: total, remaining: rem - moved, running, untilTarget: until, untilLabel: until ? str(m.untilLabel, 12) : '',
+    customLabel: str(m.customLabel, 32),
+    nextQueue: Array.isArray(m.nextQueue) ? m.nextQueue.map(toEntry).filter(Boolean) : [],
+    elapsed: elapsed === null ? null : elapsed + Math.floor(age / 1000), planEnd: num(m.planEnd, 0, Infinity),
+    sessionWarn: toWarnPair(m.sessionWarn), warn1: num(m.warn1, 0, 7200) ?? model.warn1, warn2: num(m.warn2, 0, 7200) ?? model.warn2,
+    theme: m.theme === 'light' ? 'light' : 'dark', themeUnset: m.themeUnset === true,
+    black: m.black === true, watch: m.watch === true,
+    touched: true, fresh: false,
+  });
+}
 // When the session on the pad's copy ends: fixed while it runs (from when
 // the kiosk's figure came), so the lateness doesn't wobble by a second.
 const modelEnd = () => model.untilTarget
   ?? (model.running ? Math.max(Date.now(), modelAt + model.remaining * 1000) : null);
-const kioskLost = () => rcHeard && Date.now() - lastHeardAt >= LOST_MS;
-const modelRemaining = () => !model ? 0
-  : model.untilTarget ? Math.round((model.untilTarget - Date.now()) / 1000)
+// Lost, or never heard: either way the pad's copy is the timer.
+const kioskLost = () => !rcHeard || Date.now() - lastHeardAt >= LOST_MS;
+const modelRemaining = () => model.untilTarget ? Math.round((model.untilTarget - Date.now()) / 1000)
   : model.running ? model.remaining - Math.floor((Date.now() - modelAt) / 1000)
   : model.remaining;
 const rebase = () => {
@@ -443,8 +496,8 @@ const loadLocal = (m, e) => {
     : Object.assign(m, {customLabel: e.label || '', totalSecs: e.mins*60, remaining: e.mins*60, untilTarget: null, untilLabel: ''});
 };
 function localCmd(cmd) {
-  if (!model) return;
   rebase();
+  if (!rcHeard) Object.assign(model, {touched: true, fresh: false});
   const m = model, untilOn = !!m.untilTarget;
   // The drift before this command: an edit to the queue or the current
   // session moves the plan with it, as on the kiosk.
@@ -471,7 +524,7 @@ function localCmd(cmd) {
   } else if (cmd === 'watch') {
     m.watch = !m.watch;
   } else if (cmd === 'theme') {
-    m.theme = m.theme === 'light' ? 'dark' : 'light';
+    m.theme = m.theme === 'light' ? 'dark' : 'light'; m.themeUnset = false;
   } else if (cmd.startsWith('setCurrent:')) {
     // As the kiosk would take it, worked out on the pad's copy.
     let c = null; try { c = JSON.parse(cmd.slice(11)); } catch {}
@@ -502,7 +555,6 @@ function localCmd(cmd) {
 // Drawn from the copy four times a second, so the count runs smoothly and
 // carries on by itself when the kiosk stops answering.
 function rcRender() {
-  if (!model) return;
   let rem = modelRemaining();
   const lost = kioskLost();
   if (lost && model.running && !model.untilTarget && rem < 0 && model.nextQueue?.length) {
@@ -512,6 +564,7 @@ function rcRender() {
     model = loadLocal({...model, nextQueue: rest}, e);
     modelAt = Date.now(); rem = modelRemaining();
   }
+  setTitle(titleState(model.running, rem), 'Remote');
   rcApplyState({...model, remaining: rem, ...(lost ? {uiState: localUi(rem), ...localFlags(rem)} : {})});
   // How far the schedule runs late or early, by the kiosk's plan (a kiosk
   // from before 0.5.0 sends none); only for a queue, as on the kiosk.
@@ -535,15 +588,33 @@ function rcRender() {
 setInterval(rcRender, 250);
 
 function rcOnState(msg) {
-  const wasLost = kioskLost();
+  // A pad used before any kiosk answered hands its timer only to a kiosk
+  // with none of its own to offer (fresh: one that took the code from a
+  // #kiosk link and found nobody). Any other kiosk was there first, with a
+  // session or a queue set up; a tap while connecting mustn't replace them,
+  // so the pad shows that kiosk's timer instead. (Fresh again too, so a
+  // kiosk taking over later isn't handed it either.)
+  const declined = model.touched && !msg.fresh;
+  if (declined) Object.assign(model, {touched: false, fresh: true});
+  // Lost after being heard. (A pad used on its own, never heard, is handed
+  // over by the fresh case below: being used made it not fresh, and only a
+  // fresh kiosk can still be answering it here.)
+  // Not a pad just declined above: heard only by its link opening, a slow
+  // first state would otherwise read as lost and hand the timer over anyway.
+  const wasLost = !declined && rcHeard && kioskLost();
   // Hand our copy over instead of taking the kiosk's: to a new kiosk taking
-  // over (fresh), or to a kiosk that was lost while this pad stayed online.
-  if (model && ((msg.fresh && !model.fresh) || (wasLost && !padWasOffline))) {
+  // over (fresh), to a kiosk that was lost while this pad stayed online, or
+  // to the first one to answer a pad that was used on its own.
+  if ((msg.fresh && !model.fresh) || (wasLost && !padWasOffline)) {
     rebase();
+    model.touched = false; rcHeard = true;
     // The lateness as this pad sees it: its plan is in its own clock, which
     // the kiosk's may not match (see below).
     const d = Number.isFinite(model.planEnd) ? driftOf(model.planEnd, Date.now(), model.remaining, modelEnd(), model.nextQueue ?? []) : null;
-    link?.send({type:'sync', snap: {...model, drift: d}});
+    // A theme nobody picked on this pad stays out: the kiosk keeps its own.
+    const {themeUnset, ...snap} = model;
+    if (themeUnset) delete snap.theme;
+    link?.send({type:'sync', snap: {...snap, drift: d}});
     lastHeardAt = Date.now(); padWasOffline = false;
     rcSetStatus('conn', 'Connected'); rcRender();
     return; // the kiosk answers with its new state, which is ours
@@ -568,14 +639,14 @@ function rcOnMessage(msg) {
     // A kiosk from before 0.4.2 (an old copy cached on that screen) sends no
     // msg in its state and takes a message down after 6 s by itself: follow it.
     clearTimeout(oldKioskMsgTid);
-    if (msg.text && model && !('msg' in model)) oldKioskMsgTid = setTimeout(() => previewMsg(''), 6000);
+    if (msg.text && !('msg' in model)) oldKioskMsgTid = setTimeout(() => previewMsg(''), 6000);
   }
   // Asked for from a pad's list, to find this one among the others.
   if (msg.type === 'flash' && msg.id === link?.cid) flashScreen();
   if (msg.type === '_peerOpen') { lastHeardAt = Date.now(); rcHeard = true; rcSetStatus('conn', 'Connected'); }
 }
 setInterval(() => {
-  if (!kioskLost()) return;
+  if (!rcHeard || !kioskLost()) return; // never heard: the status says so already
   rcSetStatus('err', padWasOffline ? '⚠️ Offline' : '⚠️ Disconnected');
   link?.reconnect();
 }, 1000);
@@ -600,3 +671,7 @@ if (CODE) {
 } else {
   rcSetStatus('', 'Enter a code'); codeInput.focus();
 }
+// A used timer carried over a typed code, then the pad's own timer on
+// screen at once, before any kiosk answers.
+carryIn();
+rcRender();

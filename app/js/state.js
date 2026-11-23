@@ -78,6 +78,8 @@ export const S = {
   // The host while a remote pad drives it: it takes no clicks, taps or keys,
   // as a read-only kiosk takes none, until unlocked (remote.js).
   locked: false,
+  // While the Share window previews a theme: the screen's own (state.js, ownLight).
+  themeHeld: null,
 };
 
 // ── Derived ───────────────────────────────────────────
@@ -114,6 +116,9 @@ export const showsDrift = () => S.planEnd !== null && (S.nextQueue.length > 0 ||
 export const replan = d => { if (d !== null && S.planEnd !== null) S.planEnd = projectedEnd() - d * 1000; };
 export const currentSession = () => ({label: S.customLabel, mins: toMins(S.totalSecs / 60), ...(S.sessionWarn ? {warn: S.sessionWarn} : {})});
 export const isLight = () => document.body.classList.contains('light');
+// The theme this screen has, as saved and as told to other devices: while
+// the Share window previews another (S.themeHeld), still the one before it.
+export const ownLight = () => S.themeHeld ?? isLight();
 
 // ── Prefs ─────────────────────────────────────────────
 // Each saved field is checked on its own, so one bad field costs that field
@@ -153,7 +158,7 @@ export const savePrefs = () => {
   // device's to save.
   if (S.role === 'mirror') return;
   const now = {
-    theme: isLight() ? 'light' : 'dark',
+    theme: ownLight() ? 'light' : 'dark',
     sound: S.soundMode, nextQueue: S.nextQueue, presets: S.presets,
     warnSecs1: S.warnSecs1, warnSecs2: S.warnSecs2, customLabel: S.customLabel,
     display: {size: S.size, hide: S.hide},

@@ -127,3 +127,9 @@ export async function menu(page: Page) {
 	if (!(await page.locator('#toolbar').evaluate((t) => t.classList.contains('visible'))))
 		await page.locator('#btn-menu').click();
 }
+
+/** The menu's share opens the share window; its Share sends (here, copies) the link. */
+export async function shareLink(page: Page) {
+	await page.locator('#btn-share').click();
+	await page.locator('#share-send').click();
+}

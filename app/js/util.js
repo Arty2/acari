@@ -35,6 +35,23 @@ export const copyText = text => (navigator.clipboard?.writeText(text) ?? Promise
   const inp = Object.assign(document.createElement('input'), {value: text});
   document.body.append(inp); inp.select(); document.execCommand('copy'); inp.remove();
 });
+// The window's title says which part this is (Timer or Remote) and how the
+// timer stands, so a tab or a window in the taskbar can be told apart and
+// read at a glance: "24:58 · Timer · Acari", "Paused · Remote · Acari",
+// "+01:23 · Timer · Acari" in overtime. state '' leaves the time out.
+export const setTitle = (state, part) => {
+  const t = [state, part, 'Acari'].filter(Boolean).join(' · ');
+  if (document.title !== t) document.title = t;
+};
+export const titleState = (running, secs) => running ? fmt(secs) : 'Paused';
+// A link sent with the device's share sheet, or copied where there is none
+// (or the sheet fails); onCopied says so. Closing the sheet without choosing
+// (AbortError) is an answer, not a failure: nothing is copied then.
+export const shareOrCopy = (url, title, onCopied = () => {}) => {
+  const copy = () => copyText(url).then(onCopied);
+  if (!navigator.share) return copy();
+  navigator.share({title, url}).catch(e => { if (e?.name !== 'AbortError') copy(); });
+};
 export const haptic = () => { try { navigator.vibrate?.(50); } catch {} };
 
 // ── Saved settings ────────────────────────────────────
@@ -48,14 +65,24 @@ export const loadPrefs = () => {
 };
 
 // ── Windows ───────────────────────────────────────────
-export const openModal = id => $(id).classList.add('open');
+// A window that changes the screen while open (Share previews) says how it
+// is dismissed: onDismiss puts things back, and closes it. Dismissing (Escape,
+// the screen locking or turning read-only) runs that, or simply closes.
+const onDismiss = {};
+export const openModal = (id, dismiss) => {
+  if (dismiss) onDismiss[id] = dismiss;
+  $(id).classList.add('open');
+};
 // Closing a window also takes the cursor out of it: a hidden field that
 // kept focus swallowed every shortcut until the page was clicked.
 export const closeModal = id => {
+  delete onDismiss[id];
   const m = $(id);
   if (m.contains(document.activeElement)) document.activeElement.blur();
   m.classList.remove('open');
 };
+export const dismissModal = id => (onDismiss[id] ?? (() => closeModal(id)))();
+export const dismissAll = () => document.querySelectorAll('.modal-overlay.open').forEach(m => dismissModal(m.id));
 // A device asked to show itself: the cover flashes orange a few times, over
 // whatever is on screen (tick.css), and goes back to how it was.
 export function flashScreen() {

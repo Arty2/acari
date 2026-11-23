@@ -34,7 +34,7 @@ Open [acari.vercel.app](https://acari.vercel.app) in a browser. Nothing else is 
 - It can make a link that opens the same timer on another device.
 - It can be installed, and it works offline.
 - It has a dark theme and a light theme.
-- The time can be made larger or smaller, and the parts around it hidden. See [Display](#display).
+- The time can be made larger or smaller, and the parts around it hidden. See [Share](#share).
 - It can be put over a live stream, with no background. See [Over a live stream](#over-a-live-stream).
 
 ![The same timer in the light theme](./screenshots/ticker-screenshot_02.png)
@@ -63,6 +63,7 @@ Open [acari.vercel.app](https://acari.vercel.app) in a browser. Nothing else is 
 - The top right shows the time of day.
 - The **?** button (bottom left) opens the manual.
 - The **⋮** button (bottom right) opens the menu.
+- The browser tab's title shows the time left, then **Timer** or **Remote**, then **Acari**: for example `24:58 · Timer · Acari`. It shows **Paused** while the timer is not running, and a `+` in overtime, as in `+01:23 · Remote · Acari`. So a tab or a window in the taskbar can be found and read at a glance.
 
 ---
 
@@ -91,7 +92,7 @@ Open [acari.vercel.app](https://acari.vercel.app) in a browser. Nothing else is 
 | `Ctrl+↑`, `Ctrl+↓` | Loads the previous or the next preset. |
 | `N` | Opens the queue. |
 | `W` | Opens the warnings. |
-| `D` | Opens the display settings. |
+| `D` | Opens the share window. |
 | `Delete` or `Backspace` | Changes the name of the session. `Enter` saves it. |
 | `` ` `` | Rings the bell. |
 | `Insert` | Turns the bell at the end on or off. |
@@ -117,9 +118,8 @@ The menu has these buttons:
 - **theme** changes between the dark and the light theme.
 - **black** covers the screen in its background colour, as **Black** on a remote pad does. In the light theme it reads **white**. It is lit while the screen is covered. When the screen is covered from this menu, the menu button stays above the cover, so the cover can be taken off the same way.
 - **sound** turns the bell at the end on or off.
-- **display** opens the display settings. See [Display](#display).
 - **install** adds Acari to the device as an app.
-- **share** makes a link to the timer. See [Links that set up the timer](#links-that-set-up-the-timer).
+- **share** opens the share window: how this screen shows the timer, and a link that sets it up elsewhere. See [Share](#share).
 - **remote** starts remote control. See [Remote control](#remote-control).
 - **kiosk** turns kiosk mode on.
 
@@ -137,7 +137,7 @@ The queue is a list of sessions. They run one after another. To open the queue w
 - The last row is empty and dimmed. Typing into it adds a session, and a new empty row appears under it. A name with no length gets 10 minutes. An empty row is left out.
 - **×** removes a session. Dragging a row moves it. On a touch screen, a row is dragged by its handle **⠿**. A swipe anywhere else scrolls the list.
 - A length that cannot be read is outlined in red. The window stays open until it is fixed.
-- **OK** saves the changes. **Cancel** keeps everything as it was.
+- **Apply** keeps the changes. **Cancel** keeps everything as it was.
 - Changing only the name of the current session does not change the time. A new length starts the count again.
 
 When a session ends, the next one loads and starts by itself, and a short sound plays. The queue and the session name are saved in the browser. They are still there the next time Acari opens.
@@ -250,8 +250,8 @@ The remote window has these buttons:
 
 - **Reset** ends remote control and drops the code.
 - **Join** joins another timer, as its remote pad or as one more screen.
-- **Copy** copies the link for a remote pad.
 - **Open** opens a remote pad in a new tab.
+- **Share** sends the link for a remote pad with the device's share window, or copies it where there is none.
 - **✕** closes the window.
 
 The code is in a box. Typing another code and pressing `Enter` makes this screen a kiosk for that other timer. Its address then ends with `#kiosk=` and the code.
@@ -332,9 +332,15 @@ If the kiosk stops answering for a few seconds, the remote pad says **Disconnect
 - When a kiosk answers again, the remote pad sends it its timer. That timer replaces the kiosk's, because the remote pad kept going.
 - There is one exception. If the remote pad itself was offline, it says **Offline**. When it is back, it takes the kiosk's timer instead.
 
+### Before a kiosk answers
+
+A remote pad that has not reached a kiosk yet, or has no code, is a timer of its own. It starts at 10 minutes, as a new kiosk does, and its frame is dashed. **Start**, the minute buttons, the queue box and **Queue**, **Next** and **Reset** all work on it.
+
+When a kiosk answers, a remote pad that was used this way sends it its timer, as after a lost kiosk, but only to a kiosk that has no timer of its own: one opened with the remote pad's code (from **Add a kiosk**, or **Join** and **Kiosk**) that found no one there. A kiosk that was already there keeps its session and its queue, so a tap while the remote pad is still connecting cannot replace them. The remote pad then shows that kiosk's timer.
+
 ### What needs the internet
 
-Tabs in the same browser connect at once, without the internet. Different devices need the internet to find each other. A free service called [PeerJS](https://peerjs.com) introduces them. After that, they talk to each other directly. This may not work on some school or office networks.
+Tabs in the same browser connect at once, without the internet. Different devices need the internet to find each other. A free service called [PeerJS](https://peerjs.com) introduces them. After that, they talk to each other directly. Some networks do not allow that: mobile data, and many school, office, hotel and venue networks. Then the devices talk through a relay instead, if the site has one set up (see [Deployment](#deployment)). Without one, devices on such a network cannot connect.
 
 A web page cannot find devices on the same network without an outside service. Browsers do not let pages search the local network. Two pages can only be introduced by a server that both of them can reach.
 
@@ -351,8 +357,8 @@ A link to Acari can carry settings after a `#`. The settings are used for that v
 | `next` | `Break>5\|QA>[14:30]` | The queue, written as in [Writing a queue](#writing-a-queue). |
 | `theme` | `dark` or `light` | The theme. |
 | `sound` | `0` or `1` | The bell at the end: off or on. |
-| `size` | `50`–`200` | The size of the time, in percent. See [Display](#display). |
-| `hide` | `top`, `status`, `name`, `queue` | Parts to hide, separated by commas. See [Display](#display). |
+| `size` | `50`–`200` | The size of the time, in percent. See [Share](#share). |
+| `hide` | `top`, `status`, `name`, `queue` | Parts to hide, separated by commas. See [Share](#share). |
 | `overlay` | `1` | A page with no background, for a live stream. See [Over a live stream](#over-a-live-stream). |
 | `remote` | a six-letter code | Opens a remote pad for that code. The **remote** button makes these links. |
 | `kiosk` | a six-letter code | Opens a screen for that code. It is read only if another kiosk has the timer. If none does, it takes the timer over. The small QR code on a remote pad makes these links. |
@@ -363,20 +369,29 @@ For example, this link opens a 25-minute keynote, with a break and questions aft
 https://acari.vercel.app/#mins=25&label=Keynote&next=Break>5|QA>10&theme=dark&sound=1
 ```
 
-The **share** button makes a link like this for the timer as it is now. It opens the device's own share window, so the link can be sent with any app. In a browser with no share window, the link is copied instead.
+**Share** in the share window makes a link like this for the timer as it is now, with the display settings picked there. It opens the device's own share window, so the link can be sent with any app. In a browser with no share window, the link is copied instead. See [Share](#share).
 
 ---
 
-## Display
+## Share
 
-`D`, or **display** in the menu, opens the display settings. They change how this screen shows the timer. Each screen has its own, so a kiosk and a read-only screen can look different.
+`D`, or **share** in the menu, opens the share window. It sets how this screen shows the timer, and makes a link that sets up the same timer, shown the same way, on another screen. Each screen has its own settings, so a kiosk and a read-only screen can look different.
 
 - **Size of the time** makes the time smaller or larger, from 50% to 200%. The time always stays inside the width of the screen, so a larger size helps most when the parts around it are hidden.
 - **Show** has a box for each part around the time: the top line, the word above the time (PAUSED, OVERTIME and the hints), the session's name, and the queue. A part whose box is empty is hidden. With all four hidden, only the time is left.
+- **Theme** is dark or light.
+- **Link only**: **Over a live stream, without a background** puts `overlay=1` in the link. See [Over a live stream](#over-a-live-stream).
 
-The changes show at once. **Save** keeps them in the browser. **Cancel** puts them back as they were.
+The changes show at once. The buttons, from left to right:
 
-In a link, `size=150` sets the size, and `hide=top,queue` hides parts. A link's settings are used for that visit only. **share** puts them in the link when they are not as usual.
+- **Cancel** puts everything back as it was, and closes the window.
+- **Open** opens the link in a new tab.
+- **Apply** keeps the settings on this screen, saved in the browser, and closes the window.
+- **Share** sends the link with the device's share window, or copies it. See [Links that set up the timer](#links-that-set-up-the-timer).
+
+**Open** and **Share** leave the window open, so the settings can still be applied or cancelled. `Enter` applies, except on a button, which it presses; `Escape` cancels.
+
+In a link, `size=150` sets the size, and `hide=top,queue` hides parts. A link's settings are used for that visit only.
 
 ### Over a live stream
 
@@ -396,6 +411,17 @@ For example: `https://acari.vercel.app/#mins=25&overlay=1&hide=top,status`. The 
 Kiosk mode hides the buttons and the menu. Only the time and the top line stay on the screen. A double-click, a double-tap, `Page Up` or the **kiosk** button turns it on. The same things turn it off, and so does `Escape`.
 
 On a computer, kiosk mode also fills the whole screen and keeps the screen from going dark. On an iPhone or iPad, the address bar of the browser stays, because Safari does not let web pages fill the screen.
+
+### With a second screen
+
+With a projector or a second monitor connected, in Chrome or Edge, the **kiosk** button does more:
+
+1. The timer fills the **other** screen, the projector, in kiosk mode.
+2. A remote pad opens in a window of its own on **this** screen, at its right edge, to run the timer from here.
+
+The first time, the browser asks whether Acari may manage windows on all the displays. After that question, the click may be used up: then **kiosk** needs pressing once more. If the browser blocks the remote pad's window, **remote** in the menu still opens one. Double-click, double-tap and `Page Up` still use the screen the timer is on. Other browsers do not let a page choose a screen, so there **kiosk** fills the screen the timer is on, as without a second screen.
+
+A computer that always shows the timer on a second screen, with no one to press anything, can start Chrome with it there: for example `chrome --kiosk --window-position=1920,0 "https://acari.vercel.app/#kiosk=CODE"`, where `1920,0` is where the second screen starts. `--kiosk` fills the screen with no window frame and no browser bars.
 
 ---
 
@@ -454,8 +480,12 @@ Choosing **remote**, or opening a remote pad or a kiosk link, uses these outside
 |---|---|---|---|---|
 | `0.peerjs.com` | [PeerJS](https://peerjs.com), its free public server | Introduces the devices to each other | An ID made from the code | Only tabs in the same browser can connect |
 | `stun.l.google.com`, `stun1.l.google.com` | Google, public STUN servers | Help the devices find a direct route through routers | The devices' network addresses | Devices on different networks may not connect |
+| `global.relay.metered.ca`, `stun.relay.metered.ca` | [Metered](https://www.metered.ca), its Open Relay, when the site has one set up | Carries the session between two devices that cannot reach each other directly | The devices' network addresses, and the session's messages, encrypted: Metered cannot read them | Devices on mobile data or strict networks cannot connect |
+| `turn.cloudflare.com`, `stun.cloudflare.com` | [Cloudflare](https://www.cloudflare.com), its TURN relay, instead of Metered's, if the site is set to use it | The same | The same | The same |
 
-After the introduction, the devices talk to each other directly. The kiosk tells the remote pads which devices are connected, with their addresses (see [Several remote pads](#several-remote-pads)); this stays between the devices. This uses a browser feature called WebRTC. The timer itself never passes through these services. Tabs in the same browser use none of them.
+After the introduction, the devices talk to each other directly, or through the relay when they cannot. The kiosk tells the remote pads which devices are connected, with their addresses (see [Several remote pads](#several-remote-pads)); this stays between the devices. This uses a browser feature called WebRTC. The timer passes through none of these services, except the relay, and that only encrypted. Tabs in the same browser use none of them.
+
+The relay needs login details. The page asks this site for them (`/api/turn`) when remote control starts, and again every 12 hours. The site gets them from the relay's provider, with a key that stays on the server: from Metered at the site's own address there (such as `acari.metered.live`), or from Cloudflare (`rtc.live.cloudflare.com`).
 
 The PeerJS program (version 1.5.4, [MIT licence](./app/vendor/peerjs.LICENSE)) is part of Acari, in `app/vendor`. It is not fetched from another site.
 
@@ -466,7 +496,7 @@ The live version is hosted by [Vercel](https://vercel.com). Vercel sends the app
 ## Limitations
 
 - **iPhone and iPad**: kiosk mode cannot fill the whole screen.
-- **Remote control between devices**: it needs the internet, and peerjs.com must be reachable.
+- **Remote control between devices**: it needs the internet, and peerjs.com must be reachable. On mobile data and strict networks it also needs the relay to be set up.
 - **Opening the files directly**: Acari must come from a web server, or be installed. A browser will not run it from a folder on the disk, because it is made of several files.
 
 ---
@@ -519,6 +549,23 @@ The version number is written in `<meta name="version">` in `app/index.html`. Th
 ## Deployment
 
 The live version at [acari.vercel.app](https://acari.vercel.app) is published by Vercel, using `vercel.json`. The `app` folder is published as it is, at the root of the site. The tests and documents are not published. Every file is sent with the security headers in `vercel.json`. One of them, the Content-Security-Policy, lets the page run only its own scripts. It also lets the page reach only the services listed in [External services](#external-services-what-leaves-this-computer).
+
+One small part runs on Vercel's servers: `api/turn.js`, which gives the page login details for a TURN relay (see [What needs the internet](#what-needs-the-internet)). It works with Metered's Open Relay, or with Cloudflare's. The environment variable `TURN_PROVIDER` chooses: `metered`, which is also what an empty or missing one means, or `cloudflare`. Both can be set up at once, and switched by changing that one variable and deploying again.
+
+To set up Metered's Open Relay:
+
+1. Sign up at [metered.ca](https://www.metered.ca/tools/openrelay/). Under **Developers**, note the app's domain, such as `acari.metered.live`.
+2. Under **TURN Server**, on the credential's row, choose **Get credential**, then **Show API Key**. Note the key.
+3. In the Vercel project's **Settings**, under **Environment Variables**, add `METERED_DOMAIN` (the domain, or just its first part, such as `acari`) and `METERED_API_KEY` (the key).
+
+To set up Cloudflare's instead:
+
+1. In the Cloudflare dashboard, under **Realtime**, then **TURN Server**, create a TURN key. Note its **Turn Token ID** and **API Token**.
+2. In Vercel, add `CF_TURN_KEY_ID` (the Turn Token ID), `CF_TURN_API_TOKEN` (the API Token), and `TURN_PROVIDER` set to `cloudflare`.
+
+Then deploy again. `https://acari.vercel.app/api/turn`, opened in a browser, should show a list of servers instead of an empty page.
+
+Without the chosen provider's keys, `/api/turn` answers that there is no relay, and remote control works as before. A remote session sends about 1.5 MB an hour to each device that goes through the relay. Metered's free plan is 20 GB a month; Cloudflare's first 1,000 GB a month are free. Check each one's current terms.
 
 ---
 

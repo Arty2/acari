@@ -861,11 +861,209 @@ test('the kiosk unlocks three minutes after its last remote goes, and locks when
 	await page.keyboard.press('Space');
 	await expect(digits(page)).toHaveClass(/s-run/);
 	await page.keyboard.press('Space'); // paused again
-	await padFor(context, code);
+	const back = await padFor(context, code);
 	await together(page, 600);
 	await page.keyboard.press('Space');
 	await page.clock.runFor(200);
 	await expect(digits(page)).not.toHaveClass(/s-run/); // locked again
+	// It leaves at once: the three minutes start again from now, not from the
+	// last time there was no remote.
+	await back.close();
+	await together(page, 9_000);
+	await page.keyboard.press('Space');
+	await page.clock.runFor(200);
+	await expect(digits(page)).not.toHaveClass(/s-run/);
+});
+
+test('locking the kiosk puts away a window that was open on it', async ({ page, context }) => {
+	const code = await hostWithRemote(page, '#mins=20');
+	const pad = await padFor(context, code);
+	await together(page, 600);
+	await unlock(page);
+	await page.keyboard.press('PageUp'); // out of kiosk mode
+	await pad.close();
+	await together(page, 7_000); // no remote now
+	await page.keyboard.press('w');
+	await expect(page.locator('#warn-modal')).toHaveClass(/open/);
+	await padFor(context, code); // one comes back, and the kiosk locks
+	await together(page, 600);
+	await expect(page.locator('#warn-modal')).not.toHaveClass(/open/);
+});
+
+test('a held Escape does not unlock the kiosk: only separate presses count', async ({ page, context }) => {
+	const code = await hostWithRemote(page, '#mins=20');
+	await padFor(context, code);
+	await together(page, 600);
+	for (let i = 0; i < 8; i++) await page.keyboard.down('Escape'); // the key repeating
+	await page.keyboard.up('Escape');
+	await page.keyboard.press('Space');
+	await page.clock.runFor(200);
+	await expect(digits(page)).not.toHaveClass(/s-run/);
+});
+
+test('a remote that said goodbye is not brought back by a ping arriving after it', async ({ page, context }) => {
+	const code = await hostWithRemote(page, '#mins=20');
+	const pad = await padFor(context, code);
+	await together(page, 600);
+	await pad.evaluate((c) => {
+		const ch = new BroadcastChannel('tick-rc-' + c);
+		ch.postMessage({type: 'hello', role: 'pad', cid: 'late', dev: 'Late'});
+		ch.postMessage({type: 'bye', cid: 'late'});
+		ch.postMessage({type: 'ping', role: 'pad', cid: 'late', dev: 'Late'}); // by the other way, late
+	}, code);
+	await together(page, 600);
+	await expect(page.locator('#remote-status')).toHaveText(/✓ remote connected/); // one, not two
+});
+
+test('a running count sends only the heartbeat; a change on the kiosk goes at once', async ({ page, context }) => {
+	// Every update reaches every device, through a relay too: the pads count
+	// by their own clocks, so the time running on alone isn't news.
+	await page.addInitScript(() => {
+		const post = BroadcastChannel.prototype.postMessage;
+		const w = window as unknown as { states: number };
+		w.states = 0;
+		BroadcastChannel.prototype.postMessage = function (m) { if (m?.type === 'state') w.states++; return post.call(this, m); };
+	});
+	const code = await hostWithRemote(page, '#mins=20');
+	const pad = await padFor(context, code);
+	await pad.locator('#rc-toggle').click();
+	await together(page, 1_000);
+	const count = () => page.evaluate(() => (window as unknown as { states: number }).states);
+	const before = await count();
+	await together(page, 10_000);
+	expect(await count() - before).toBeLessThanOrEqual(6); // five heartbeats, and one to spare
+	await unlock(page);
+	await page.keyboard.press('ArrowUp'); // ten minutes more, from the kiosk itself
+	await together(page, 600); // well before the next heartbeat
+	await together(pad, 300);
+	await expect(pad.locator('#remote-state-display')).toHaveText(/^29:\d\d$/);
+});
+
+test('a theme only previewed in the Share window is not sent to the other screens', async ({ page, context }) => {
+	const code = await hostWithRemote(page, '#mins=20');
+	await page.keyboard.press('Escape'); // the remote window closed; no pad, so not locked
+	const mirror = await kioskFor(context, code);
+	await page.keyboard.press('d');
+	await page.locator('#share-modal input[value="light"]').check();
+	await together(page, 2_500); // a heartbeat, and any change sent
+	await together(mirror, 600);
+	expect(await mirror.evaluate(() => document.body.classList.contains('light'))).toBe(false);
+	await page.locator('#share-apply').click(); // applied: now it goes
+	await together(page, 2_500);
+	await together(mirror, 600);
+	expect(await mirror.evaluate(() => document.body.classList.contains('light'))).toBe(true);
+});
+
+test('the window titles say Timer or Remote, and the time, Paused, or overtime with a plus', async ({ page, context }) => {
+	const code = await hostWithRemote(page, '#mins=20');
+	await expect(page).toHaveTitle('Paused · Timer · Acari');
+	const pad = await padFor(context, code);
+	await together(pad, 600);
+	await expect(pad).toHaveTitle('Paused · Remote · Acari');
+	await pad.locator('#rc-toggle').click();
+	await together(page, 2_000);
+	await together(pad, 600);
+	await expect(page).toHaveTitle(/^19:5\d · Timer · Acari$/);
+	await expect(pad).toHaveTitle(/^19:5\d · Remote · Acari$/);
+	await page.clock.fastForward(21 * 60_000); // past the end
+	await pad.clock.fastForward(21 * 60_000);
+	await together(page, 2_500);
+	await together(pad, 600);
+	await expect(page).toHaveTitle(/^\+\d\d:\d\d · Timer · Acari$/);
+	await expect(pad).toHaveTitle(/^\+\d\d:\d\d · Remote · Acari$/);
+});
+
+test('a pad with no kiosk to reach is a timer of its own: start, minutes, a queue, next', async ({ page }) => {
+	await open(page, '#remote=ABCDEF'); // a code nobody holds
+	await expect(page.locator('#remote-state-display')).toHaveText('10:00');
+	await page.locator('[data-rc="adj:1"]').click(); // the length, before the start
+	await expect(page.locator('#remote-state-display')).toHaveText('11:00');
+	await page.locator('#rc-queue-input').fill('QA>5');
+	await page.locator('#rc-queue-send').click();
+	await expect(page.locator('#rc-queue-display')).toContainText('QA');
+	await page.locator('#rc-toggle').click();
+	await page.clock.runFor(3_000);
+	await expect(page.locator('#remote-state-display')).toHaveText(/^10:5[78]$/);
+	await expect(page.locator('#rc-toggle')).toHaveText('Pause');
+	await page.locator('#rc-next').click();
+	await expect(page.locator('#remote-state-display')).toHaveText('05:00');
+	await expect(page.locator('#remote-label-display')).toHaveText('QA');
+	await expect(page.locator('#remote-status-bar')).not.toHaveText(/Disconnected/); // it never was connected
+});
+
+test("a pad used on its own hands its timer to the first kiosk that answers", async ({ page, context }) => {
+	await open(page, '#remote=ABCDEF');
+	await page.locator('#rc-queue-input').fill('Panel>30');
+	await page.locator('#rc-queue-send').click();
+	await page.locator('#rc-toggle').click(); // running, on the pad alone
+	await page.clock.runFor(2_000);
+	const kiosk = await context.newPage();
+	await visit(kiosk, '/#kiosk=ABCDEF'); // finds no one, and takes the code
+	await together(kiosk, 2_500);
+	await together(page, 600);
+	await expect(digits(kiosk)).toHaveClass(/s-run/); // the pad's count, running
+	await expect(kiosk.locator('.sq-queued')).toContainText(['Panel']);
+	await expect(page.locator('#remote-status-bar')).toHaveText('Connected');
+});
+
+test('a pad tapped while connecting does not replace a session already running on the kiosk', async ({ page, context }) => {
+	const code = await hostWithRemote(page, '#mins=25');
+	await page.keyboard.press('Escape');
+	await page.keyboard.press('Space'); // the talk starts on the kiosk
+	await together(page, 3_000);
+	const pad = await context.newPage();
+	await pad.addInitScript(() => { // slow to say hello: it is still connecting when tapped
+		const real = BroadcastChannel.prototype.postMessage;
+		BroadcastChannel.prototype.postMessage = function (m) { if (m?.type === 'hello') return; return real.call(this, m); };
+	});
+	await visit(pad, '/#remote=' + code);
+	await pad.locator('[data-rc="adj:1"]').click(); // a tap on the pad's own timer
+	await together(page, 2_500); // the kiosk's heartbeat reaches it
+	await together(pad, 600);
+	await expect(digits(page)).toHaveText(/^24:5\d$/); // the talk goes on as it was
+	await expect(pad.locator('#remote-state-display')).toHaveText(/^24:5\d$/); // and the pad shows it
+});
+
+test('a pad tapped while connecting leaves a kiosk that has not started its queue as it was', async ({ page, context }) => {
+	const code = await hostWithRemote(page, '#mins=25&next=Panel>30|QA>10'); // set up, not started
+	await page.keyboard.press('Escape');
+	const pad = await context.newPage();
+	await pad.addInitScript(() => { // slow to say hello: it is still connecting when tapped
+		const real = BroadcastChannel.prototype.postMessage;
+		BroadcastChannel.prototype.postMessage = function (m) { if (m?.type === 'hello') return; return real.call(this, m); };
+	});
+	await visit(pad, '/#remote=' + code);
+	await pad.locator('[data-rc="adj:1"]').click();
+	await together(page, 2_500);
+	await together(pad, 600);
+	await expect(digits(page)).toHaveText('25:00');
+	await expect(page.locator('.sq-queued')).toHaveCount(2); // the queue kept
+	await expect(pad.locator('#remote-state-display')).toHaveText('25:00');
+});
+
+test("a pad's own timer, used, survives typing a code, which reloads the page", async ({ page }) => {
+	await open(page, '#remote');
+	await page.locator('[data-rc="adj:1"]').click();
+	await page.locator('#rc-toggle').click();
+	await page.clock.runFor(2_000);
+	await page.locator('#rc-code-input').fill('ABCDEF');
+	await Promise.all([page.waitForEvent('load'), page.locator('#rc-code-input').press('Enter')]);
+	await ready(page);
+	await page.clock.runFor(300);
+	await expect(page.locator('#remote-state-display')).toHaveText(/^10:5\d$/); // still running, from 11:00
+	await expect(page.locator('#rc-toggle')).toHaveText('Pause');
+	expect(await page.evaluate(() => sessionStorage.getItem('acari_pad_carry'))).toBeNull(); // read once
+});
+
+test("a pad used on its own doesn't turn a new kiosk's own theme dark", async ({ page, context }) => {
+	await open(page, '#remote=ABCDEF');
+	await page.locator('#rc-toggle').click(); // used, its theme never touched
+	const kiosk = await context.newPage();
+	await visit(kiosk, '/#kiosk=ABCDEF&theme=light');
+	await together(kiosk, 2_500);
+	await together(page, 600);
+	await expect(digits(kiosk)).toHaveClass(/s-run/); // the pad's timer was handed over...
+	expect(await kiosk.evaluate(() => document.body.classList.contains('light'))).toBe(true); // ...not its default theme
 });
 
 test('the menu button says whether a session is waiting or connected', async ({ page, context }) => {
@@ -1247,14 +1445,14 @@ test('Clock on the pad turns the kiosk to its clock and back, as the kiosk butto
 	await expect(pad.locator('#remote-label-display')).toHaveText('Keynote');
 });
 
-test("the remote window's Copy copies the remote's link; the code is a field, and another code makes this screen its kiosk", async ({ page, context }) => {
+test("the remote window's Share copies the remote's link where there is no share sheet; the code is a field, and another code makes this screen its kiosk", async ({ page, context }) => {
 	await context.grantPermissions(['clipboard-read', 'clipboard-write']);
 	const code = await hostWithRemote(page);
 	const box = page.locator('#remote-code-display');
 	await expect(box).toHaveValue(code);
 	await box.click(); // a click only puts the cursor there
 	await expect(page.locator('#remote-status')).toHaveText(/waiting/);
-	await page.locator('#remote-copy').click();
+	await page.locator('#remote-share').click();
 	await expect(page.locator('#remote-status')).toHaveText(/copied/);
 	expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(new RegExp('#remote=' + code + '$'));
 	await page.clock.runFor(2_000);

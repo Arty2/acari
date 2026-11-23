@@ -32,18 +32,57 @@ const loadPeer = () => peerLib ??= new Promise((resolve, reject) => {
   document.head.appendChild(script);
 });
 
+// A TURN relay (Metered's or Cloudflare's), for devices that can't reach
+// each other directly (mobile data, venue and office networks): its login
+// details come from this site's own api/turn, which holds the key. None
+// there (no key set, or offline, or slow): an empty list, and the devices
+// connect as they can.
+// Asked once a page, and again once the details are half way to expiring.
+// An answer that didn't come (offline, slow, a server error) isn't kept:
+// a session asks again a minute later, and so does the next one, rather
+// than going without for half a day.
+const RELAY_WAIT_MS = 3000, RELAY_KEEP_MS = 12 * 3600_000, RELAY_RETRY_MS = 60_000;
+// A refresh that fails keeps the last list it had: those logins are only
+// half way to expiring, and dropping them would leave the next minute's
+// connections without a relay.
+let relay = null, relayAt = 0, relayLast = [];
+const relayServers = () => {
+  if (relay && Date.now() - relayAt < RELAY_KEEP_MS) return relay;
+  relayAt = Date.now();
+  const forget = () => { relay = null; return relayLast; };
+  return relay = fetch('api/turn', {cache: 'no-store', signal: AbortSignal.timeout(RELAY_WAIT_MS)})
+    // 4xx: no relay here (a host without api/turn, say), kept as 204 is;
+    // only a server that is down or busy is asked again a minute later.
+    .then(r => r.status === 200 ? r.json() : r.status >= 500 || r.status === 429 ? forget() : null)
+    .then(j => relayLast = Array.isArray(j) ? j : Array.isArray(j?.iceServers) ? j.iceServers : [])
+    .catch(forget);
+};
+const STUN = [{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun1.l.google.com:19302'}];
+
 // The kiosk registers as "tick-CODE"; clients get an id of their own and dial
 // that one. onFail gets the error's type ("unavailable-id" when another
 // kiosk already holds the code).
 export function peerTransport(code, isClient, onReady, onFail) {
-  loadPeer().then(() => {
+  Promise.all([loadPeer(), relayServers()]).then(([, turn]) => {
     const peer = new window.Peer(isClient ? undefined : 'tick-' + code, {
-      config: { iceServers: [{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun1.l.google.com:19302'}] }
+      config: { iceServers: [...STUN, ...turn] }
     });
+    // A page left in a session for days outlives the relay's logins (a day,
+    // api/turn.js): new ones as the old pass half way, which PeerJS reads
+    // for every connection made from then on. (A minute over: the stored
+    // ones are kept for exactly RELAY_KEEP_MS.) After an answer that didn't
+    // come, a minute instead (above).
+    let refresh = null;
+    const later = () => { refresh = setTimeout(() => relayServers().then(turn => {
+      if (peer.destroyed) return;
+      peer.options.config = {...peer.options.config, iceServers: [...STUN, ...turn]};
+      later();
+    }), relay ? RELAY_KEEP_MS + 60_000 : RELAY_RETRY_MS); };
+    later();
     let conns = [];
     const t = { connected: false, onmessage: null,
       send(msg) { conns.forEach(c => { try { c.send(msg); } catch {} }); },
-      close() { window.removeEventListener('online', rejoin); peer.destroy(); }
+      close() { clearTimeout(refresh); window.removeEventListener('online', rejoin); peer.destroy(); }
     };
     const wireConn = conn => {
       conn.on('open', () => { conns.push(conn); t.connected = true; t.onmessage?.({type:'_peerOpen'}); });
