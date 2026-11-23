@@ -1055,6 +1055,17 @@ test("a pad's own timer, used, survives typing a code, which reloads the page", 
 	expect(await page.evaluate(() => sessionStorage.getItem('acari_pad_carry'))).toBeNull(); // read once
 });
 
+test("a pad used on its own doesn't turn a new kiosk's own theme dark", async ({ page, context }) => {
+	await open(page, '#remote=ABCDEF');
+	await page.locator('#rc-toggle').click(); // used, its theme never touched
+	const kiosk = await context.newPage();
+	await visit(kiosk, '/#kiosk=ABCDEF&theme=light');
+	await together(kiosk, 2_500);
+	await together(page, 600);
+	await expect(digits(kiosk)).toHaveClass(/s-run/); // the pad's timer was handed over...
+	expect(await kiosk.evaluate(() => document.body.classList.contains('light'))).toBe(true); // ...not its default theme
+});
+
 test('the menu button says whether a session is waiting or connected', async ({ page, context }) => {
 	await open(page, '#mins=20');
 	await menu(page);

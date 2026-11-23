@@ -417,7 +417,10 @@ model = {type: 'state', fresh: true, touched: false, uiState: 'idle', running: f
   untilTarget: null, untilLabel: '', untilLen: null, prevCount: 0,
   warnBase: [null, 60], sessionWarn: null, // as a new kiosk's: no first warning set, the second at 1 minute
   black: false, watch: false, msg: '', theme: 'dark', started: false, full: true,
-  remotes: 1, kiosks: 1, elapsed: null, planEnd: null, drift: null};
+  remotes: 1, kiosks: 1, elapsed: null, planEnd: null, drift: null,
+  // Dark only as a default to draw the picture with: handed to a kiosk, it
+  // mustn't turn that screen's own theme dark (rcOnState leaves it out).
+  themeUnset: true};
 // Its warnings worked out as the kiosk would (2 and 1 minutes for these 10).
 [model.warn1, model.warn2] = warnPoints(null, model.warnBase, PAD_MINS * 60);
 modelAt = Date.now();
@@ -450,7 +453,8 @@ function carryIn() {
     nextQueue: Array.isArray(m.nextQueue) ? m.nextQueue.map(toEntry).filter(Boolean) : [],
     elapsed: elapsed === null ? null : elapsed + Math.floor(age / 1000), planEnd: num(m.planEnd, 0, Infinity),
     sessionWarn: toWarnPair(m.sessionWarn), warn1: num(m.warn1, 0, 7200) ?? model.warn1, warn2: num(m.warn2, 0, 7200) ?? model.warn2,
-    theme: m.theme === 'light' ? 'light' : 'dark', black: m.black === true, watch: m.watch === true,
+    theme: m.theme === 'light' ? 'light' : 'dark', themeUnset: m.themeUnset === true,
+    black: m.black === true, watch: m.watch === true,
     touched: true, fresh: false,
   });
 }
@@ -520,7 +524,7 @@ function localCmd(cmd) {
   } else if (cmd === 'watch') {
     m.watch = !m.watch;
   } else if (cmd === 'theme') {
-    m.theme = m.theme === 'light' ? 'dark' : 'light';
+    m.theme = m.theme === 'light' ? 'dark' : 'light'; m.themeUnset = false;
   } else if (cmd.startsWith('setCurrent:')) {
     // As the kiosk would take it, worked out on the pad's copy.
     let c = null; try { c = JSON.parse(cmd.slice(11)); } catch {}
@@ -604,7 +608,10 @@ function rcOnState(msg) {
     // The lateness as this pad sees it: its plan is in its own clock, which
     // the kiosk's may not match (see below).
     const d = Number.isFinite(model.planEnd) ? driftOf(model.planEnd, Date.now(), model.remaining, modelEnd(), model.nextQueue ?? []) : null;
-    link?.send({type:'sync', snap: {...model, drift: d}});
+    // A theme nobody picked on this pad stays out: the kiosk keeps its own.
+    const {themeUnset, ...snap} = model;
+    if (themeUnset) delete snap.theme;
+    link?.send({type:'sync', snap: {...snap, drift: d}});
     lastHeardAt = Date.now(); padWasOffline = false;
     rcSetStatus('conn', 'Connected'); rcRender();
     return; // the kiosk answers with its new state, which is ours

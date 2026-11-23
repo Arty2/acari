@@ -272,7 +272,12 @@ function handleHostMessage(msg, conn) {
   if (msg.type === 'hello') { noteClient(msg, conn); broadcastState(); return; }
   if (msg.type === 'ping')  { noteClient(msg, conn); return; }
   if (msg.type === '_peerOpen') { broadcastState(); return; }
-  if (msg.type === 'bye') { if (forget(msg.cid, true)) { renderRemoteStatus(); broadcastState(); } return; }
+  // The id as noteClient keeps it, so a goodbye matches the pings it ends.
+  if (msg.type === 'bye') {
+    const cid = typeof msg.cid === 'string' ? msg.cid.slice(0, 16) : null;
+    if (cid && forget(cid, true)) { renderRemoteStatus(); broadcastState(); }
+    return;
+  }
   // A pad asks a device to flash, to find which screen is which: this one,
   // or another, which the message is passed on to.
   if (msg.type === 'flash') {

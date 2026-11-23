@@ -42,14 +42,17 @@ const loadPeer = () => peerLib ??= new Promise((resolve, reject) => {
 // a session asks again a minute later, and so does the next one, rather
 // than going without for half a day.
 const RELAY_WAIT_MS = 3000, RELAY_KEEP_MS = 12 * 3600_000, RELAY_RETRY_MS = 60_000;
-let relay = null, relayAt = 0;
+// A refresh that fails keeps the last list it had: those logins are only
+// half way to expiring, and dropping them would leave the next minute's
+// connections without a relay.
+let relay = null, relayAt = 0, relayLast = [];
 const relayServers = () => {
   if (relay && Date.now() - relayAt < RELAY_KEEP_MS) return relay;
   relayAt = Date.now();
-  const forget = () => { relay = null; return []; };
+  const forget = () => { relay = null; return relayLast; };
   return relay = fetch('api/turn', {cache: 'no-store', signal: AbortSignal.timeout(RELAY_WAIT_MS)})
     .then(r => r.status === 200 ? r.json() : r.status === 204 ? null : forget())
-    .then(j => Array.isArray(j) ? j : Array.isArray(j?.iceServers) ? j.iceServers : [])
+    .then(j => relayLast = Array.isArray(j) ? j : Array.isArray(j?.iceServers) ? j.iceServers : [])
     .catch(forget);
 };
 const STUN = [{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun1.l.google.com:19302'}];
