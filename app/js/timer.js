@@ -2,8 +2,8 @@
 // input that drives them. Loaded by main.js on every page that isn't a remote
 // pad. Its state is in state.js; the bells are in sound.js; the kiosk's side
 // of the remote control is in remote.js.
-import { $, pad, absSec, fmt, nextUntilMs, copyText, openModal, closeModal, isAnyModalOpen, wireBtn, backdropClose,
-  setTitle, titleState } from './util.js';
+import { $, pad, absSec, fmt, nextUntilMs, openModal, closeModal, isAnyModalOpen, wireBtn, backdropClose,
+  setTitle, titleState, shareOrCopy, baseUrl } from './util.js';
 import { toMins, parseLength, parseWarn, warnStr, toWarnPair, queueStr, entryTime, toEntry, queueRows, tickQueueRows,
   driftText, driftClass } from './queue.js';
 import { openQueueWindow } from './queuewin.js';
@@ -547,14 +547,7 @@ function shareUrl(o) {
   if (o.hide.length) p.set('hide', o.hide.join(','));
   if (o.overlay) p.set('overlay', 1);
   // After "#": the link's settings never reach the server that serves the page.
-  return `${location.origin}${location.pathname}#${p}`;
-}
-// The device's share sheet, or a copy where there is none.
-function shareLink(url) {
-  const copy = () => copyText(url).then(() => showHint('link copied'));
-  if (!navigator.share) return copy();
-  // Closing the sheet without choosing (AbortError) is an answer, not a failure.
-  navigator.share({title: 'Acari', url}).catch(e => { if (e?.name !== 'AbortError') copy(); });
+  return `${baseUrl}#${p}`;
 }
 
 // ── Modals ────────────────────────────────────────────
@@ -950,8 +943,10 @@ let shareBefore = null;
 function openShareModal() {
   if (readOnly()) return;
   hideToolbar();
-  shareBefore = {size: S.size, hide: S.hide, light: isLight()};
-  S.themeHeld = shareBefore.light; // a theme only previewed isn't saved or sent
+  // The screen's own settings, put back by Cancel; its theme held where a
+  // theme only previewed isn't saved or sent (state.js, ownLight).
+  shareBefore = {size: S.size, hide: S.hide};
+  S.themeHeld = isLight();
   $('display-size').value = S.size; $('display-size-out').textContent = S.size + '%';
   for (const box of displayInputs()) box.checked = !S.hide.includes(box.dataset.part);
   for (const r of themeInputs()) r.checked = r.value === (isLight() ? 'light' : 'dark');
@@ -969,15 +964,19 @@ function readShare() {
 const picked = () => ({size: S.size, hide: S.hide, theme: isLight() ? 'light' : 'dark', overlay: $('share-overlay').checked});
 function closeShareModal(keep) {
   if (!shareBefore) return;
+  const ownWasLight = S.themeHeld;
   S.themeHeld = null;
   if (keep) {
     readShare(); setPrefOwn('display');
     // A theme changed here is this screen's own, as the menu's theme makes it.
-    if (isLight() !== shareBefore.light) { setPrefOwn('theme'); broadcastState(); }
+    if (isLight() !== ownWasLight) { setPrefOwn('theme'); broadcastState(); }
     savePrefs(); showHint('applied');
   } else {
     ({size: S.size, hide: S.hide} = shareBefore); applyDisplay();
-    document.body.classList.toggle('light', shareBefore.light); renderBlackBtn();
+    document.body.classList.toggle('light', ownWasLight); renderBlackBtn();
+    // Anything saved while the window was open (a session ending, a pad's
+    // command) saved the size and parts it previewed: saved again as they were.
+    savePrefs();
   }
   shareBefore = null; closeModal('share-modal');
 }
@@ -985,12 +984,12 @@ $('share-modal').addEventListener('input', readShare);
 wireBtn('share-cancel', () => closeShareModal(false));
 wireBtn('share-open',   () => window.open(shareUrl(picked()), '_blank'));
 wireBtn('share-apply',  () => closeShareModal(true));
-wireBtn('share-send',   () => shareLink(shareUrl(picked())));
+wireBtn('share-send',   () => shareOrCopy(shareUrl(picked()), 'Acari', () => showHint('link copied')));
 backdropClose('share-modal', () => closeShareModal(false));
+// Enter on a button is that button's press; elsewhere it applies. (Escape,
+// from anywhere, is the page's: it cancels, as for every window.)
 $('share-modal').addEventListener('keydown', e => {
-  // Enter on a button is that button's press; elsewhere it applies.
   if (e.key === 'Enter' && !(e.target instanceof HTMLButtonElement)) { e.preventDefault(); closeShareModal(true); }
-  if (e.key === 'Escape') { e.preventDefault(); closeShareModal(false); }
 });
 
 // ── Install ───────────────────────────────────────────

@@ -8,14 +8,14 @@
 //   #remote=CODE  opens a remote pad (main.js loads pad.js instead of timer.js)
 //   #kiosk=CODE   opens a kiosk for that code: read-only while another kiosk
 //                 holds the timer, and the host itself when none does
-import { $, absSec, codeParam, makeCode, remoteUrl, kioskUrl, go, copyText, loadPrefs, flashScreen,
+import { $, absSec, codeParam, makeCode, remoteUrl, kioskUrl, go, shareOrCopy, loadPrefs, flashScreen,
   openModal, closeModal, wireBtn, backdropClose, CODE_RE } from './util.js';
 import { toMins, parseQueue, toEntry, toWarnPair } from './queue.js';
 import { bcTransport, peerTransport, clientLink, peerAddr, deviceName, HEARTBEAT_MS, LOST_MS } from './transport.js';
 import { qrSvg } from './qr.js';
 import { playOTBell, playCallBells } from './sound.js';
 import { S, URL_THEME, fromUrl, setPrefOwn, savePrefs, readOnly, warnings, stateFor, ownLight,
-  liveRemaining, isFull, isStarted, isLight, drift, replan } from './state.js';
+  liveRemaining, isFull, isStarted, drift, replan } from './state.js';
 
 const T = {};
 export const initRemote = api => { Object.assign(T, api); };
@@ -39,12 +39,18 @@ const countRole = r => [...clients.values()].filter(c => c.role === r).length;
 // for this session; nothing is written down.
 const GONE_MAX = 8, GONE_MS = 10 * 60_000;
 const gone = new Map(); // id → {role, dev, via, addr, net, at}
-// bye: it said goodbye, and its link is closed for good.
+// Ids that said goodbye: their links are closed for good, and a message
+// still on its way by the other transport mustn't bring them back. Kept
+// apart from the list shown, which forgets after GONE_MS or GONE_MAX; ids
+// are one per page load, so this stays small (and is capped anyway).
+const SAID_BYE_MAX = 256;
+const saidBye = new Set();
 function forget(cid, bye = false) {
+  if (bye) { saidBye.add(cid); if (saidBye.size > SAID_BYE_MAX) saidBye.delete(saidBye.values().next().value); }
   const c = clients.get(cid);
   if (!c) return false;
   clients.delete(cid);
-  gone.delete(cid); gone.set(cid, {role: c.role, dev: c.dev, via: c.via, addr: c.addr, net: c.net, at: Date.now(), bye});
+  gone.delete(cid); gone.set(cid, {role: c.role, dev: c.dev, via: c.via, addr: c.addr, net: c.net, at: Date.now()});
   while (gone.size > GONE_MAX) gone.delete(gone.keys().next().value);
   return true;
 }
@@ -201,7 +207,7 @@ function stopHosting() {
   rcGeneration++; clearInterval(rcHeartbeat);
   showOpMsg(''); // a message from a pad goes with the session: no pad is left to hide it
   remoteTransport?.close(); remoteTransport = null;
-  clients.clear(); gone.clear(); everRemote = false; padsGoneAt = 0;
+  clients.clear(); gone.clear(); saidBye.clear(); everRemote = false; padsGoneAt = 0;
   setLocked(false);
   if (S.role === 'host') S.role = 'solo';
   renderRemoteStatus();
@@ -229,7 +235,7 @@ function noteClient(msg, conn) {
   const cid = typeof msg.cid === 'string' ? msg.cid.slice(0, 16) : 'anon';
   // A device heard both ways says goodbye both ways, and a ping still on
   // its way by the other would bring it back (and lock the kiosk again).
-  if (gone.get(cid)?.bye) return;
+  if (saidBye.has(cid)) return;
   const old = clients.get(cid);
   const c = {role: msg.role === 'mirror' ? 'mirror' : 'pad', seen: Date.now(),
     dev: typeof msg.dev === 'string' ? msg.dev.slice(0, 32) : old?.dev ?? '',
@@ -411,7 +417,9 @@ function startMirror(code, peerTaken) {
   S.sessionWarn = null;
   document.body.classList.add('mirror');
   $('kiosk-tag').textContent = 'read only';
-  closeModal('remote-modal'); T.hideToolbar();
+  // Every window, the Share window too: a theme it previews would otherwise
+  // stay this screen's own (ownLight), and its Cancel undo the host's.
+  T.closeWindows(); T.hideToolbar();
   if (!S.kioskMode) T.enterKiosk();
   T.applyState(S.uiState); // drop the "click to start" hint
   mirrorHeardAt = 0; mirrorSince = Date.now();
@@ -565,15 +573,11 @@ wireBtn('remote-open-tab',    () => window.open(remoteUrl(rcHostCode), '_blank')
 let copiedTid = null;
 wireBtn('remote-share', () => {
   if (!rcHostCode) return;
-  const url = remoteUrl(rcHostCode);
-  const copy = () => copyText(url).then(() => {
+  shareOrCopy(remoteUrl(rcHostCode), 'Acari remote', () => {
     const el = $('remote-status');
     el.textContent = '✓ link copied'; el.className = 'connected';
     clearTimeout(copiedTid); copiedTid = setTimeout(renderRemoteStatus, 1500);
   });
-  // The device's share sheet, as elsewhere; a copy where there is none.
-  if (!navigator.share) { copy(); return; }
-  navigator.share({title: 'Acari remote', url}).catch(e => { if (e?.name !== 'AbortError') copy(); });
 });
 // The code box: another code and Enter make this screen a kiosk for it, by
 // its link, as Join, Kiosk would. Its own code back leaves it as it is.

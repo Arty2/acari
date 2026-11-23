@@ -6,7 +6,7 @@ heading to the new number and adds its lines there, never a section of its own.
 Features only — not fixes, not why, not how; that is the README's. Three lines
 to a release, six at the very most. Plain text and `code` spans only.
 
-## 0.7.1 — 2026-11-22
+## 0.7.2 — 2026-11-23
 
 - Remote control across networks, through a relay once set up; a remote pad is a timer of its own until a kiosk answers.
 - A Share window: size, parts shown, theme and the link in one, with Open, Apply and Share.

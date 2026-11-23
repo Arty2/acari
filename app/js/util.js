@@ -44,6 +44,14 @@ export const setTitle = (state, part) => {
   if (document.title !== t) document.title = t;
 };
 export const titleState = (running, secs) => running ? fmt(secs) : 'Paused';
+// A link sent with the device's share sheet, or copied where there is none
+// (or the sheet fails); onCopied says so. Closing the sheet without choosing
+// (AbortError) is an answer, not a failure: nothing is copied then.
+export const shareOrCopy = (url, title, onCopied = () => {}) => {
+  const copy = () => copyText(url).then(onCopied);
+  if (!navigator.share) return copy();
+  navigator.share({title, url}).catch(e => { if (e?.name !== 'AbortError') copy(); });
+};
 export const haptic = () => { try { navigator.vibrate?.(50); } catch {} };
 
 // ── Saved settings ────────────────────────────────────

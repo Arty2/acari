@@ -389,7 +389,7 @@ The changes show at once. The buttons, from left to right:
 - **Apply** keeps the settings on this screen, saved in the browser, and closes the window.
 - **Share** sends the link with the device's share window, or copies it. See [Links that set up the timer](#links-that-set-up-the-timer).
 
-**Open** and **Share** leave the window open, so the settings can still be applied or cancelled. `Enter` applies, and `Escape` cancels.
+**Open** and **Share** leave the window open, so the settings can still be applied or cancelled. `Enter` applies, except on a button, which it presses; `Escape` cancels.
 
 In a link, `size=150` sets the size, and `hide=top,queue` hides parts. A link's settings are used for that visit only.
 

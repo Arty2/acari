@@ -1041,6 +1041,20 @@ test('a pad tapped while connecting leaves a kiosk that has not started its queu
 	await expect(pad.locator('#remote-state-display')).toHaveText('25:00');
 });
 
+test("a pad's own timer, used, survives typing a code, which reloads the page", async ({ page }) => {
+	await open(page, '#remote');
+	await page.locator('[data-rc="adj:1"]').click();
+	await page.locator('#rc-toggle').click();
+	await page.clock.runFor(2_000);
+	await page.locator('#rc-code-input').fill('ABCDEF');
+	await Promise.all([page.waitForEvent('load'), page.locator('#rc-code-input').press('Enter')]);
+	await ready(page);
+	await page.clock.runFor(300);
+	await expect(page.locator('#remote-state-display')).toHaveText(/^10:5\d$/); // still running, from 11:00
+	await expect(page.locator('#rc-toggle')).toHaveText('Pause');
+	expect(await page.evaluate(() => sessionStorage.getItem('acari_pad_carry'))).toBeNull(); // read once
+});
+
 test('the menu button says whether a session is waiting or connected', async ({ page, context }) => {
 	await open(page, '#mins=20');
 	await menu(page);
